@@ -1,22 +1,18 @@
 import { expect, loginViaApi, test } from "./support/fixtures";
 
 test.describe("admin test tools", () => {
-  test("home shows admin shortcuts only to admins", async ({ page, browser, baseURL }) => {
+  test("home page has no admin buttons; Test tab is reached via menu → Admin → Test", async ({ page }) => {
     await loginViaApi(page, "Admin");
     await page.goto("/");
-    await expect(page.getByTestId("admin-shortcut")).toBeVisible();
-    await page.getByRole("link", { name: "Test notifications" }).click();
+    await expect(page.getByText("Vanakkam, Admin")).toBeVisible();
+    // The home page looks the same for admins and guests.
+    await expect(page.getByRole("main").getByRole("link", { name: /admin|test notifications/i })).toHaveCount(0);
+    await page.getByTestId("menu-button").click();
+    await page.getByTestId("menu-panel").getByRole("link", { name: /Admin/ }).click();
+    await expect(page).toHaveURL(/\/admin/);
+    await page.getByRole("tab", { name: "Test" }).click();
     await expect(page).toHaveURL(/\/admin#test$/);
-    await expect(page.getByRole("tab", { name: "Test" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("admin-test-tools")).toBeVisible();
-
-    const ctx = await browser.newContext({ baseURL });
-    const guestPage = await ctx.newPage();
-    await loginViaApi(guestPage, "Guest");
-    await guestPage.goto("/");
-    await expect(guestPage.getByText("Vanakkam, Test")).toBeVisible();
-    await expect(guestPage.getByTestId("admin-shortcut")).toHaveCount(0);
-    await ctx.close();
   });
 
   test("test push explains when no device is registered; reminder check runs", async ({ page }) => {
