@@ -9,7 +9,7 @@ at Fortune ECR (ITC Group). This document is the contract between the frontend, 
 | --- | --- |
 | Framework | Next.js 16 (App Router, React 19, TypeScript 6), deployed on **Vercel** |
 | Styling | Tailwind CSS v4 + CSS custom properties; self-hosted fonts via `@fontsource/*` (no runtime Google Fonts) |
-| Database | Postgres via **Drizzle ORM**. Production: Neon (`DATABASE_URL`, `@neondatabase/serverless`). Local dev / tests: embedded **PGlite** (no Docker needed) |
+| Database | Postgres via **Drizzle ORM**. Production: Supabase Postgres via postgres.js (reads `DATABASE_URL`, else the integration's `DATABASE_POSTGRES_URL`). Local dev / tests: embedded **PGlite** (no Docker needed) |
 | Auth | Last name + last 4 digits of phone → signed JWT (`jose`, HS256) in httpOnly cookie `ms_session`, 400-day max-age |
 | Push | Standard **Web Push** (VAPID, `web-push` lib) + service worker `public/sw.js`. Works on Android Chrome and on iOS 16.4+ once the site is added to the Home Screen |
 | Reminders | `GET /api/cron/reminders` (Bearer `CRON_SECRET`), triggered by Vercel Cron and a GitHub Actions schedule (every 5 min — Vercel Hobby cron is daily-only) |

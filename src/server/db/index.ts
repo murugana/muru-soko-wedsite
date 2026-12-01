@@ -1,7 +1,8 @@
 /**
  * Database client factory.
- * - DATABASE_URL set → Neon serverless (HTTP driver). Migrations run at build time (`npm run db:migrate`,
- *   wired into the `vercel-build` script).
+ * - A Postgres URL set (DATABASE_URL, or Supabase/Vercel's DATABASE_POSTGRES_URL / POSTGRES_URL) →
+ *   postgres.js (works with Supabase, Neon or any Postgres). Migrations run at build time
+ *   (`npm run db:migrate`, wired into the `vercel-build` script) using the non-pooling URL when available.
  * - otherwise → embedded PGlite (dir from PGLITE_DIR, default `.data/pglite`; `memory://` for tests).
  *   Migrations + test accounts are applied automatically on first use.
  * The instance is a lazy singleton stored on globalThis so it survives Next dev hot reloads.
@@ -20,7 +21,7 @@ export const MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle");
 
 export interface DbHandle {
   db: Db;
-  kind: "neon" | "pglite";
+  kind: "postgres" | "pglite";
   close: () => Promise<void>;
 }
 
@@ -31,7 +32,7 @@ export interface CreateDbOptions {
   pgliteDir?: string;
   /** Override DATABASE_URL. */
   databaseUrl?: string;
-  /** Apply migrations (default true for PGlite, false for Neon — Neon is migrated at build time). */
+  /** Apply migrations (default true for PGlite, false for Postgres — Postgres is migrated at build time). */
   migrate?: boolean;
   /** Seed the sample events into a brand-new database (default: true for a persistent PGlite dir only). */
   seedEvents?: boolean;
@@ -46,22 +47,60 @@ function resolvePgliteDir(opts: CreateDbOptions): string {
   return path.join(process.cwd(), ".data", "pglite");
 }
 
+/**
+ * Pooled connection string for the app. DATABASE_URL wins; otherwise the variables the
+ * Vercel Supabase integration creates (prefix DATABASE_) or the un-prefixed Vercel Postgres names.
+ */
+export function resolveDatabaseUrl(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env.DATABASE_URL || env.DATABASE_POSTGRES_URL || env.POSTGRES_URL || undefined;
+}
+
+/** Direct (non-pooled) connection string for migrations; falls back to the pooled URL. */
+export function resolveMigrationUrl(env: Record<string, string | undefined> = process.env): string | undefined {
+  return (
+    env.DATABASE_URL_NON_POOLING ||
+    env.DATABASE_POSTGRES_URL_NON_POOLING ||
+    env.POSTGRES_URL_NON_POOLING ||
+    resolveDatabaseUrl(env)
+  );
+}
+
+function isLocalHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
 export async function createDb(opts: CreateDbOptions = {}): Promise<DbHandle> {
-  const url = opts.memory ? undefined : (opts.databaseUrl ?? process.env.DATABASE_URL);
+  const url = opts.memory
+    ? undefined
+    : (opts.databaseUrl ?? (opts.migrate ? resolveMigrationUrl() : resolveDatabaseUrl()));
   if (url) {
-    const { neon } = await import("@neondatabase/serverless");
-    const { drizzle } = await import("drizzle-orm/neon-http");
-    const db = drizzle(neon(url), { schema });
+    const { default: postgres } = await import("postgres");
+    const { drizzle } = await import("drizzle-orm/postgres-js");
+    // prepare:false — required by transaction-mode poolers (Supabase :6543, PgBouncer).
+    // Small pool: each serverless instance handles few concurrent requests.
+    const client = postgres(url, {
+      prepare: false,
+      max: opts.migrate ? 1 : 5,
+      idle_timeout: 20,
+      ssl: isLocalHost(url) ? false : "require",
+      onnotice: () => {},
+    });
+    const db = drizzle(client, { schema });
     if (opts.migrate) {
-      const { migrate } = await import("drizzle-orm/neon-http/migrator");
+      const { migrate } = await import("drizzle-orm/postgres-js/migrator");
       await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
       await ensureTestAccounts(db as unknown as Db);
     }
-    return { db: db as unknown as Db, kind: "neon", close: async () => {} };
+    return { db: db as unknown as Db, kind: "postgres", close: () => client.end({ timeout: 5 }) };
   }
 
   if (process.env.VERCEL && !process.env.PGLITE_DIR && !opts.memory) {
-    console.warn("[db] DATABASE_URL is not set on Vercel — using an EPHEMERAL PGlite database in /tmp.");
+    console.warn("[db] No Postgres URL (DATABASE_URL / DATABASE_POSTGRES_URL) on Vercel — using an EPHEMERAL PGlite database in /tmp.");
   }
   const dir = resolvePgliteDir(opts);
   const { PGlite } = await import("@electric-sql/pglite");

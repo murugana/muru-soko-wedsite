@@ -1,4 +1,4 @@
-# Deployment (Vercel + Neon)
+# Deployment (Vercel + Supabase Postgres)
 
 This guide takes the site from the GitHub repo **murugana/muru-soko-wedsite** to a live URL with a
 database, logins, push notifications and automatic event reminders. Budget ~20 minutes.
@@ -18,13 +18,17 @@ database, logins, push notifications and automatic event reminders. Budget ~20 m
    **applies database migrations and then runs `next build`**.
 4. Don't deploy yet if it offers — or let it deploy and fail/run without a database; you'll redeploy in step 4.
 
-## 2. Add the database (Neon Postgres from the Vercel Marketplace)
+## 2. Add the database (Supabase Postgres from the Vercel Marketplace)
 
-1. In the project: **Storage** tab → **Create Database** → **Neon** (Serverless Postgres) → Continue.
-2. Choose a region close to your guests / Vercel functions (e.g. *Asia Pacific (Singapore)* or
-   *US West*), the free plan, and connect it to this project for **all environments** (Production, Preview, Development).
-3. This sets `DATABASE_URL` (plus some other `PG*`/`POSTGRES_*` vars, which the app ignores) automatically.
-   Check under **Settings → Environment Variables** that `DATABASE_URL` exists.
+1. In the project: **Storage** tab -> **Create Database** -> **Supabase** -> connect it to this project
+   (Production + Preview). Pick a region near Chennai (e.g. Mumbai `ap-south-1` or Singapore).
+2. The integration creates variables with a `DATABASE_` prefix. The app reads them automatically:
+   - `DATABASE_POSTGRES_URL` - pooled connection (transaction pooler), used by the running site
+   - `DATABASE_POSTGRES_URL_NON_POOLING` - direct connection, used for migrations at build time
+   The other Supabase keys (`*_ANON_KEY`, `*_SERVICE_ROLE_KEY`, ...) are not used.
+
+Any Postgres works: the app looks for `DATABASE_URL`, then `DATABASE_POSTGRES_URL`, then `POSTGRES_URL`
+(and the matching `*_NON_POOLING` for migrations). Neon or another provider only needs `DATABASE_URL`.
 
 On every deployment, `scripts/migrate.ts` (run by `vercel-build`):
 
@@ -52,7 +56,7 @@ appear in the in-app inbox).
 ## 4. Deploy
 
 **Deployments** tab → latest deployment → **⋯ → Redeploy** (env var changes only apply to new deployments).
-Watch the build log for `[migrate] neon: migrations applied, test accounts ensured`.
+Watch the build log for `[migrate] postgres: migrations applied, test accounts ensured`.
 
 Then open the site URL (e.g. `https://muru-soko-wedsite.vercel.app`) and log in with
 last name **Admin**, last 4 digits **0000**. You land as an admin and can open the admin area.
@@ -131,7 +135,7 @@ npm run dev
 
 No Docker/Postgres needed: without `DATABASE_URL` the app uses PGlite in `.data/pglite` (set `PGLITE_DIR`
 to change it). Migrations are applied automatically on first use. Delete `.data/` to start over.
-To work against Neon locally, put its `DATABASE_URL` in `.env.local` and run `npm run db:migrate`.
+To work against the production database locally, put its connection string as `DATABASE_URL` in `.env.local` and run `npm run db:migrate`.
 
 Changing the schema: edit `src/server/db/schema.ts` → `npm run db:generate` (creates a new SQL file in
 `drizzle/`) → commit it. The next deploy applies it.
