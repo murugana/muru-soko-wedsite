@@ -120,7 +120,7 @@ test.describe("menu", () => {
 });
 
 test.describe("menu on a slow connection", () => {
-  test("one tap is enough: the menu stays open with a pending marker until the page arrives, then closes", async ({ page }) => {
+  test("one tap is enough on a per-request page: the menu stays open with a pending marker until it arrives, then closes", async ({ page }) => {
     await loginViaApi(page, "Guest");
     await page.goto("/");
     await expect(page.getByText("Vanakkam, Test")).toBeVisible();
@@ -138,7 +138,8 @@ test.describe("menu on a slow connection", () => {
 
     await page.getByTestId("menu-button").click();
     const panel = page.getByTestId("menu-panel");
-    const link = panel.getByRole("link", { name: /^Getting There/ });
+    // Notifications is rendered per request (personal inbox), so it needs the (slow) server round trip.
+    const link = panel.getByRole("link", { name: /^Notifications/ });
     await link.click();
 
     // Immediate feedback: still open, tapped item pending, no second tap needed.
@@ -147,10 +148,28 @@ test.describe("menu on a slow connection", () => {
     await expect(page).toHaveURL(/\/$/);
 
     // Then the page arrives and the menu closes by itself.
-    await expect(page).toHaveURL(/\/travel$/, { timeout: 10_000 });
+    await expect(page).toHaveURL(/\/notifications$/, { timeout: 10_000 });
     await expect(panel).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: "Getting There" })).toBeVisible();
     expect(delayed).toBeGreaterThan(0);
+  });
+
+  test("pre-built pages open instantly even on a slow connection (pre-loaded when the menu opens)", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/");
+    await expect(page.getByText("Vanakkam, Test")).toBeVisible();
+    await page.route("**/*", async (route) => {
+      const h = route.request().headers();
+      if (h["rsc"] === "1" && !h["next-router-prefetch"]) await new Promise((r) => setTimeout(r, 2500));
+      await route.continue();
+    });
+    await page.getByTestId("menu-button").click();
+    const panel = page.getByTestId("menu-panel");
+    // Give the menu's links a moment to pre-load (they're static, so this comes from the CDN).
+    await page.waitForLoadState("networkidle");
+    await panel.getByRole("link", { name: /^Getting There/ }).click();
+    // Well under the 2.5s artificial delay: no server round trip was needed.
+    await expect(page).toHaveURL(/\/travel$/, { timeout: 1500 });
+    await expect(page.getByRole("heading", { level: 1, name: "Getting There" })).toBeVisible({ timeout: 1500 });
   });
 
   test("tapping the page you're already on just closes the menu", async ({ page }) => {

@@ -3,6 +3,7 @@
  * NOTE: no "server-only" import here — this module is also used by tsx scripts (migrate/seed).
  */
 import {
+  bigint,
   boolean,
   date,
   index,
@@ -125,3 +126,17 @@ export type GuestRow = typeof guests.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+
+/**
+ * Last-change stamp per data table, maintained by Postgres triggers (see drizzle/0002_*.sql) on every
+ * INSERT/UPDATE/DELETE/TRUNCATE — including edits made outside the app (e.g. the Supabase dashboard).
+ * The data cache (src/server/cache.ts) compares these stamps with the ones a cache entry was built from.
+ */
+export const dataVersions = pgTable("data_versions", {
+  key: text("key").primaryKey(),
+  /** Strictly increasing on every change to the table — the value caches compare. */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
+  /** Wall-clock time of the last change (for humans / debugging). */
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+export type DataVersionRow = typeof dataVersions.$inferSelect;

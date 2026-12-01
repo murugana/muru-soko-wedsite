@@ -4,72 +4,28 @@
  * `getGuestFromCookieValue` (services.getCurrentGuest passes the value from next/headers cookies()).
  */
 import { and, eq, gte, sql } from "drizzle-orm";
-import { SignJWT, jwtVerify, errors as joseErrors } from "jose";
-import type { GuestProfile, Role } from "@/lib/types";
+import type { GuestProfile } from "@/lib/types";
+import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, signSession, verifySession, ROLE_COOKIE } from "./session-token";
 import { getDb } from "./db";
 import { guests, loginAttempts, type GuestRow } from "./db/schema";
 import { toGuestProfile } from "./mappers";
+import { cached } from "./cache";
 import { errorResponse } from "./http";
 import { digitsOnly, normalizeLastName } from "./normalize";
 
 export { normalizeLastName };
 
-export const SESSION_COOKIE = "ms_session";
-export const SESSION_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 export const RATE_LIMIT_MAX_FAILURES = 10;
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const DEV_SECRET = "dev-only-insecure-secret-change-me-please-0123456789";
-
-export interface SessionClaims {
-  sub: string;
-  role: Role;
-  tv: number;
-}
-
-/** The HS256 key. In production a missing/short AUTH_SECRET is a hard error. */
-export function getAuthSecret(): Uint8Array {
-  const s = process.env.AUTH_SECRET;
-  if (!s || s.length < 32) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("AUTH_SECRET must be set to a random string of at least 32 characters in production");
-    }
-    return new TextEncoder().encode(s && s.length > 0 ? s.padEnd(32, "#") : DEV_SECRET);
-  }
-  return new TextEncoder().encode(s);
-}
-
-export async function signSession(
-  claims: SessionClaims,
-  opts: { expiresInSeconds?: number; now?: Date; secret?: Uint8Array } = {},
-): Promise<string> {
-  const iat = Math.floor((opts.now ?? new Date()).getTime() / 1000);
-  return new SignJWT({ role: claims.role, tv: claims.tv })
-    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setSubject(claims.sub)
-    .setIssuedAt(iat)
-    .setExpirationTime(iat + (opts.expiresInSeconds ?? SESSION_MAX_AGE_SECONDS))
-    .sign(opts.secret ?? getAuthSecret());
-}
-
-/** Returns the claims, or null if the token is missing, tampered, expired or malformed. */
-export async function verifySession(
-  token: string | null | undefined,
-  opts: { now?: Date; secret?: Uint8Array } = {},
-): Promise<SessionClaims | null> {
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, opts.secret ?? getAuthSecret(), {
-      algorithms: ["HS256"],
-      currentDate: opts.now,
-    });
-    if (typeof payload.sub !== "string" || typeof payload.tv !== "number") return null;
-    const role = payload.role === "admin" ? "admin" : "guest";
-    return { sub: payload.sub, role, tv: payload.tv };
-  } catch (err) {
-    if (err instanceof joseErrors.JOSEError) return null;
-    return null;
-  }
-}
+export {
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+  ROLE_COOKIE,
+  getAuthSecret,
+  signSession,
+  verifySession,
+  type SessionClaims,
+} from "./session-token";
 
 /** True when the client reached us over HTTPS (Vercel / proxies report the original scheme in x-forwarded-proto). */
 export function isHttpsRequest(req: Request): boolean {
@@ -104,6 +60,19 @@ export function sessionCookieHeader(token: string, opts: { secure?: boolean } = 
   return parts.join("; ");
 }
 
+/** UI-only role hint for the static menu (see ROLE_COOKIE). Not HttpOnly by design; never used for authorization. */
+export function roleCookieHeader(role: "guest" | "admin", opts: { secure?: boolean } = {}): string {
+  const parts = [`${ROLE_COOKIE}=${role}`, "Path=/", "SameSite=Lax", `Max-Age=${SESSION_MAX_AGE_SECONDS}`];
+  if (opts.secure ?? secureCookieFor()) parts.push("Secure");
+  return parts.join("; ");
+}
+
+export function clearRoleCookieHeader(opts: { secure?: boolean } = {}): string {
+  const parts = [`${ROLE_COOKIE}=`, "Path=/", "SameSite=Lax", "Max-Age=0"];
+  if (opts.secure ?? secureCookieFor()) parts.push("Secure");
+  return parts.join("; ");
+}
+
 export function clearSessionCookieHeader(opts: { secure?: boolean } = {}): string {
   const parts = [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
   if (opts.secure ?? secureCookieFor()) parts.push("Secure");
@@ -133,8 +102,12 @@ export async function getGuestRowFromToken(token: string | null | undefined): Pr
   const claims = await verifySession(token);
   if (!claims) return null;
   if (!/^[0-9a-f-]{36}$/i.test(claims.sub)) return null;
-  const db = await getDb();
-  const [row] = await db.select().from(guests).where(eq(guests.id, claims.sub)).limit(1);
+  const id = claims.sub;
+  const row = await cached("guest", id, async () => {
+    const db = await getDb();
+    const [r] = await db.select().from(guests).where(eq(guests.id, id)).limit(1);
+    return r ?? null;
+  });
   if (!row || row.tokenVersion !== claims.tv) return null;
   return row;
 }

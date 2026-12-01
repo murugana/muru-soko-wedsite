@@ -135,6 +135,8 @@ export async function getDb(): Promise<Db> {
 
 /** Tests: replace the shared database with a fresh, isolated, migrated in-memory PGlite. */
 export async function resetDbForTests(): Promise<Db> {
+  // A new database restarts its data_versions counters, so cached entries from the old one could look fresh.
+  (globalThis as { __msDataCache?: Map<string, unknown> }).__msDataCache?.clear();
   const prev = g.__msDb;
   g.__msDb = createDb({ memory: true });
   if (prev) prev.then((h) => h.close()).catch(() => {});
@@ -143,6 +145,7 @@ export async function resetDbForTests(): Promise<Db> {
 
 /** Close and forget the shared database (scripts / test teardown). */
 export async function closeDb(): Promise<void> {
+  (globalThis as { __msDataCache?: Map<string, unknown> }).__msDataCache?.clear();
   const prev = g.__msDb;
   g.__msDb = undefined;
   if (prev) await (await prev).close();

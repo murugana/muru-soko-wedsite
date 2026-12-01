@@ -13,6 +13,19 @@ Read `docs/ARCHITECTURE.md` (contract), `docs/FRONTEND.md`, `docs/TESTING.md` an
 - Editable copy lives in `content/` (site.json, ui.json, pages/*.md). Events and guests live in the database and are
   managed in the admin UI. Never hard-code couple-editable copy in components.
 
+## Caching (read before adding or changing a page)
+- **Login gate:** `src/proxy.ts` checks the session cookie's signature before every page (no database). Pages that
+  show personal data must still call `requireGuest()` / `requireAdmin()`; API routes check auth themselves.
+- **Static vs dynamic pages:** pages built only from `content/` are pre-built and served from the CDN. Reading the
+  session (`requireGuest()`) automatically makes a page dynamic. Every page must be declared in
+  `src/route-policy.json`; `scripts/check-route-policy.mjs` runs after every build and fails the build/deploy on a
+  mismatch. Don't read cookies or the database in `src/app/(app)/layout.tsx` (it would make every page dynamic).
+- **Data cache:** per-guest and admin data is cached in memory via `cached()` in `src/server/cache.ts`. Each entry
+  stores the `data_versions` stamps of the tables it depends on plus a max age (`CACHE_POLICY`); every read does one
+  tiny stamp query and reloads if anything it depends on changed. Stamps are maintained by Postgres triggers on
+  `events`, `guests`, `notifications` and `push_subscriptions`. A new table whose data is cached needs a trigger
+  (new migration) and an entry in `TRACKED_TABLES`. Kill switch: `DATA_CACHE=off`.
+
 ## Shipping
 - Run `npm run typecheck`, `npx vitest run` and `npm run test:e2e` before merging. Only merge when all are green.
 - Work on a feature branch, open a PR into `main`, and merge it once tests are green (standing instruction from the
