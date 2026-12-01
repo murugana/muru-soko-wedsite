@@ -5,10 +5,12 @@ import { AdminTabs } from "@/components/admin/AdminTabs";
 import { EventManager } from "@/components/admin/EventManager";
 import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
+import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
 import { getSite } from "@/lib/content";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
+import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listAllEvents, listGuests, listNotifications } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -23,13 +25,15 @@ async function csvHeader(): Promise<string> {
 }
 
 export default async function AdminPage() {
-  await requireAdmin();
-  const [site, events, guests, notifications, header] = await Promise.all([
+  const admin = await requireAdmin();
+  const [site, events, guests, notifications, header, myDevices, totalDevices] = await Promise.all([
     getSite(),
     listAllEvents(),
     listGuests(),
     listNotifications(50),
     csvHeader(),
+    countDevices(admin.id),
+    countAllDevices(),
   ]);
 
   const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update" } as const;
@@ -95,6 +99,18 @@ export default async function AdminPage() {
                     <GuestImport sampleHeader={header} />
                   </section>
                 </div>
+              ),
+            },
+            {
+              id: "test",
+              label: "Test",
+              content: (
+                <TestTools
+                  myDevices={myDevices}
+                  totalDevices={totalDevices}
+                  schedule={reminderSchedule(events)}
+                  timeZone={site.timezone}
+                />
               ),
             },
           ]}

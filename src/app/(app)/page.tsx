@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedEvent } from "@/components/FeaturedEvent";
@@ -40,6 +41,16 @@ export default async function HomePage() {
           {site.venue.shortName} <span className="text-gold" aria-hidden="true">·</span> {site.weddingCity}
         </p>
         <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: guest.firstName })}</p>
+        {guest.role === "admin" ? (
+          <p className="anim-rise-3 mt-4 flex flex-wrap justify-center gap-3">
+            <Link href="/admin#events" className="btn btn-outline" data-testid="admin-shortcut">
+              Admin · manage events
+            </Link>
+            <Link href="/admin#test" className="btn btn-outline">
+              Test notifications
+            </Link>
+          </p>
+        ) : null}
       </section>
 
       {/* Seattle ↔ Chennai artwork band */}
