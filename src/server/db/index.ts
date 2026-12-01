@@ -87,6 +87,7 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<DbHandle> {
       prepare: false,
       max: opts.migrate ? 1 : 5,
       idle_timeout: 20,
+      connect_timeout: 15,
       ssl: isLocalHost(url) ? false : "require",
       onnotice: () => {},
     });

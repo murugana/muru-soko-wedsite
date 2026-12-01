@@ -5,7 +5,7 @@
  * - otherwise → local PGlite (PGLITE_DIR, default .data/pglite).
  * Used by the `vercel-build` script; on Vercel without DATABASE_URL it warns and exits 0.
  */
-import { createDb, resolveMigrationUrl } from "../src/server/db";
+import { createDb, resolveDatabaseUrl, resolveMigrationUrl } from "../src/server/db";
 import { seedEventsIfNeverSeeded } from "../src/server/db/seed-data";
 
 async function main() {
@@ -13,7 +13,17 @@ async function main() {
     console.warn("[migrate] DATABASE_URL is not set — skipping migrations. Connect a Postgres database (see docs/DEPLOYMENT.md).");
     return;
   }
-  const handle = await createDb({ migrate: true, seedEvents: true });
+  let handle;
+  try {
+    handle = await createDb({ migrate: true, seedEvents: true });
+  } catch (err) {
+    // Supabase's direct (non-pooling) host is often IPv6-only, which build machines can't reach.
+    // Fall back to the pooled URL (prepare:false makes migrations work through the pooler).
+    const pooled = resolveDatabaseUrl();
+    if (!pooled || pooled === resolveMigrationUrl()) throw err;
+    console.warn("[migrate] direct connection failed, retrying via the pooled URL:", (err as Error).message);
+    handle = await createDb({ migrate: true, seedEvents: true, databaseUrl: pooled });
+  }
   if (handle.kind === "postgres") {
     const n = await seedEventsIfNeverSeeded(handle.db);
     if (n) console.log(`[migrate] seeded ${n} events from content/seed/events.json`);
