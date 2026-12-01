@@ -37,7 +37,10 @@ test.describe("admin events (UI)", () => {
     await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
     await form.getByLabel("Audience tags (comma separated)").fill(g.tag);
     await form.getByRole("button", { name: "Create event" }).click();
-    await expect(form.getByRole("status")).toHaveText("Event created.");
+    // Whatever the form says (confirmation, API error or a field's validation message) — so a failure shows why.
+    const outcome = form.getByRole("status").or(form.getByRole("alert")).or(form.locator(".error-text"));
+    await expect(outcome.first()).toBeVisible();
+    expect(await outcome.allInnerTexts()).toEqual(["Event created."]);
     await expect(page.getByRole("button", { name: `Edit ${title}` })).toBeVisible();
 
     // Stored as UTC 08:30Z.
