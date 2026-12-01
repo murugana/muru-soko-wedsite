@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,6 +9,24 @@ export interface MenuLink {
   href: string;
   label: string;
   summary?: string;
+}
+
+/**
+ * The diamond bullet beside a menu item. While that link's page is loading it pulses gold, so a tap
+ * always gets visible feedback (dynamic pages can take a moment to render on the server).
+ * Must be rendered inside the <Link>. Fixed size: no layout shift.
+ */
+function MenuBullet({ current }: { current: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      data-pending={pending ? "true" : undefined}
+      className={`h-1.5 w-1.5 rotate-45 transition-colors ${
+        pending ? "animate-pulse bg-gold" : current ? "bg-gold" : "bg-[var(--line)] group-hover:bg-gold"
+      }`}
+      aria-hidden="true"
+    />
+  );
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -142,17 +160,18 @@ export function Menu({
                 <li key={l.href}>
                   <Link
                     href={l.href}
-                    onClick={() => setOpen(false)}
+                    // Keep the menu open until the new page is ready (it closes on pathname change), so the
+                    // pending bullet is visible. Tapping the page you're already on just closes the menu.
+                    onClick={() => {
+                      if (l.href === pathname) setOpen(false);
+                    }}
                     aria-current={current ? "page" : undefined}
                     className={`group flex min-h-12 flex-col justify-center rounded-sm px-3 py-2.5 no-underline transition-colors hover:bg-[rgba(154,110,42,0.08)] ${
                       current ? "text-gold-deep" : "text-ink"
                     }`}
                   >
                     <span className="flex items-center gap-3 text-[1.35rem] leading-tight">
-                      <span
-                        className={`h-1.5 w-1.5 rotate-45 transition-colors ${current ? "bg-gold" : "bg-[var(--line)] group-hover:bg-gold"}`}
-                        aria-hidden="true"
-                      />
+                      <MenuBullet current={Boolean(current)} />
                       {l.label}
                     </span>
                     {l.summary ? <span className="pl-[1.125rem] text-sm text-ink-soft italic">{l.summary}</span> : null}

@@ -118,3 +118,47 @@ test.describe("menu", () => {
     await expect(d).toContainText("Shuttles will take you");
   });
 });
+
+test.describe("menu on a slow connection", () => {
+  test("one tap is enough: the menu stays open with a pending marker until the page arrives, then closes", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/");
+    await expect(page.getByText("Vanakkam, Test")).toBeVisible();
+
+    // Simulate production latency: delay every client-side navigation (RSC) request by 2.5s.
+    let delayed = 0;
+    await page.route("**/*", async (route) => {
+      const h = route.request().headers();
+      if (h["rsc"] === "1" && !h["next-router-prefetch"]) {
+        delayed++;
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      await route.continue();
+    });
+
+    await page.getByTestId("menu-button").click();
+    const panel = page.getByTestId("menu-panel");
+    const link = panel.getByRole("link", { name: /^Getting There/ });
+    await link.click();
+
+    // Immediate feedback: still open, tapped item pending, no second tap needed.
+    await expect(link.locator("[data-pending=true]")).toBeVisible({ timeout: 1000 });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Then the page arrives and the menu closes by itself.
+    await expect(page).toHaveURL(/\/travel$/, { timeout: 10_000 });
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Getting There" })).toBeVisible();
+    expect(delayed).toBeGreaterThan(0);
+  });
+
+  test("tapping the page you're already on just closes the menu", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/travel");
+    await page.getByTestId("menu-button").click();
+    await page.getByTestId("menu-panel").getByRole("link", { name: /^Getting There/ }).click();
+    await expect(page.getByTestId("menu-panel")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/travel$/);
+  });
+});
