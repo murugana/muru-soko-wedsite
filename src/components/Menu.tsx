@@ -1,0 +1,185 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+export interface MenuLink {
+  href: string;
+  label: string;
+  summary?: string;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** Burger button + accessible slide-in navigation panel (focus trap, Esc to close). */
+export function Menu({
+  links,
+  isAdmin,
+  coupleNames,
+  footer,
+}: {
+  links: MenuLink[];
+  isAdmin: boolean;
+  coupleNames: string;
+  footer?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const close = useCallback(() => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  }, []);
+
+  // Close when navigating.
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    panel?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+        return;
+      }
+      if (e.key !== "Tab" || !panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !panel.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, close]);
+
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Even if the request fails, send them to the login screen.
+    }
+    router.replace("/login");
+    router.refresh();
+  }
+
+  const allLinks: MenuLink[] = [
+    { href: "/", label: "Schedule" },
+    ...links,
+    { href: "/notifications", label: "Notifications" },
+    ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+  ];
+
+  const panel = open ? (
+    <div className="fixed inset-0 z-50">
+      <div className="anim-fade absolute inset-0 bg-[rgba(43,38,34,0.38)] backdrop-blur-[2px]" onClick={close} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        id="site-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+        data-testid="menu-panel"
+        className="anim-slide-in absolute inset-y-0 right-0 flex w-[min(24rem,88vw)] flex-col overflow-y-auto bg-paper shadow-[-20px_0_50px_-30px_rgba(60,40,10,0.6)]"
+        style={{
+          paddingTop: "calc(var(--safe-top) + 0.75rem)",
+          paddingBottom: "calc(var(--safe-bottom) + 1.5rem)",
+          paddingRight: "var(--safe-right)",
+        }}
+      >
+        <div className="flex items-center justify-between px-6">
+          <span className="script text-3xl text-gold">{coupleNames}</span>
+          <button
+            type="button"
+            onClick={close}
+            className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-soft hover:text-ink"
+            aria-label="Close menu"
+          >
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <div className="mx-6 mt-3 h-px bg-[var(--line)]" />
+        <nav aria-label="Main" className="mt-2 flex-1 px-3">
+          <ul>
+            {allLinks.map((l) => {
+              const current = l.href === "/" ? pathname === "/" : pathname?.startsWith(l.href);
+              return (
+                <li key={l.href}>
+                  <Link
+                    href={l.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={current ? "page" : undefined}
+                    className={`group flex min-h-12 flex-col justify-center rounded-sm px-3 py-2.5 no-underline transition-colors hover:bg-[rgba(154,110,42,0.08)] ${
+                      current ? "text-gold-deep" : "text-ink"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 text-[1.35rem] leading-tight">
+                      <span
+                        className={`h-1.5 w-1.5 rotate-45 transition-colors ${current ? "bg-gold" : "bg-[var(--line)] group-hover:bg-gold"}`}
+                        aria-hidden="true"
+                      />
+                      {l.label}
+                    </span>
+                    {l.summary ? <span className="pl-[1.125rem] text-sm text-ink-soft italic">{l.summary}</span> : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        {footer ? <div className="mt-4 px-6">{footer}</div> : null}
+        <div className="mt-6 px-6">
+          <button type="button" onClick={logout} disabled={loggingOut} className="btn btn-outline w-full">
+            {loggingOut ? "Logging out…" : "Log out"}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        data-testid="menu-button"
+        aria-expanded={open}
+        aria-controls="site-menu"
+        aria-label="Menu"
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-[rgba(154,110,42,0.1)]"
+      >
+        <svg viewBox="0 0 28 20" className="h-5 w-7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
+          <path d="M2 3h24M6 10h16M2 17h24" />
+        </svg>
+      </button>
+      {panel && typeof document !== "undefined" ? createPortal(panel, document.body) : null}
+    </>
+  );
+}

@@ -1,0 +1,127 @@
+/**
+ * Drizzle schema. After changing it run `npm run db:generate` to create a SQL migration in drizzle/.
+ * NOTE: no "server-only" import here — this module is also used by tsx scripts (migrate/seed).
+ */
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+export const guests = pgTable(
+  "guests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    lastNameNormalized: text("last_name_normalized").notNull(),
+    phone: text("phone").notNull(),
+    phoneLast4: text("phone_last4").notNull(),
+    role: text("role", { enum: ["guest", "admin"] }).notNull().default("guest"),
+    tags: text("tags").array().notNull().default([]),
+    hotelName: text("hotel_name"),
+    stayingOnProperty: boolean("staying_on_property").notNull().default(false),
+    roomNumber: text("room_number"),
+    roommates: text("roommates"),
+    checkIn: date("check_in", { mode: "string" }),
+    checkOut: date("check_out", { mode: "string" }),
+    accommodationNotes: text("accommodation_notes"),
+    tokenVersion: integer("token_version").notNull().default(1),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    lastLoginAt: ts("last_login_at"),
+  },
+  (t) => [uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4)],
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    category: text("category", { enum: ["wedding", "social", "games", "logistics"] }).notNull(),
+    venueName: text("venue_name").notNull(),
+    venueAddress: text("venue_address"),
+    mapUrl: text("map_url"),
+    onProperty: boolean("on_property").notNull().default(true),
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at"),
+    dressCode: text("dress_code"),
+    audience: text("audience").array().notNull().default([]),
+    reminderMinutesBefore: integer("reminder_minutes_before"),
+    reminderSentAt: ts("reminder_sent_at"),
+    published: boolean("published").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("events_slug_key").on(t.slug), index("events_starts_at_idx").on(t.startsAt)],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    userAgent: text("user_agent"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_key").on(t.endpoint),
+    index("push_subscriptions_guest_idx").on(t.guestId),
+  ],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    url: text("url"),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update"] }).notNull(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
+    /** Guest tags this notification was addressed to (empty = everyone). Used to filter the guest inbox. */
+    audience: text("audience").array().notNull().default([]),
+    sentAt: ts("sent_at").notNull().defaultNow(),
+    recipients: integer("recipients").notNull().default(0),
+  },
+  (t) => [index("notifications_sent_at_idx").on(t.sentAt)],
+);
+
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ip: text("ip").notNull(),
+    lastNameNormalized: text("last_name_normalized").notNull(),
+    success: boolean("success").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("login_attempts_ip_created_idx").on(t.ip, t.createdAt)],
+);
+
+/** Small key/value table for one-off flags (e.g. whether seed events were ever loaded). */
+export const appMeta = pgTable("app_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export type GuestRow = typeof guests.$inferSelect;
+export type EventRow = typeof events.$inferSelect;
+export type NotificationRow = typeof notifications.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

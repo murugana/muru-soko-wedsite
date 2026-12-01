@@ -37,7 +37,7 @@ Real guest lists (names + phones) are **not** committed; admins import them via 
 | Area | Owner | Paths |
 | --- | --- | --- |
 | Shared types | lead (change with care) | `src/lib/types.ts`, this doc |
-| Backend | backend agent | `src/server/**`, `src/app/api/**`, `src/proxy.ts` (Next 16 middleware), `drizzle/**`, `drizzle.config.ts`, `scripts/**`, `vercel.json`, `.github/workflows/**`, `tests/unit/backend/**`, `tests/integration/api/**`, `docs/DEPLOYMENT.md` |
+| Backend | backend agent | `src/server/**`, `src/app/api/**`, `drizzle/**`, `drizzle.config.ts`, `scripts/**`, `vercel.json`, `.github/workflows/**`, `tests/unit/backend/**`, `tests/integration/api/**`, `docs/DEPLOYMENT.md` |
 | Frontend | frontend agent | `src/app/**` (except `api/`), `src/components/**`, `src/lib/**` (except `types.ts`), `public/**`, `tests/unit/frontend/**`, `tests/integration/ui/**` |
 | Testing | testing agent | `vitest.config.ts`, `vitest.setup.ts`, `playwright.config.ts`, `e2e/**`, `tests/**` (fills gaps), `docs/TESTING.md` |
 

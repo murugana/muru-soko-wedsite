@@ -1,82 +1,50 @@
 /**
  * Server-side data access used by React Server Components (frontend) and API routes (backend).
- * OWNER: backend agent. The exported function NAMES and SIGNATURES are a contract with the
- * frontend — keep them stable. The bodies below are TEMPORARY STUBS backed by seed fixtures
- * so the frontend can be built in parallel; the backend agent replaces them with real DB code.
+ * OWNER: backend agent. The exported function NAMES and SIGNATURES are a contract with the frontend.
  */
 import "server-only";
-import type {
-  BroadcastNotification,
-  GuestProfile,
-  GuestRecord,
-  WeddingEvent,
-} from "@/lib/types";
-import seedEvents from "@content/seed/events.json";
+import { cookies } from "next/headers";
+import type { BroadcastNotification, GuestProfile, GuestRecord, WeddingEvent } from "@/lib/types";
+import { SESSION_COOKIE, getGuestFromCookieValue } from "./auth";
+import { getEventByIdDb, getEventBySlugDb, listAllEventsDb, listEventsForGuestDb } from "./events";
+import { listGuestsDb } from "./guests";
+import { listAllNotifications, listNotificationsForGuest } from "./notifications";
 
-const now = new Date().toISOString();
-const STUB_EVENTS: WeddingEvent[] = seedEvents.map((e, i) => ({
-  id: `stub-${i}`,
-  slug: e.slug,
-  title: e.title,
-  description: e.description,
-  category: e.category as WeddingEvent["category"],
-  venueName: e.venueName,
-  venueAddress: (e as { venueAddress?: string }).venueAddress ?? null,
-  mapUrl: (e as { mapUrl?: string }).mapUrl ?? null,
-  onProperty: e.onProperty,
-  startsAt: new Date(e.startsAt).toISOString(),
-  endsAt: e.endsAt ? new Date(e.endsAt).toISOString() : null,
-  dressCode: e.dressCode ?? null,
-  audience: e.audience,
-  reminderMinutesBefore: e.reminderMinutesBefore,
-  reminderSentAt: null,
-  published: true,
-  createdAt: now,
-  updatedAt: now,
-}));
-
-const STUB_GUEST: GuestProfile = {
-  id: "stub-guest",
-  firstName: "Test",
-  lastName: "Guest",
-  role: "admin",
-  tags: [],
-  accommodation: {
-    hotelName: "Fortune ECR",
-    stayingOnProperty: true,
-    roomNumber: "214",
-    roommates: "Sample Roommate",
-    checkIn: "2026-12-08",
-    checkOut: "2026-12-11",
-    notes: "Sea-view room (placeholder)",
-  },
-};
-
-/** Returns the logged-in guest from the session cookie, or null. */
+/** Returns the logged-in guest from the session cookie, or null. Re-reads the guest from the DB. */
 export async function getCurrentGuest(): Promise<GuestProfile | null> {
-  return STUB_GUEST;
+  const store = await cookies();
+  return getGuestFromCookieValue(store.get(SESSION_COOKIE)?.value);
 }
 
 /** Published events visible to this guest (audience-filtered), sorted by startsAt asc. Admins see all published. */
-export async function listEventsForGuest(_guest: GuestProfile): Promise<WeddingEvent[]> {
-  return STUB_EVENTS;
+export async function listEventsForGuest(guest: GuestProfile): Promise<WeddingEvent[]> {
+  return listEventsForGuestDb(guest);
 }
 
 /** All events incl. unpublished, sorted by startsAt asc (admin). */
 export async function listAllEvents(): Promise<WeddingEvent[]> {
-  return STUB_EVENTS;
+  return listAllEventsDb();
 }
 
 export async function getEventById(id: string): Promise<WeddingEvent | null> {
-  return STUB_EVENTS.find((e) => e.id === id) ?? null;
+  return getEventByIdDb(id);
 }
 
 /** All guests (admin). */
 export async function listGuests(): Promise<GuestRecord[]> {
-  return [];
+  return listGuestsDb();
 }
 
-/** Most recent notifications first (guest inbox + admin history). */
-export async function listNotifications(_limit = 50): Promise<BroadcastNotification[]> {
-  return [];
+/**
+ * Most recent notifications first (guest inbox + admin history).
+ * Pass `guest` (optional, backward-compatible extension) to filter to notifications addressed to that guest's
+ * audience; without it all notifications are returned (admin history).
+ */
+export async function listNotifications(limit = 50, guest?: GuestProfile): Promise<BroadcastNotification[]> {
+  return guest ? listNotificationsForGuest(guest, limit) : listAllNotifications(limit);
+}
+
+/** Extra (not in the original contract): look up an event by slug, or null. */
+export async function getEventBySlug(slug: string): Promise<WeddingEvent | null> {
+  return getEventBySlugDb(slug);
 }

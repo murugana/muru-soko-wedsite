@@ -1,0 +1,23 @@
+{
+  "eyebrow": "Together with their families",
+  "greeting": "Vanakkam, {firstName}",
+  "featuredLabel": "Up next",
+  "happeningNow": "Happening now",
+  "scheduleTitle": "The Celebrations",
+  "scheduleIntro": "All times are local to Chennai (IST), with Seattle time alongside for those following from home.",
+  "storyTitle": "From our travels",
+  "storyPhotos": [
+    { "src": "couple-trail-with-dog.jpg", "alt": "Murugan and Amanda's dog on a hiking trail", "caption": "Trails at home", "position": "30% 50%" },
+    { "src": "couple-taj-mahal.jpg", "alt": "Amanda and Murugan in front of the Taj Mahal", "caption": "Agra" },
+    { "src": "couple-maui-coast.jpg", "alt": "Amanda and Murugan on the Maui coast", "caption": "Maui" }
+  ],
+  "login": {
+    "title": "Welcome",
+    "intro": "Please sign in with your last name and the last four digits of your phone number.",
+    "help": "Trouble signing in? Message us and we'll sort it out."
+  },
+  "transportNote": "Shuttle service is available for this event.",
+  "notificationsIntro": "Schedule changes, reminders and little notes from us.",
+  "emptySchedule": "The schedule will appear here soon.",
+  "footerNote": "With love & gratitude"
+}
