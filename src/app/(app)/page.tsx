@@ -1,0 +1,167 @@
+import Image from "next/image";
+import { EnableNotifications } from "@/components/EnableNotifications";
+import { EventCard } from "@/components/EventCard";
+import { FeaturedEvent } from "@/components/FeaturedEvent";
+import { OrnamentRule } from "@/components/ornaments";
+import { fill, getSite, getUi } from "@/lib/content";
+import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
+import { requireGuest } from "@/lib/session";
+import { getRequestNow } from "@/server/clock";
+import { listEventsForGuest } from "@/server/services";
+import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
+
+/** Soft-fade the artwork into the paper on all four sides. */
+const ART_MASK =
+  "linear-gradient(to bottom, transparent 0%, #000 22%, #000 80%, transparent 100%), linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%)";
+
+export default async function HomePage() {
+  const guest = await requireGuest();
+  const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
+  const featured = pickFeaturedEvent(events, now, site.timezone);
+  const days = groupEventsByDay(events, site.timezone);
+
+  return (
+    <>
+      {/* Hero — echoes the gold engraved card */}
+      <section aria-labelledby="hero-title" className="relative px-5 pt-12 text-center sm:pt-20">
+        <p className="eyebrow anim-rise">{ui.eyebrow}</p>
+        <h1 id="hero-title" className="anim-rise script mt-4 text-[4.1rem] leading-[1.05] text-gold sm:text-[6.5rem]">
+          {site.couple.displayNames}
+        </h1>
+        <p className="anim-rise-2 mt-1 text-sm font-semibold tracking-[0.34em] text-ink-soft uppercase">
+          {site.couple.fullNames}
+        </p>
+        <OrnamentRule motif="rings" className="anim-rise-2 mt-6" width="max-w-sm" />
+        <p className="anim-rise-3 mx-auto mt-6 max-w-md text-[1.35rem] leading-snug text-ink-soft italic sm:text-2xl">
+          {site.tagline}
+        </p>
+        <p className="anim-rise-3 eyebrow mt-6 text-[0.8rem] tracking-[0.34em]">{site.dates.display}</p>
+        <p className="anim-rise-3 mt-1 text-ink-soft">
+          {site.venue.shortName} <span className="text-gold" aria-hidden="true">·</span> {site.weddingCity}
+        </p>
+        <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: guest.firstName })}</p>
+      </section>
+
+      {/* Seattle ↔ Chennai artwork band */}
+      <div className="relative mx-auto -mt-2 max-w-5xl" aria-hidden="true">
+        <div
+          className="relative aspect-[2000/860] w-full"
+          style={{
+            maskImage: ART_MASK,
+            WebkitMaskImage: ART_MASK,
+            maskComposite: "intersect",
+            WebkitMaskComposite: "source-in",
+          }}
+        >
+          <Image
+            src={goldArt}
+            alt=""
+            fill
+            priority
+            sizes="(min-width: 1024px) 1024px, 100vw"
+            className="object-cover object-[50%_96%]"
+            placeholder="blur"
+          />
+        </div>
+      </div>
+
+      <div className="relative z-10 -mt-6 px-4 sm:-mt-12">
+        {featured ? (
+          <FeaturedEvent event={featured} site={site} label={ui.featuredLabel} happeningNowLabel={ui.happeningNow} />
+        ) : (
+          <section className="card card-framed mx-auto max-w-xl px-6 py-10 text-center">
+            <p className="tamil text-3xl text-gold-deep" lang="ta">
+              {site.thankYouTamil}
+            </p>
+            <p className="eyebrow mt-3">{ui.footerNote}</p>
+          </section>
+        )}
+        <div className="mx-auto mt-6 max-w-xl">
+          <EnableNotifications />
+        </div>
+      </div>
+
+      {/* Schedule */}
+      <section aria-labelledby="schedule-title" className="mx-auto mt-20 max-w-3xl px-4 sm:px-6">
+        <header className="text-center">
+          <p className="eyebrow">{site.dates.display}</p>
+          <h2 id="schedule-title" className="mt-2 text-4xl font-normal sm:text-5xl">
+            {ui.scheduleTitle}
+          </h2>
+          <OrnamentRule motif="kolam" className="mt-5" width="max-w-[14rem]" />
+          <p className="mx-auto mt-5 max-w-lg text-ink-soft italic">{ui.scheduleIntro}</p>
+        </header>
+
+        {days.length === 0 ? <p className="mt-10 text-center text-ink-soft italic">{ui.emptySchedule}</p> : null}
+
+        <div className="mt-12 grid gap-14">
+          {days.map((day) => {
+            const [weekday, rest] = day.label.split(", ");
+            return (
+              <section key={day.key} aria-labelledby={`day-${day.key}`}>
+                <h3 id={`day-${day.key}`} className="mb-6 flex items-center gap-4">
+                  <span className="flex flex-col">
+                    <span className="eyebrow">{weekday}</span>
+                    <span className="text-[1.9rem] leading-tight">{rest}</span>
+                  </span>
+                  <span className="h-px flex-1 bg-gradient-to-r from-[var(--line)] to-transparent" aria-hidden="true" />
+                </h3>
+                <div className="grid gap-6">
+                  {day.events.map((e) => (
+                    <EventCard
+                      key={e.id}
+                      event={e}
+                      site={site}
+                      showTransport={needsTransport(guest, e)}
+                      transportNote={ui.transportNote}
+                      past={isPast(e, now)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {events.length > 0 ? (
+          <p className="mt-10 text-center">
+            <a href="/calendar/all" className="btn btn-outline">
+              Add all to calendar
+            </a>
+          </p>
+        ) : null}
+      </section>
+
+      {/* A little of our story */}
+      {ui.storyPhotos.length > 0 ? (
+        <section aria-labelledby="story-title" className="mx-auto mt-24 max-w-4xl px-4 text-center sm:px-6">
+          <p className="eyebrow">{site.couple.fullNames}</p>
+          <h2 id="story-title" className="mt-2 text-3xl font-normal sm:text-4xl">
+            {ui.storyTitle}
+          </h2>
+          <OrnamentRule motif="heart" className="mt-4" width="max-w-[12rem]" />
+          <ul className="mt-10 grid grid-cols-3 gap-3 sm:gap-8">
+            {ui.storyPhotos.map((p, i) => (
+              <li key={p.src} className={i === 1 ? "sm:-mt-6" : "mt-6 sm:mt-0"}>
+                <figure>
+                  <div className="arch relative aspect-[3/4] w-full border border-[var(--line-soft)] p-1 shadow-[var(--shadow-card)]">
+                    <div className="arch relative h-full w-full">
+                      <Image
+                        src={`/images/${p.src}`}
+                        alt={p.alt}
+                        fill
+                        sizes="(min-width: 768px) 280px, 30vw"
+                        className="object-cover sepia-[0.18] saturate-[0.85]"
+                        style={{ objectPosition: p.position ?? "50% 55%" }}
+                      />
+                    </div>
+                  </div>
+                  <figcaption className="mt-3 text-sm text-ink-soft italic sm:text-base">{p.caption}</figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}

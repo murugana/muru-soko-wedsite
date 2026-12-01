@@ -1,0 +1,33 @@
+{
+  "couple": {
+    "displayNames": "Muru & Soko",
+    "fullNames": "Murugan & Amanda",
+    "hashtag": "#MuruWedsSoko"
+  },
+  "tagline": "From the shores of Puget Sound to the shores of the Bay of Bengal",
+  "homeCity": "Seattle",
+  "weddingCity": "Chennai",
+  "timezone": "Asia/Kolkata",
+  "homeTimezone": "America/Los_Angeles",
+  "dates": { "start": "2026-12-09", "end": "2026-12-10", "display": "December 9 – 10, 2026" },
+  "venue": {
+    "name": "Fortune Resort Bay Island (placeholder) – Fortune ECR Hotel Chennai, ITC Group",
+    "shortName": "Fortune ECR",
+    "address": "East Coast Road, Chennai, Tamil Nadu, India (placeholder address)",
+    "mapUrl": "https://maps.google.com/?q=Fortune+ECR+Chennai",
+    "phone": "+91 00000 00000"
+  },
+  "transportCoordinator": {
+    "name": "Transport Coordinator (placeholder)",
+    "phone": "+91 98765 43210",
+    "whatsapp": "+919876543210",
+    "hours": "7:00 AM – 11:00 PM IST"
+  },
+  "donation": {
+    "label": "Donate to our chosen charity (placeholder)",
+    "url": "https://example.org/donate",
+    "blurb": "Your presence is the only gift we need. If you'd still like to give, please consider a donation instead."
+  },
+  "contact": { "name": "Muru & Soko", "email": "hello@example.com" },
+  "thankYouTamil": "நன்றி"
+}

@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { AdminTabs } from "@/components/admin/AdminTabs";
+import { EventManager } from "@/components/admin/EventManager";
+import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
+import { NotifyForm } from "@/components/admin/NotifyForm";
+import { PageHeader } from "@/components/SiteChrome";
+import { getSite } from "@/lib/content";
+import { formatDateTimeShort } from "@/lib/time";
+import { requireAdmin } from "@/lib/session";
+import { listAllEvents, listGuests, listNotifications } from "@/server/services";
+
+export const metadata: Metadata = { title: "Admin" };
+
+async function csvHeader(): Promise<string> {
+  try {
+    const raw = await fs.readFile(path.join(process.cwd(), "content/seed/guests.sample.csv"), "utf8");
+    return raw.split(/\r?\n/)[0];
+  } catch {
+    return "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
+  }
+}
+
+export default async function AdminPage() {
+  await requireAdmin();
+  const [site, events, guests, notifications, header] = await Promise.all([
+    getSite(),
+    listAllEvents(),
+    listGuests(),
+    listNotifications(50),
+    csvHeader(),
+  ]);
+
+  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update" } as const;
+
+  return (
+    <>
+      <PageHeader title="Admin" eyebrow={site.couple.displayNames} />
+      <div className="mx-auto max-w-3xl px-4 sm:px-6">
+        <AdminTabs
+          tabs={[
+            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} /> },
+            {
+              id: "notify",
+              label: "Notify",
+              content: (
+                <div className="grid gap-8">
+                  <section className="card p-5 sm:p-8" aria-labelledby="notify-title">
+                    <h2 id="notify-title" className="mb-5 text-2xl">
+                      Send a notification
+                    </h2>
+                    <NotifyForm />
+                  </section>
+                  <section aria-labelledby="history-title">
+                    <h2 id="history-title" className="mb-4 text-2xl">
+                      History
+                    </h2>
+                    <ul className="card divide-y divide-[var(--line-soft)]">
+                      {notifications.length === 0 ? <li className="p-5 text-ink-soft italic">Nothing sent yet.</li> : null}
+                      {notifications.map((n) => (
+                        <li key={n.id} className="p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="chip">{kindLabel[n.kind]}</span>
+                            <span className="text-sm text-ink-soft tabular-nums">
+                              {formatDateTimeShort(n.sentAt, site.timezone)} IST · {n.recipients} device{n.recipients === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-lg">{n.title}</p>
+                          <p className="text-ink-soft">{n.body}</p>
+                          {n.url ? <p className="text-sm text-ink-soft">{n.url}</p> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </div>
+              ),
+            },
+            {
+              id: "guests",
+              label: "Guests",
+              content: (
+                <div className="grid gap-10">
+                  <GuestList guests={guests} />
+                  <section className="card p-5 sm:p-8" aria-labelledby="add-guest-title">
+                    <h2 id="add-guest-title" className="mb-5 text-2xl">
+                      Add a guest
+                    </h2>
+                    <GuestForm />
+                  </section>
+                  <section className="card p-5 sm:p-8" aria-labelledby="import-title">
+                    <h2 id="import-title" className="mb-5 text-2xl">
+                      Import from CSV
+                    </h2>
+                    <GuestImport sampleHeader={header} />
+                  </section>
+                </div>
+              ),
+            },
+          ]}
+        />
+      </div>
+    </>
+  );
+}

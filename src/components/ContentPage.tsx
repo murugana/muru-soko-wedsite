@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getPage, type ContentPage } from "@/lib/content";
+import { requireGuest } from "@/lib/session";
+import { Markdown } from "./Markdown";
+import { PageBody, PageHeader } from "./SiteChrome";
+
+export async function loadPage(slug: string): Promise<ContentPage> {
+  await requireGuest();
+  const page = await getPage(slug);
+  if (!page) notFound();
+  return page;
+}
+
+export async function pageMetadata(slug: string): Promise<Metadata> {
+  const page = await getPage(slug);
+  return page ? { title: page.title, description: page.summary } : {};
+}
+
+/** Standard layout for a markdown menu page; `before`/`after` slot page-specific panels. */
+export function ContentPageView({
+  page,
+  before,
+  after,
+}: {
+  page: ContentPage;
+  before?: React.ReactNode;
+  after?: React.ReactNode;
+}) {
+  return (
+    <>
+      <PageHeader title={page.title} summary={page.summary} />
+      <PageBody>
+        {before}
+        {page.body.trim() ? (
+          <section className="card px-6 py-8 sm:px-10 sm:py-10">
+            <Markdown>{page.body}</Markdown>
+          </section>
+        ) : null}
+        {after}
+      </PageBody>
+    </>
+  );
+}
