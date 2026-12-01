@@ -27,14 +27,22 @@ test.describe("admin events (UI)", () => {
     await loginViaApi(page, "Admin");
     await page.goto("/admin");
     const form = page.getByTestId("admin-event-form");
+    // Text typed before React hydrates the form is wiped on hydration (seen on WebKit).
+    await expect(form).toHaveAttribute("data-hydrated", "true");
     await form.getByLabel("Title").fill(title);
     await form.getByLabel("Category").selectOption("social");
     await form.getByLabel("Starts (IST)").fill("2026-12-09T14:00");
     await form.getByLabel("Ends (IST, optional)").fill("2026-12-09T15:30");
+    // WebKit can lag applying datetime-local input before submit; make sure both values landed.
+    await expect(form.getByLabel("Starts (IST)")).toHaveValue("2026-12-09T14:00");
+    await expect(form.getByLabel("Ends (IST, optional)")).toHaveValue("2026-12-09T15:30");
     await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
     await form.getByLabel("Audience tags (comma separated)").fill(g.tag);
     await form.getByRole("button", { name: "Create event" }).click();
-    await expect(form.getByRole("status")).toHaveText("Event created.");
+    // Whatever the form says (confirmation, API error or a field's validation message) — so a failure shows why.
+    const outcome = form.getByRole("status").or(form.getByRole("alert")).or(form.locator(".error-text"));
+    await expect(outcome.first()).toBeVisible();
+    expect(await outcome.allInnerTexts()).toEqual(["Event created."]);
     await expect(page.getByRole("button", { name: `Edit ${title}` })).toBeVisible();
 
     // Stored as UTC 08:30Z.

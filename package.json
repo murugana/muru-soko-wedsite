@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "vercel-build": "tsx scripts/migrate.ts && next build",
+    "build": "next build && node scripts/check-route-policy.mjs",
+    "vercel-build": "tsx scripts/migrate.ts && next build && node scripts/check-route-policy.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -19,7 +19,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "vapid:generate": "web-push generate-vapid-keys --json"
+    "vapid:generate": "web-push generate-vapid-keys --json",
+    "check:routes": "node scripts/check-route-policy.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

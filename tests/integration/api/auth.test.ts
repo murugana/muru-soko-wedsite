@@ -30,6 +30,17 @@ describe("auth API", () => {
     expect((await meRes.json()).guest).toMatchObject({ lastName: "Admin", role: "admin" });
   });
 
+  it("also sets a readable (non-HttpOnly) role hint cookie for the static menu", async () => {
+    for (const [name, role] of [["Admin", "admin"], ["Guest", "guest"]] as const) {
+      const res = await login(req("POST", "/api/auth/login", { body: { lastName: name, phoneLast4: "0000" } }));
+      const cookies = res.headers.getSetCookie();
+      expect(cookies).toHaveLength(2);
+      const roleCookie = cookies.find((c) => c.startsWith("ms_role="))!;
+      expect(roleCookie).toMatch(new RegExp(`^ms_role=${role};`));
+      expect(roleCookie).not.toContain("HttpOnly");
+    }
+  });
+
   it("logs in Guest/0000 as a guest", async () => {
     const cookie = await loginAs("GUEST");
     const body = await (await me(req("GET", "/api/me", { cookie }))).json();
@@ -75,7 +86,9 @@ describe("auth API", () => {
   it("logout returns 204 and clears the cookie", async () => {
     const res = await logout(req("POST", "/api/auth/logout"));
     expect(res.status).toBe(204);
-    expect(res.headers.get("set-cookie")).toMatch(/ms_session=;.*Max-Age=0/);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.find((c) => c.startsWith("ms_session="))).toMatch(/ms_session=;.*Max-Age=0/);
+    expect(cookies.find((c) => c.startsWith("ms_role="))).toMatch(/ms_role=;.*Max-Age=0/);
   });
 
   it("changing a guest's phone invalidates their sessions (token version)", async () => {

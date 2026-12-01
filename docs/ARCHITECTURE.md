@@ -111,3 +111,16 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 See `.env.example`. Locally everything is optional (PGlite in `.data/pglite`, dev auth secret, push
 sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (`DATABASE_URL` unset,
 `PGLITE_DIR=memory://`).
+
+## Caching and the login gate
+
+- `src/proxy.ts` (Next 16 "proxy", formerly middleware) redirects requests without a validly signed session cookie
+  to `/login` before any page is served. It does not touch the database. It also keeps the UI-only, non-HttpOnly
+  `ms_role` cookie (also set at login, cleared at logout) in sync so the static menu can show the Admin link.
+  Authorization never relies on `ms_role`.
+- Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
+  notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
+  `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).
+- Server data is read through a version-checked in-memory cache (`src/server/cache.ts`): each entry records the
+  `data_versions` stamps (Postgres triggers bump them on any write, including direct SQL) and a max age per policy.
+  One small query per request validates entries. A new deployment starts with empty caches.

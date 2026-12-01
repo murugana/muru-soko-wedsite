@@ -100,4 +100,19 @@ describe("<Menu>", () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/login"));
     expect(deleted).toEqual(["ms-pages-v3"]);
   });
+
+  it("without an isAdmin prop, shows Admin only when the UI role cookie says admin (static pages)", async () => {
+    const user = userEvent.setup();
+    document.cookie = "ms_role=admin; path=/";
+    const { unmount } = render(<Menu links={links} coupleNames="M" />);
+    await user.click(screen.getByTestId("menu-button"));
+    expect(await screen.findByRole("link", { name: /Admin/ })).toHaveAttribute("href", "/admin");
+    unmount();
+
+    document.cookie = "ms_role=guest; path=/";
+    render(<Menu links={links} coupleNames="M" />);
+    await user.click(screen.getByTestId("menu-button"));
+    expect(screen.queryByRole("link", { name: /Admin/ })).not.toBeInTheDocument();
+    document.cookie = "ms_role=; path=/; max-age=0";
+  });
 });

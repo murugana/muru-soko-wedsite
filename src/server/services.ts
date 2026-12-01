@@ -4,26 +4,37 @@
  */
 import "server-only";
 import { cookies } from "next/headers";
+import { cache as perRequest } from "react";
 import type { BroadcastNotification, GuestProfile, GuestRecord, WeddingEvent } from "@/lib/types";
 import { SESSION_COOKIE, getGuestFromCookieValue } from "./auth";
 import { getEventByIdDb, getEventBySlugDb, listAllEventsDb, listEventsForGuestDb } from "./events";
 import { listGuestsDb } from "./guests";
 import { listAllNotifications, listNotificationsForGuest } from "./notifications";
+import { cached } from "./cache";
 
-/** Returns the logged-in guest from the session cookie, or null. Re-reads the guest from the DB. */
-export async function getCurrentGuest(): Promise<GuestProfile | null> {
+/** Cache id for audience-filtered data: guests with the same role and tags see the same list. */
+export function audienceKey(guest: Pick<GuestProfile, "role" | "tags">): string {
+  return `${guest.role}|${[...guest.tags].map((t) => t.toLowerCase()).sort().join(",")}`;
+}
+
+/**
+ * Returns the logged-in guest from the session cookie, or null. The guest record comes through the
+ * version-checked cache (fresh whenever the guests table changed). Deduped within one render, so a layout
+ * and page asking in the same request cost one lookup.
+ */
+export const getCurrentGuest = perRequest(async (): Promise<GuestProfile | null> => {
   const store = await cookies();
   return getGuestFromCookieValue(store.get(SESSION_COOKIE)?.value);
-}
+});
 
 /** Published events visible to this guest (audience-filtered), sorted by startsAt asc. Admins see all published. */
 export async function listEventsForGuest(guest: GuestProfile): Promise<WeddingEvent[]> {
-  return listEventsForGuestDb(guest);
+  return cached("guestEvents", audienceKey(guest), () => listEventsForGuestDb(guest));
 }
 
 /** All events incl. unpublished, sorted by startsAt asc (admin). */
 export async function listAllEvents(): Promise<WeddingEvent[]> {
-  return listAllEventsDb();
+  return cached("allEvents", "all", () => listAllEventsDb());
 }
 
 export async function getEventById(id: string): Promise<WeddingEvent | null> {
@@ -32,7 +43,7 @@ export async function getEventById(id: string): Promise<WeddingEvent | null> {
 
 /** All guests (admin). */
 export async function listGuests(): Promise<GuestRecord[]> {
-  return listGuestsDb();
+  return cached("allGuests", "all", () => listGuestsDb());
 }
 
 /**
@@ -41,7 +52,9 @@ export async function listGuests(): Promise<GuestRecord[]> {
  * audience; without it all notifications are returned (admin history).
  */
 export async function listNotifications(limit = 50, guest?: GuestProfile): Promise<BroadcastNotification[]> {
-  return guest ? listNotificationsForGuest(guest, limit) : listAllNotifications(limit);
+  return guest
+    ? cached("guestNotifications", `${audienceKey(guest)}|${limit}`, () => listNotificationsForGuest(guest, limit))
+    : cached("allNotifications", String(limit), () => listAllNotifications(limit));
 }
 
 /** Extra (not in the original contract): look up an event by slug, or null. */

@@ -27,7 +27,11 @@ function run(cmd, args) {
 
 fs.rmSync(path.resolve(root, pgliteDir), { recursive: true, force: true });
 run("npx", ["tsx", "scripts/seed.ts"]);
-if (process.env.E2E_SKIP_BUILD !== "1") run("npx", ["next", "build"]);
+if (process.env.E2E_SKIP_BUILD !== "1") {
+  run("npx", ["next", "build"]);
+  // Fail fast if a page's static/dynamic class drifted from src/route-policy.json.
+  run("node", ["scripts/check-route-policy.mjs"]);
+}
 
 // Trust the self-signed cert of the mock push service used by e2e/push.spec.ts (keeping any CA bundle already set).
 const caBundle = path.resolve(root, ".data/e2e-ca.pem");

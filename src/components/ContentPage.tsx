@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPage, type ContentPage } from "@/lib/content";
-import { requireGuest } from "@/lib/session";
 import { Markdown } from "./Markdown";
 import { PageBody, PageHeader } from "./SiteChrome";
 
+/**
+ * Load a markdown menu page. No session lookup here: the login gate is src/proxy.ts, so pages built only
+ * from content/ stay static. Pages that add personal data must call requireGuest() themselves.
+ */
 export async function loadPage(slug: string): Promise<ContentPage> {
-  await requireGuest();
   const page = await getPage(slug);
   if (!page) notFound();
   return page;

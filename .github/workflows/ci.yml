@@ -52,6 +52,12 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: Run e2e tests
         run: npm run test:e2e
+      - name: Print page snapshots of failed tests
+        if: failure()
+        run: |
+          for f in $(find test-results -name error-context.md 2>/dev/null); do
+            echo "::group::$f"; cat "$f"; echo "::endgroup::"
+          done
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

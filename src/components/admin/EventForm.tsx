@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   buildEventPayload,
@@ -30,6 +30,9 @@ export function EventForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Typing before hydration is lost when React takes over the inputs; mark when the form is live.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   const set = <K extends keyof EventFormValues>(key: K, value: EventFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -72,7 +75,7 @@ export function EventForm({
   const invalid = (k: string) => (errors[k] ? { "aria-invalid": true, "aria-describedby": `ev-${k}-error` } : {});
 
   return (
-    <form data-testid="admin-event-form" onSubmit={onSubmit} noValidate className="grid gap-5" aria-label={event ? `Edit ${event.title}` : "New event"}>
+    <form data-testid="admin-event-form" data-hydrated={hydrated ? "true" : undefined} onSubmit={onSubmit} noValidate className="grid gap-5" aria-label={event ? `Edit ${event.title}` : "New event"}>
       <label className="field">
         <span>Title</span>
         <input className="input" name="title" value={values.title} onChange={(e) => set("title", e.target.value)} {...invalid("title")} />
@@ -187,7 +190,7 @@ export function EventForm({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn btn-gold" disabled={saving}>
+        <button type="submit" className="btn btn-gold" disabled={saving || !hydrated}>
           {saving ? "Saving…" : event ? "Save changes" : "Create event"}
         </button>
         {onDone ? (

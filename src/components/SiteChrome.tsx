@@ -3,7 +3,8 @@ import type { SiteConfig, UiCopy } from "@/lib/content";
 import { Menu, type MenuLink } from "./Menu";
 import { CityPair, OrnamentRule, WaveRule } from "./ornaments";
 
-export function SiteHeader({ site, links, isAdmin }: { site: SiteConfig; links: MenuLink[]; isAdmin: boolean }) {
+/** `isAdmin` is optional: when omitted (static pages) the menu reads the UI-only role cookie in the browser. */
+export function SiteHeader({ site, links, isAdmin }: { site: SiteConfig; links: MenuLink[]; isAdmin?: boolean }) {
   return (
     <header
       className="sticky top-0 z-40 border-b border-[var(--line-soft)] bg-[rgba(233,211,187,0.82)] backdrop-blur-md"

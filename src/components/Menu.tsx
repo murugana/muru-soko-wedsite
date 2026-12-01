@@ -34,16 +34,23 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 /** Burger button + accessible slide-in navigation panel (focus trap, Esc to close). */
 export function Menu({
   links,
-  isAdmin,
+  isAdmin: isAdminProp,
   coupleNames,
   footer,
 }: {
   links: MenuLink[];
-  isAdmin: boolean;
+  /** Omit to derive it in the browser from the UI-only `ms_role` cookie (set by the proxy). */
+  isAdmin?: boolean;
   coupleNames: string;
   footer?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [isAdminFromCookie, setIsAdminFromCookie] = useState(false);
+  useEffect(() => {
+    if (isAdminProp !== undefined) return;
+    setIsAdminFromCookie(/(?:^|;\s*)ms_role=admin(?:;|$)/.test(document.cookie));
+  }, [isAdminProp]);
+  const isAdmin = isAdminProp ?? isAdminFromCookie;
   const [loggingOut, setLoggingOut] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
