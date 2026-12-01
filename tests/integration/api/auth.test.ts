@@ -73,7 +73,7 @@ describe("auth API", () => {
   });
 
   it("logout returns 204 and clears the cookie", async () => {
-    const res = await logout();
+    const res = await logout(req("POST", "/api/auth/logout"));
     expect(res.status).toBe(204);
     expect(res.headers.get("set-cookie")).toMatch(/ms_session=;.*Max-Age=0/);
   });

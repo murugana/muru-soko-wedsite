@@ -1,0 +1,199 @@
+import { apiClient, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
+
+test.describe("admin access control", () => {
+  test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
+    for (const p of ["/api/admin/events", "/api/admin/guests"]) {
+      expect((await request.get(p)).status(), `anon ${p}`).toBe(401);
+    }
+    await loginViaApi(page, "Guest");
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Admin" })).toHaveCount(0);
+    const r = page.request;
+    expect((await r.get("/api/admin/events")).status()).toBe(403);
+    expect((await r.get("/api/admin/guests")).status()).toBe(403);
+    expect((await r.post("/api/admin/events", { data: {} })).status()).toBe(403);
+    expect((await r.post("/api/admin/notify", { data: { title: "x", body: "y" } })).status()).toBe(403);
+    expect((await r.post("/api/admin/guests/import", { data: { csv: "a" } })).status()).toBe(403);
+  });
+});
+
+test.describe("admin events (UI)", () => {
+  test("create (IST) → guest sees it at the right time; edit; unpublish hides it; delete", async ({ page, browser, baseURL, makeGuest, admin }, testInfo) => {
+    const g = await makeGuest();
+    const title = `Henna Brunch ${uid()}`;
+
+    // Admin creates the event in the UI, entering IST wall-clock time.
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin");
+    const form = page.getByTestId("admin-event-form");
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Category").selectOption("social");
+    await form.getByLabel("Starts (IST)").fill("2026-12-09T14:00");
+    await form.getByLabel("Ends (IST, optional)").fill("2026-12-09T15:30");
+    await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
+    await form.getByLabel("Audience tags (comma separated)").fill(g.tag);
+    await form.getByRole("button", { name: "Create event" }).click();
+    await expect(form.getByRole("status")).toHaveText("Event created.");
+    await expect(page.getByRole("button", { name: `Edit ${title}` })).toBeVisible();
+
+    // Stored as UTC 08:30Z.
+    const all = (await (await admin.get("/api/admin/events")).json()).events as { id: string; title: string; startsAt: string; audience: string[] }[];
+    const created = all.find((e) => e.title === title)!;
+    expect(created.startsAt).toBe("2026-12-09T08:30:00.000Z");
+    expect(created.audience).toEqual([g.tag]);
+
+    // The tagged guest sees it at 2:00 PM IST (= Seattle 12:30 AM Wed) on Dec 9.
+    const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.200.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    const gp = await guestCtx.newPage();
+    await loginViaApi(gp, g.lastName, g.last4);
+    await gp.goto("/");
+    const card = gp.locator('[data-testid="event-card"]', { hasText: title });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("2:00");
+    await expect(card).toContainText("3:30 PM");
+    await expect(card).toContainText("Seattle 12:30 AM Wed");
+    await expect(card.locator("xpath=ancestor::section[1]")).toHaveAttribute("aria-labelledby", "day-2026-12-09");
+
+    // Edit: new title + time.
+    await page.getByRole("button", { name: `Edit ${title}` }).click();
+    const editForm = page.getByTestId("admin-event-form");
+    await expect(editForm).toHaveAttribute("aria-label", `Edit ${title}`);
+    await expect(editForm.getByLabel("Starts (IST)")).toHaveValue("2026-12-09T14:00");
+    const title2 = `${title} (moved)`;
+    await editForm.getByLabel("Title").fill(title2);
+    await editForm.getByLabel("Starts (IST)").fill("2026-12-09T13:00");
+    await editForm.getByLabel("Notify guests about this change").check();
+    await editForm.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("button", { name: `Edit ${title2}` })).toBeVisible();
+    await gp.reload();
+    const card2 = gp.locator('[data-testid="event-card"]', { hasText: title2 });
+    await expect(card2).toContainText("1:00");
+    // "Notify guests" → a schedule-update notification for the event's audience.
+    await gp.goto("/notifications");
+    const update = gp.getByRole("region", { name: "Inbox" }).locator("li", { hasText: `Updated: ${title2}` });
+    await expect(update).toContainText("Schedule update");
+    await expect(update).toContainText("1:00 PM IST");
+    await gp.goto("/");
+
+    // Unpublish → disappears for the guest, stays (as Draft) for the admin.
+    await page.getByRole("button", { name: `Edit ${title2}` }).click();
+    await page.getByTestId("admin-event-form").getByLabel("Published").uncheck();
+    await page.getByTestId("admin-event-form").getByRole("button", { name: "Save changes" }).click();
+    await expect(page.locator("li", { hasText: title2 }).getByText("Draft")).toBeVisible();
+    await gp.reload();
+    await expect(gp.locator('[data-testid="event-card"]', { hasText: title2 })).toHaveCount(0);
+
+    // Delete (confirm dialog).
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: `Delete ${title2}` }).click();
+    await expect(page.getByRole("button", { name: `Edit ${title2}` })).toHaveCount(0);
+    const after = (await (await admin.get("/api/admin/events")).json()).events as { title: string }[];
+    expect(after.find((e) => e.title === title2)).toBeUndefined();
+    await guestCtx.close();
+  });
+
+  test("audience tags: only tagged guests see the event (and the seeded Guest never does)", async ({ baseURL, makeGuest, createEvent }, testInfo) => {
+    const tagged = await makeGuest();
+    const other = await makeGuest();
+    const ev = await createEvent({ title: `Cousins Night ${uid()}`, startsAt: "2026-12-08T15:00:00.000Z", audience: [tagged.tag] });
+
+    const a = await apiClient(baseURL!, testInfo, tagged.lastName, tagged.last4);
+    const b = await apiClient(baseURL!, testInfo, other.lastName, other.last4);
+    const c = await apiClient(baseURL!, testInfo, "Guest");
+    const slugs = async (ctx: typeof a) => ((await (await ctx.get("/api/events")).json()).events as { slug: string }[]).map((e) => e.slug);
+    expect(await slugs(a)).toContain(ev.slug);
+    expect(await slugs(b)).not.toContain(ev.slug);
+    expect(await slugs(c)).not.toContain(ev.slug);
+    // Calendar respects the audience too.
+    expect((await b.get(`/calendar/${ev.slug}`)).status()).toBe(404);
+    expect((await a.get(`/calendar/${ev.slug}`)).status()).toBe(200);
+    for (const x of [a, b, c]) await x.dispose();
+  });
+
+  test("validation errors are shown inline", async ({ page }) => {
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin");
+    const form = page.getByTestId("admin-event-form");
+    await form.getByRole("button", { name: "Create event" }).click();
+    await expect(form.getByLabel("Title")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByLabel("Starts (IST)")).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+test.describe("admin notify + guests", () => {
+  test("broadcast from the Notify tab appears in a guest's inbox", async ({ page, browser, baseURL }, testInfo) => {
+    const title = `Shuttle times changed ${uid()}`;
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: "Notify" }).click();
+    await expect(page).toHaveURL(/#notify$/);
+    const form = page.getByTestId("admin-notify-form");
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Message").fill("The 6 PM shuttle now leaves at 6:15 PM.");
+    await form.getByLabel("Link (optional)").fill("/transport");
+    await form.getByRole("button", { name: "Send to all guests" }).click();
+    await expect(form.getByRole("status")).toContainText(/Sent to \d+ device/);
+    await expect(page.getByRole("tabpanel").getByText(title)).toBeVisible(); // history
+
+    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.201.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    const gp = await ctx.newPage();
+    await loginViaApi(gp, "Guest");
+    await gp.goto("/notifications");
+    const item = gp.getByRole("region", { name: "Inbox" }).locator("li", { hasText: title });
+    await expect(item).toBeVisible();
+    await expect(item).toContainText("From us");
+    await expect(item).toContainText("6:15 PM");
+    await expect(item.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/transport");
+    await ctx.close();
+  });
+
+  test("/admin#notify and #guests deep-link to tabs", async ({ page }) => {
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#guests");
+    await expect(page.getByTestId("admin-guest-import")).toBeVisible();
+    await page.goto("/admin#notify");
+    await page.reload();
+    await expect(page.getByTestId("admin-notify-form")).toBeVisible();
+  });
+
+  test("CSV import (UI) creates and then updates guests, who can log in", async ({ page, browser, baseURL }, testInfo) => {
+    const last = `Iyer${uid()}`;
+    const phone = phoneEnding("4321");
+    const rows = [
+      { firstName: "Priya", lastName: last, phone, tags: ["family", "bride-side"], roomNumber: "301", roommates: "Anu" },
+      { firstName: "Ravi", lastName: `${last}-Raman`, phone: phoneEnding("8765"), stayingOnProperty: false, hotelName: "Nearby Inn" },
+    ];
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: "Guests" }).click();
+    const imp = page.getByTestId("admin-guest-import");
+    await imp.getByLabel("Paste CSV").fill(toCsv(rows));
+    await imp.getByRole("button", { name: "Import guests" }).click();
+    await expect(imp.getByRole("status")).toContainText("2 created · 0 updated · 0 errors");
+    await expect(page.getByText(`Priya ${last}`)).toBeVisible();
+
+    // Re-import with a change → update, not duplicate; a bad row reports an error.
+    rows[0].roomNumber = "302";
+    await imp.getByLabel("Paste CSV").fill(toCsv(rows) + "\nNoPhone,Person,,guest,,,,,,,,");
+    await imp.getByRole("button", { name: "Import guests" }).click();
+    await expect(imp.getByRole("status")).toContainText("0 created · 2 updated · 1 error");
+
+    // The imported guest logs in through the UI (name matching ignores case).
+    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.202.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    const gp = await ctx.newPage();
+    await gp.goto("/login");
+    await gp.getByLabel("Last name").fill(last.toLowerCase());
+    await gp.getByLabel("Last 4 digits of your phone").fill("4321");
+    await expect(gp.getByRole("button", { name: "Enter" })).toBeEnabled();
+    await gp.getByRole("button", { name: "Enter" }).click();
+    await expect(gp.getByText("Vanakkam, Priya")).toBeVisible();
+    await gp.goto("/accommodation");
+    await expect(gp.getByTestId("accommodation-details")).toContainText("302");
+    // Hyphenated last name: hyphen ignored at login.
+    await gp.context().clearCookies();
+    const r = await gp.request.post("/api/auth/login", { data: { lastName: `${last} Raman`, phoneLast4: "8765" } });
+    expect(r.status()).toBe(200);
+    await ctx.close();
+  });
+});

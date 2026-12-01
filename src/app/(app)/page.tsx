@@ -6,6 +6,7 @@ import { OrnamentRule } from "@/components/ornaments";
 import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
+import { getRequestNow } from "@/server/clock";
 import { listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
 
@@ -15,8 +16,7 @@ const ART_MASK =
 
 export default async function HomePage() {
   const guest = await requireGuest();
-  const [site, ui, events] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest)]);
-  const now = Date.now();
+  const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
   const featured = pickFeaturedEvent(events, now, site.timezone);
   const days = groupEventsByDay(events, site.timezone);
 

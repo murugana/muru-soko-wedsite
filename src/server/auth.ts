@@ -71,7 +71,28 @@ export async function verifySession(
   }
 }
 
-export function sessionCookieHeader(token: string): string {
+/** True when the client reached us over HTTPS (Vercel / proxies report the original scheme in x-forwarded-proto). */
+export function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (proto) return proto === "https";
+  try {
+    return new URL(req.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether to mark the session cookie `Secure`: in production, unless the request came over plain HTTP.
+ * Browsers drop Secure cookies set over http:// (e.g. a production build opened from a phone on the LAN, or
+ * WebKit on http://localhost), which would make login silently bounce back to /login.
+ */
+export function secureCookieFor(req?: Request): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  return req ? isHttpsRequest(req) : true;
+}
+
+export function sessionCookieHeader(token: string, opts: { secure?: boolean } = {}): string {
   const parts = [
     `${SESSION_COOKIE}=${token}`,
     "Path=/",
@@ -79,13 +100,13 @@ export function sessionCookieHeader(token: string): string {
     "SameSite=Lax",
     `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
   ];
-  if (process.env.NODE_ENV === "production") parts.push("Secure");
+  if (opts.secure ?? secureCookieFor()) parts.push("Secure");
   return parts.join("; ");
 }
 
-export function clearSessionCookieHeader(): string {
+export function clearSessionCookieHeader(opts: { secure?: boolean } = {}): string {
   const parts = [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
-  if (process.env.NODE_ENV === "production") parts.push("Secure");
+  if (opts.secure ?? secureCookieFor()) parts.push("Secure");
   return parts.join("; ");
 }
 

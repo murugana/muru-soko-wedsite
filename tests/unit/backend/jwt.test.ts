@@ -5,6 +5,8 @@ import {
   getAuthSecret,
   readCookie,
   sessionCookieHeader,
+  isHttpsRequest,
+  secureCookieFor,
   signSession,
   verifySession,
 } from "@/server/auth";
@@ -81,6 +83,32 @@ describe("cookies", () => {
     expect(c).toContain("Path=/");
     expect(c).toContain(`Max-Age=${400 * 86400}`);
     expect(clearSessionCookieHeader()).toContain("Max-Age=0");
+  });
+
+  it("marks the cookie Secure in production over HTTPS only (plain-HTTP LAN / localhost builds must still log in)", () => {
+    const prev = process.env.NODE_ENV;
+    const env = process.env as Record<string, string | undefined>;
+    const https = new Request("http://internal/api/auth/login", { headers: { "x-forwarded-proto": "https" } });
+    const http = new Request("http://192.168.1.20:3000/api/auth/login", { headers: { "x-forwarded-proto": "http" } });
+    const direct = new Request("https://site.example/api/auth/login");
+    try {
+      env.NODE_ENV = "production";
+      expect(isHttpsRequest(https)).toBe(true);
+      expect(isHttpsRequest(http)).toBe(false);
+      expect(isHttpsRequest(direct)).toBe(true);
+      expect(secureCookieFor(https)).toBe(true);
+      expect(secureCookieFor(http)).toBe(false);
+      expect(secureCookieFor()).toBe(true);
+      expect(sessionCookieHeader("t", { secure: secureCookieFor(https) })).toMatch(/; Secure$/);
+      expect(sessionCookieHeader("t", { secure: secureCookieFor(http) })).not.toContain("Secure");
+      expect(clearSessionCookieHeader({ secure: true })).toMatch(/Max-Age=0; Secure$/);
+      expect(sessionCookieHeader("t")).toContain("Secure"); // default in production
+      env.NODE_ENV = "test";
+      expect(secureCookieFor(https)).toBe(false);
+      expect(sessionCookieHeader("t")).not.toContain("Secure");
+    } finally {
+      env.NODE_ENV = prev;
+    }
   });
 
   it("reads a cookie from a Request", () => {

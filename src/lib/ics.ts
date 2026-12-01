@@ -14,7 +14,7 @@ export function icsDate(d: Date | string | number): string {
 
 /** Escapes TEXT values (backslash, semicolon, comma, newline). */
 export function icsEscape(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** Folds a content line to 75 octets (continuation lines start with a space). */

@@ -87,7 +87,7 @@ export function EventCard({
         <a
           href={`/calendar/${encodeURIComponent(event.slug)}`}
           className="btn btn-ghost btn-sm -ml-3"
-          aria-label={`Add ${event.title} to calendar`}
+          aria-label={`Add to calendar: ${event.title}`}
         >
           <CalendarIcon className="h-4 w-4" /> Add to calendar
         </a>

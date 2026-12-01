@@ -1,0 +1,120 @@
+import fs from "node:fs";
+import path from "node:path";
+import matter from "gray-matter";
+import { expect, loginViaApi, test } from "./support/fixtures";
+
+/** Menu pages straight from content/pages (title, summary, first heading / first sentence of the body). */
+const PAGES = fs
+  .readdirSync(path.join(process.cwd(), "content/pages"))
+  .filter((f) => f.endsWith(".md"))
+  .map((f) => {
+    const { data, content } = matter(fs.readFileSync(path.join(process.cwd(), "content/pages", f), "utf8"));
+    const heading = content.match(/^##\s+(.+)$/m)?.[1]?.trim();
+    return { slug: f.replace(/\.md$/, ""), title: String(data.title), summary: String(data.summary ?? ""), order: Number(data.order ?? 99), heading };
+  })
+  .sort((a, b) => a.order - b.order);
+
+test.describe("menu", () => {
+  test("opens with the button, closes with the close button and with Escape", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/");
+    const button = page.getByTestId("menu-button");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await button.click();
+    const panel = page.getByTestId("menu-panel");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await panel.getByRole("button", { name: "Close menu" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(button).toBeFocused();
+
+    await button.click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  });
+
+  test("lists the content pages in order; no Admin link for guests", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/");
+    await page.getByTestId("menu-button").click();
+    const links = page.getByTestId("menu-panel").getByRole("navigation").getByRole("link");
+    const labels = (await links.allInnerTexts()).map((t) => t.split("\n")[0].trim());
+    expect(labels).toEqual(["Schedule", ...PAGES.map((p) => p.title), "Notifications"]);
+    await expect(page.getByTestId("menu-panel").getByRole("link", { name: "Admin" })).toHaveCount(0);
+  });
+
+  test("admins get an Admin link that opens /admin", async ({ page }) => {
+    await loginViaApi(page, "Admin");
+    await page.goto("/");
+    await page.getByTestId("menu-button").click();
+    await page.getByTestId("menu-panel").getByRole("link", { name: "Admin" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Admin" })).toBeVisible();
+  });
+
+  for (const p of PAGES) {
+    test(`menu → ${p.title} renders content/pages/${p.slug}.md`, async ({ page }) => {
+      await loginViaApi(page, "Guest");
+      await page.goto("/");
+      await page.getByTestId("menu-button").click();
+      await page.getByTestId("menu-panel").getByRole("link", { name: new RegExp(`^${p.title}`) }).click();
+      await expect(page).toHaveURL(new RegExp(`/${p.slug}$`));
+      await expect(page.getByTestId("menu-panel")).toHaveCount(0); // closes on navigation
+      await expect(page.getByRole("heading", { level: 1, name: p.title })).toBeVisible();
+      if (p.summary) await expect(page.getByText(p.summary, { exact: true }).first()).toBeVisible();
+      if (p.heading) await expect(page.getByRole("heading", { level: 2, name: p.heading }).first()).toBeVisible();
+      await expect(page).toHaveTitle(new RegExp(p.title.replace(/[&]/g, ".")));
+    });
+  }
+
+  test("transport page shows the coordinator card; gifts shows the donation link", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/transport");
+    await expect(page.getByTestId("transport-info")).toContainText("Transport coordinator");
+    await expect(page.locator("table").first()).toBeVisible(); // GFM table
+    await page.goto("/gifts");
+    await expect(page.getByRole("link", { name: /Donate/ })).toHaveAttribute("href", /^https:\/\//);
+  });
+
+  test("Notifications link opens the inbox", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/travel");
+    await page.getByTestId("menu-button").click();
+    await page.getByTestId("menu-panel").getByRole("link", { name: "Notifications" }).click();
+    await expect(page).toHaveURL(/\/notifications$/);
+    await expect(page.getByRole("region", { name: "Inbox" })).toBeVisible();
+  });
+
+  test("accommodation shows this guest's own hotel, room, roommates and dates", async ({ page, makeGuest }) => {
+    const g = await makeGuest({
+      hotelName: "Fortune ECR",
+      stayingOnProperty: true,
+      roomNumber: "214",
+      roommates: "Sample Roommate, Second Person",
+      checkIn: "2026-12-08",
+      checkOut: "2026-12-11",
+      notes: "Sea-view room",
+    });
+    await loginViaApi(page, g.lastName.toUpperCase(), g.last4);
+    await page.goto("/accommodation");
+    const d = page.getByTestId("accommodation-details");
+    await expect(d.getByRole("heading", { name: "Fortune ECR" })).toBeVisible();
+    await expect(d).toContainText("214");
+    await expect(d).toContainText("Sample Roommate, Second Person");
+    await expect(d).toContainText("Tuesday, December 8");
+    await expect(d).toContainText("Friday, December 11");
+    await expect(d).toContainText("Sea-view room");
+    await expect(d).toContainText("At the wedding resort");
+  });
+
+  test("accommodation for an off-property guest mentions shuttles", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ hotelName: "Nearby Inn", stayingOnProperty: false, roomNumber: "509" });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/accommodation");
+    const d = page.getByTestId("accommodation-details");
+    await expect(d.getByRole("heading", { name: "Nearby Inn" })).toBeVisible();
+    await expect(d).toContainText("509");
+    await expect(d).toContainText("Shuttles will take you");
+  });
+});

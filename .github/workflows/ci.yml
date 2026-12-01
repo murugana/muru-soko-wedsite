@@ -33,4 +33,31 @@ jobs:
         run: npm run test:integration
 
   # --- E2E (Playwright) -------------------------------------------------------------------
-  # The testing agent adds an `e2e` job here (npx playwright install --with-deps; npm run test:e2e).
+  # One production build served by `next start` (fresh seeded PGlite, see e2e/start-server.mjs), exercised on
+  # three projects: iphone (real WebKit via PW_WEBKIT=1), android (Pixel 7, Chromium), desktop (Chrome).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PW_WEBKIT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium webkit
+      - name: Run e2e tests
+        run: npm run test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

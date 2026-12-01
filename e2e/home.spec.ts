@@ -1,0 +1,162 @@
+import { expect, loginViaApi, test } from "./support/fixtures";
+
+/** Seeded schedule (content/seed/events.json), grouped by IST day. */
+const SEED_DAYS: Record<string, string[]> = {
+  "2026-12-08": ["welcome-mixer"],
+  "2026-12-09": ["beach-games", "mehendi-sangeet"],
+  "2026-12-10": ["muhurtham", "wedding-lunch", "reception"],
+};
+const ALL_SLUGS = Object.values(SEED_DAYS).flat();
+
+test.describe("home", () => {
+  test.beforeEach(async ({ page }) => {
+    await loginViaApi(page, "Guest");
+  });
+
+  test("Dec 9 08:00 IST: Mehendi & Sangeet (wedding) is featured over same-day Beach Games", async ({ page, setNow }) => {
+    await setNow("2026-12-09T08:00:00+05:30");
+    await page.goto("/");
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "mehendi-sangeet");
+    await expect(featured).toContainText("Mehendi & Sangeet");
+    await expect(featured).toContainText("4:00 PM IST");
+    await expect(featured).toContainText("Seattle 2:30 AM Wed");
+    const cd = featured.getByTestId("countdown");
+    await expect(cd).toHaveAttribute("data-state", "counting");
+    await expect(cd.locator('[data-unit="days"]')).toHaveText("0");
+    await expect(cd.locator('[data-unit="hours"]')).toHaveText("08");
+    await expect(cd.locator('[data-unit="minutes"]')).toHaveText("00");
+  });
+
+  test("Dec 10 05:00 IST: Muhurtham is featured", async ({ page, setNow }) => {
+    await setNow("2026-12-10T05:00:00+05:30");
+    await page.goto("/");
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "muhurtham");
+    const cd = featured.getByTestId("countdown");
+    await expect(cd).toHaveAttribute("data-state", "counting");
+    await expect(cd.locator('[data-unit="hours"]')).toHaveText("02");
+    await expect(cd.locator('[data-unit="minutes"]')).toHaveText("30");
+  });
+
+  test("today (Dec 1): the first event, the Welcome Mixer, is featured with a multi-day countdown", async ({ page, setNow }) => {
+    await setNow("2026-12-01T12:00:00+05:30");
+    await page.goto("/");
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
+    await expect(featured.locator('[data-unit="days"]')).toHaveText("7");
+    await expect(featured.locator('[data-unit="hours"]')).toHaveText("07");
+  });
+
+  test("during an event the featured card says Happening now", async ({ page, setNow }) => {
+    await setNow("2026-12-09T17:00:00+05:30");
+    await page.goto("/");
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "mehendi-sangeet");
+    const cd = featured.getByTestId("countdown");
+    await expect(cd).toHaveAttribute("data-state", "live");
+    await expect(cd).toContainText("Happening now");
+    // Earlier events are dimmed as past.
+    await expect(page.locator("#event-beach-games")).toHaveClass(/opacity-70/);
+    await expect(page.locator("#event-reception")).not.toHaveClass(/opacity-70/);
+  });
+
+  test("the countdown ticks over into Happening now when the event starts", async ({ page, context, baseURL }) => {
+    const iso = "2026-12-09T15:59:57+05:30";
+    await context.addCookies([{ name: "ms_test_now", value: encodeURIComponent(iso), url: baseURL! }]);
+    await page.clock.install({ time: new Date(Date.parse(iso) - 10_000) });
+    await page.clock.pauseAt(new Date(iso)); // time only moves when the test says so
+    await page.goto("/");
+    const cd = page.getByTestId("featured-event").getByTestId("countdown");
+    await expect(page.getByTestId("featured-event")).toHaveAttribute("data-event-slug", "mehendi-sangeet");
+    await expect(cd).toHaveAttribute("data-state", "counting");
+    await expect(cd.locator('[data-unit="seconds"]')).toHaveText("03");
+    await page.clock.runFor(1000);
+    await expect(cd.locator('[data-unit="seconds"]')).toHaveText("02");
+    await page.clock.runFor(3000);
+    await expect(cd).toHaveAttribute("data-state", "live");
+    await expect(cd).toContainText("Happening now");
+  });
+
+  test("after the last event there is no featured card", async ({ page, setNow }) => {
+    await setNow("2026-12-12T12:00:00+05:30");
+    await page.goto("/");
+    await expect(page.getByTestId("featured-event")).toHaveCount(0);
+    await expect(page.getByTestId("event-card")).toHaveCount(ALL_SLUGS.length);
+  });
+
+  test("schedule lists every event grouped by IST day, with IST + Seattle times", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("event-card")).toHaveCount(ALL_SLUGS.length);
+    for (const [day, slugs] of Object.entries(SEED_DAYS)) {
+      const section = page.locator(`section[aria-labelledby="day-${day}"]`);
+      await expect(section.getByTestId("event-card")).toHaveCount(slugs.length);
+      for (const [i, slug] of slugs.entries()) {
+        await expect(section.getByTestId("event-card").nth(i)).toHaveAttribute("data-event-slug", slug);
+      }
+    }
+    await expect(page.locator("#day-2026-12-09")).toContainText("December 9");
+    const muhurtham = page.locator("#event-muhurtham");
+    await expect(muhurtham).toContainText("7:30");
+    await expect(muhurtham).toContainText("IST");
+    await expect(muhurtham).toContainText("Seattle 6:00 PM Wed");
+    await expect(muhurtham.getByRole("link", { name: /^Add to calendar/ })).toHaveAttribute("href", "/calendar/muhurtham");
+  });
+
+  test("calendar download works for one event and for all", async ({ page }) => {
+    const one = await page.request.get("/calendar/muhurtham");
+    expect(one.status()).toBe(200);
+    expect(one.headers()["content-type"]).toContain("text/calendar");
+    const body = await one.text();
+    expect(body).toContain("BEGIN:VEVENT");
+    expect(body).toContain("DTSTART:20261210T020000Z");
+    const all = await (await page.request.get("/calendar/all")).text();
+    expect(all.match(/BEGIN:VEVENT/g)).toHaveLength(ALL_SLUGS.length);
+  });
+
+  test("on-property guest: transport info only on the off-property Reception", async ({ page }) => {
+    await page.goto("/");
+    const withTransport = page.locator('[data-testid="event-card"]:has([data-testid="transport-info"])');
+    await expect(withTransport).toHaveCount(1);
+    await expect(withTransport).toHaveAttribute("data-event-slug", "reception");
+    const info = page.locator("#event-reception").getByTestId("transport-info");
+    await expect(info.getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/transport");
+    await expect(info.getByRole("link", { name: /^Call / })).toHaveAttribute("href", /^tel:\+91/);
+    await expect(info.getByRole("link", { name: /^WhatsApp / })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+  });
+
+  test("off-property guest (Offsite/Visitor from the sample CSV) sees transport info on ALL cards", async ({ page, importGuests }) => {
+    // The Offsite/Visitor row of content/seed/guests.sample.csv (idempotent upsert).
+    await importGuests([
+      {
+        firstName: "Offsite",
+        lastName: "Visitor",
+        phone: "+10000001111",
+        tags: ["friends"],
+        hotelName: "Placeholder Nearby Hotel",
+        stayingOnProperty: false,
+        roomNumber: "509",
+        notes: "Shuttle pickups from your hotel lobby",
+      },
+    ]);
+    await page.context().clearCookies();
+    await loginViaApi(page, "visitor", "1111");
+    await page.goto("/");
+    await expect(page.getByText("Vanakkam, Offsite")).toBeVisible();
+    const cards = page.getByTestId("event-card");
+    await expect(cards).toHaveCount(ALL_SLUGS.length);
+    for (let i = 0; i < ALL_SLUGS.length; i++) {
+      await expect(cards.nth(i).getByTestId("transport-info")).toBeVisible();
+    }
+  });
+
+  test("story photos lazy-load", async ({ page }) => {
+    await page.goto("/");
+    const photos = page.locator('section[aria-labelledby="story-title"] img');
+    await expect(photos).toHaveCount(3);
+    await photos.last().scrollIntoViewIfNeeded();
+    for (let i = 0; i < 3; i++) {
+      await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
+  });
+});
