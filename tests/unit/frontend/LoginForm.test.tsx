@@ -26,8 +26,28 @@ describe("<LoginForm>", () => {
     render(<LoginForm />);
     const digits = screen.getByLabelText(/last 4 digits/i);
     expect(digits).toHaveAttribute("inputmode", "numeric");
-    expect(digits).toHaveAttribute("maxlength", "4");
+    // No maxlength: it would cut a pasted full phone number down to its first 4 characters.
+    expect(digits).not.toHaveAttribute("maxlength");
     expect(digits).toHaveAttribute("autocomplete", "off");
+  });
+
+  it("keeps the LAST 4 digits when a full phone number is pasted", async () => {
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    const digits = screen.getByLabelText(/last 4 digits/i);
+    await user.click(digits);
+    await user.paste("+1 (206) 555-1234");
+    expect(digits).toHaveValue("1234");
+  });
+
+  it("never holds more than 4 digits and ignores non-digits while typing", async () => {
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    const digits = screen.getByLabelText(/last 4 digits/i);
+    await user.type(digits, "12a3");
+    expect(digits).toHaveValue("123");
+    await user.type(digits, "45");
+    expect(digits).toHaveValue("2345");
   });
 
   it("validates before calling the API", async () => {
@@ -38,12 +58,12 @@ describe("<LoginForm>", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("strips non-digits and caps at 4", async () => {
+  it("strips non-digits and keeps the last 4 when too many are typed", async () => {
     render(<LoginForm />);
     const user = userEvent.setup();
     const input = screen.getByLabelText(/last 4 digits/i);
     await user.type(input, "1a2-3 45");
-    expect(input).toHaveValue("1234");
+    expect(input).toHaveValue("2345");
   });
 
   it.each([

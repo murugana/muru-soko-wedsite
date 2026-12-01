@@ -82,4 +82,22 @@ describe("<Menu>", () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/login"));
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
   });
+
+  it("clears cached personalised pages (but not static assets) on logout", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    const deleted: string[] = [];
+    vi.stubGlobal("caches", {
+      keys: vi.fn().mockResolvedValue(["ms-pages-v3", "ms-static-v3", "other-cache"]),
+      delete: vi.fn(async (k: string) => {
+        deleted.push(k);
+        return true;
+      }),
+    });
+    const user = userEvent.setup();
+    render(<Menu links={links} isAdmin={false} coupleNames="M" />);
+    await user.click(screen.getByTestId("menu-button"));
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/login"));
+    expect(deleted).toEqual(["ms-pages-v3"]);
+  });
 });

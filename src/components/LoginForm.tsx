@@ -92,10 +92,11 @@ export function LoginForm({ helpText }: { helpText?: string }) {
           type="text"
           inputMode="numeric"
           pattern="[0-9]*"
-          maxLength={4}
           autoComplete="off"
           value={phoneLast4}
-          onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          // No maxLength: it would truncate a pasted full number to its FIRST 4 characters.
+          // Keep the LAST 4 digits so pasting "+1 (206) 555-1234" yields "1234".
+          onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, "").slice(-4))}
           aria-invalid={fieldErrors.phoneLast4 ? true : undefined}
           aria-describedby={fieldErrors.phoneLast4 ? "phoneLast4-error" : undefined}
           required

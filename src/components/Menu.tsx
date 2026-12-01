@@ -83,6 +83,15 @@ export function Menu({
     } catch {
       // Even if the request fails, send them to the login screen.
     }
+    // Drop cached personalised pages so the next person on a shared phone can't see them offline.
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("ms-pages-")).map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Cache API unavailable (private mode etc.) — nothing to clear.
+    }
     router.replace("/login");
     router.refresh();
   }

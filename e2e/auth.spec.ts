@@ -33,10 +33,13 @@ test.describe("auth", () => {
     await fillLogin(page, "", "12");
     await expect(page.getByText("Please enter your last name.")).toBeVisible();
     await expect(page.getByText("Please enter exactly 4 digits.")).toBeVisible();
-    // Digits field strips non-digits and caps at 4.
+    // Digits field strips non-digits and keeps the LAST 4.
     const digits = page.getByLabel("Last 4 digits of your phone");
     await digits.fill("");
     await digits.pressSequentially("1a2-3b45");
+    await expect(digits).toHaveValue("2345");
+    // Pasting/autofilling a full phone number keeps its last 4 digits.
+    await digits.fill("+1 (206) 555-1234");
     await expect(digits).toHaveValue("1234");
   });
 
