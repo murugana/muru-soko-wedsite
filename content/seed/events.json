@@ -1,0 +1,82 @@
+[
+  {
+    "slug": "welcome-mixer",
+    "title": "Welcome Mixer & Social Dinner",
+    "description": "Kick off the celebrations by the sea. Meet the families, swap travel stories from Seattle and beyond.",
+    "category": "social",
+    "venueName": "Poolside Lawn",
+    "onProperty": true,
+    "startsAt": "2026-12-08T19:00:00+05:30",
+    "endsAt": "2026-12-08T22:30:00+05:30",
+    "dressCode": "Party wear",
+    "audience": [],
+    "reminderMinutesBefore": 60
+  },
+  {
+    "slug": "beach-games",
+    "title": "Beach Cricket & Pool Games",
+    "description": "Team Seattle vs. Team Chennai. Bring sunscreen and your competitive spirit.",
+    "category": "games",
+    "venueName": "Resort Beach & Pool",
+    "onProperty": true,
+    "startsAt": "2026-12-09T09:30:00+05:30",
+    "endsAt": "2026-12-09T12:30:00+05:30",
+    "dressCode": "Sports / swimwear",
+    "audience": [],
+    "reminderMinutesBefore": 30
+  },
+  {
+    "slug": "mehendi-sangeet",
+    "title": "Mehendi & Sangeet",
+    "description": "Henna, music and dancing. Practise your moves!",
+    "category": "wedding",
+    "venueName": "Banquet Hall",
+    "onProperty": true,
+    "startsAt": "2026-12-09T16:00:00+05:30",
+    "endsAt": "2026-12-09T22:00:00+05:30",
+    "dressCode": "Indian / Indo-western, bright colours",
+    "audience": [],
+    "reminderMinutesBefore": 60
+  },
+  {
+    "slug": "muhurtham",
+    "title": "Muhurtham – The Wedding Ceremony",
+    "description": "The traditional Tamil wedding ceremony. Please be seated 15 minutes early.",
+    "category": "wedding",
+    "venueName": "Seaside Mandapam",
+    "onProperty": true,
+    "startsAt": "2026-12-10T07:30:00+05:30",
+    "endsAt": "2026-12-10T10:30:00+05:30",
+    "dressCode": "Indian traditional",
+    "audience": [],
+    "reminderMinutesBefore": 90
+  },
+  {
+    "slug": "wedding-lunch",
+    "title": "Wedding Feast (Banana-leaf Lunch)",
+    "description": "A traditional South Indian sappadu served on banana leaves.",
+    "category": "wedding",
+    "venueName": "Dining Pavilion",
+    "onProperty": true,
+    "startsAt": "2026-12-10T11:30:00+05:30",
+    "endsAt": "2026-12-10T13:30:00+05:30",
+    "dressCode": "Indian traditional",
+    "audience": [],
+    "reminderMinutesBefore": 15
+  },
+  {
+    "slug": "reception",
+    "title": "Reception",
+    "description": "An evening of dinner, toasts and dancing.",
+    "category": "wedding",
+    "venueName": "Placeholder Reception Venue (nearby hotel)",
+    "venueAddress": "East Coast Road, Chennai (placeholder)",
+    "mapUrl": "https://maps.google.com/?q=ECR+Chennai",
+    "onProperty": false,
+    "startsAt": "2026-12-10T19:00:00+05:30",
+    "endsAt": "2026-12-10T23:00:00+05:30",
+    "dressCode": "Indo-western, Indian or Western formal",
+    "audience": [],
+    "reminderMinutesBefore": 60
+  }
+]

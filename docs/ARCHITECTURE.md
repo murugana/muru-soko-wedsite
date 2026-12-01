@@ -1,0 +1,113 @@
+# Architecture & Contract
+
+Wedding web app for **Muru & Soko** (Murugan & Amanda) — Seattle couple marrying in Chennai, Dec 9–10 2026
+at Fortune ECR (ITC Group). This document is the contract between the frontend, backend and testing work.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router, React 19, TypeScript 6), deployed on **Vercel** |
+| Styling | Tailwind CSS v4 + CSS custom properties; self-hosted fonts via `@fontsource/*` (no runtime Google Fonts) |
+| Database | Postgres via **Drizzle ORM**. Production: Neon (`DATABASE_URL`, `@neondatabase/serverless`). Local dev / tests: embedded **PGlite** (no Docker needed) |
+| Auth | Last name + last 4 digits of phone → signed JWT (`jose`, HS256) in httpOnly cookie `ms_session`, 400-day max-age |
+| Push | Standard **Web Push** (VAPID, `web-push` lib) + service worker `public/sw.js`. Works on Android Chrome and on iOS 16.4+ once the site is added to the Home Screen |
+| Reminders | `GET /api/cron/reminders` (Bearer `CRON_SECRET`), triggered by Vercel Cron and a GitHub Actions schedule (every 5 min — Vercel Hobby cron is daily-only) |
+| Tests | Vitest (unit-frontend [jsdom], unit-backend [node], integration [node + PGlite]) and Playwright e2e (iPhone, Pixel, desktop) |
+
+## Content is separate from code
+
+Everything a couple/organiser would edit lives in **`content/`** — never hard-code copy in components.
+
+```
+content/
+  site.json              couple names, dates, venue, transport coordinator, donation link, timezones
+  pages/*.md             menu pages (frontmatter: title, summary, order) — travel, accommodation,
+                         packing, activities, gifts, transport
+  seed/events.json       initial events, loaded into the DB by `npm run db:seed` (afterwards events are
+                         managed in the admin UI / DB — the site never reads this file at runtime)
+  seed/guests.sample.csv guest import format (same format the admin CSV import accepts)
+public/images/           artwork & photos
+```
+
+Real guest lists (names + phones) are **not** committed; admins import them via the admin UI (CSV paste).
+
+## Ownership (avoid editing another area's files)
+
+| Area | Owner | Paths |
+| --- | --- | --- |
+| Shared types | lead (change with care) | `src/lib/types.ts`, this doc |
+| Backend | backend agent | `src/server/**`, `src/app/api/**`, `src/proxy.ts` (Next 16 middleware), `drizzle/**`, `drizzle.config.ts`, `scripts/**`, `vercel.json`, `.github/workflows/**`, `tests/unit/backend/**`, `tests/integration/api/**`, `docs/DEPLOYMENT.md` |
+| Frontend | frontend agent | `src/app/**` (except `api/`), `src/components/**`, `src/lib/**` (except `types.ts`), `public/**`, `tests/unit/frontend/**`, `tests/integration/ui/**` |
+| Testing | testing agent | `vitest.config.ts`, `vitest.setup.ts`, `playwright.config.ts`, `e2e/**`, `tests/**` (fills gaps), `docs/TESTING.md` |
+
+## Server data access (React Server Components)
+
+`src/server/services.ts` exports (signatures are the contract):
+
+```ts
+getCurrentGuest(): Promise<GuestProfile | null>          // from ms_session cookie
+listEventsForGuest(guest): Promise<WeddingEvent[]>       // published, audience-filtered, startsAt asc
+listAllEvents(): Promise<WeddingEvent[]>                 // admin, incl. unpublished
+getEventById(id): Promise<WeddingEvent | null>
+listGuests(): Promise<GuestRecord[]>                     // admin
+listNotifications(limit?): Promise<BroadcastNotification[]>  // newest first
+```
+
+Pages call these directly for fast server rendering. Client components mutate via the HTTP API below.
+
+## HTTP API
+
+All JSON. Errors: `{ error: string, issues?: Record<string,string> }`. Admin routes return 401 when not
+logged in and 403 for non-admins.
+
+| Method & path | Auth | Body → Response |
+| --- | --- | --- |
+| `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `400` invalid input; `401` no match; `429` too many attempts (10 failures / 15 min / IP) |
+| `POST /api/auth/logout` | any | → `204`, clears cookie |
+| `GET /api/me` | guest | → `{ guest: GuestProfile }` |
+| `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
+| `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
+| `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
+| `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
+| `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
+| `GET /api/admin/events` | admin | → `{ events }` (all) |
+| `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }` |
+| `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`) |
+| `DELETE /api/admin/events/:id` | admin | → `204` |
+| `GET /api/admin/guests` | admin | → `{ guests: GuestRecord[] }` |
+| `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }` |
+| `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` |
+| `DELETE /api/admin/guests/:id` | admin | → `204` |
+| `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
+| `POST /api/admin/notify` | admin | `{ title, body, url? }` → `{ notification: BroadcastNotification }` |
+| `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
+
+`notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
+("state change → phone"). Clients also refetch on focus/visibility so open screens stay current.
+
+### Push payload
+
+The server sends `PushPayload` JSON (`{ title, body, url?, tag? }`). `public/sw.js` shows it with
+`showNotification(title, { body, tag, icon: '/icons/icon-192.png', badge: '/icons/badge-72.png', data: { url } })`
+and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted server-side.
+
+## Domain rules
+
+- **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
+  `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
+- **Test accounts** (always seeded): `Admin` / `0000` (role admin), `Guest` / `0000` (role guest).
+- **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
+- **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
+  those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
+  `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
+  If the featured event is in progress, show "Happening now".
+- **Transport link**: show inline transport info/link on an event when
+  `!guest.accommodation.stayingOnProperty || !event.onProperty`.
+- **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
+
+## Environment variables
+
+See `.env.example`. Locally everything is optional (PGlite in `.data/pglite`, dev auth secret, push
+sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (`DATABASE_URL` unset,
+`PGLITE_DIR=memory://`).

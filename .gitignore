@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.data/
+.env*.local
+.env
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+playwright-report/
+test-results/
+blob-report/
