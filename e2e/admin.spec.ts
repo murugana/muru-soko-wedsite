@@ -27,6 +27,8 @@ test.describe("admin events (UI)", () => {
     await loginViaApi(page, "Admin");
     await page.goto("/admin");
     const form = page.getByTestId("admin-event-form");
+    // Text typed before React hydrates the form is wiped on hydration (seen on WebKit).
+    await expect(form).toHaveAttribute("data-hydrated", "true");
     await form.getByLabel("Title").fill(title);
     await form.getByLabel("Category").selectOption("social");
     await form.getByLabel("Starts (IST)").fill("2026-12-09T14:00");
