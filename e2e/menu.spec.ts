@@ -120,6 +120,9 @@ test.describe("menu", () => {
 });
 
 test.describe("menu on a slow connection", () => {
+  // The service worker would handle the page's fetches itself, and in WebKit those bypass Playwright's
+  // network interception — so the simulated delay would silently never apply. Block it for these tests.
+  test.use({ serviceWorkers: "block" });
   test("one tap is enough on a per-request page: the menu stays open with a pending marker until it arrives, then closes", async ({ page }) => {
     await loginViaApi(page, "Guest");
     await page.goto("/");

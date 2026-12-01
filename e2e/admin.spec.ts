@@ -31,6 +31,9 @@ test.describe("admin events (UI)", () => {
     await form.getByLabel("Category").selectOption("social");
     await form.getByLabel("Starts (IST)").fill("2026-12-09T14:00");
     await form.getByLabel("Ends (IST, optional)").fill("2026-12-09T15:30");
+    // WebKit can lag applying datetime-local input before submit; make sure both values landed.
+    await expect(form.getByLabel("Starts (IST)")).toHaveValue("2026-12-09T14:00");
+    await expect(form.getByLabel("Ends (IST, optional)")).toHaveValue("2026-12-09T15:30");
     await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
     await form.getByLabel("Audience tags (comma separated)").fill(g.tag);
     await form.getByRole("button", { name: "Create event" }).click();
