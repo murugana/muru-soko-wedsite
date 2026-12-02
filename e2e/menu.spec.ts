@@ -54,8 +54,14 @@ test.describe("menu", () => {
   });
 
   for (const p of PAGES) {
-    test(`menu → ${p.title} renders content/pages/${p.slug}.md`, async ({ page }) => {
-      await loginViaApi(page, "Guest");
+    test(`menu → ${p.title} renders content/pages/${p.slug}.md`, async ({ page, makeGuest }) => {
+      if (p.slug === "transport") {
+        // Guests staying at the resort (like the seeded Guest) don't get the markdown (partner-hotel shuttles).
+        const g = await makeGuest({ stayingOnProperty: false, hotelName: "Placeholder Nearby Hotel" });
+        await loginViaApi(page, g.lastName, g.last4);
+      } else {
+        await loginViaApi(page, "Guest");
+      }
       await page.goto("/");
       await page.getByTestId("menu-button").click();
       await page.getByTestId("menu-panel").getByRole("link", { name: new RegExp(`^${p.title}`) }).click();
@@ -68,8 +74,9 @@ test.describe("menu", () => {
     });
   }
 
-  test("transport page shows the coordinator card; gifts shows the donation link", async ({ page }) => {
-    await loginViaApi(page, "Guest");
+  test("transport page shows the coordinator card; gifts shows the donation link", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ stayingOnProperty: false, hotelName: "Placeholder Nearby Hotel" }); // sees the shuttle table
+    await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/transport");
     await expect(page.getByTestId("transport-info")).toContainText("Transport coordinator");
     await expect(page.locator("table").first()).toBeVisible(); // GFM table

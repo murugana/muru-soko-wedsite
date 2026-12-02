@@ -50,6 +50,7 @@ describe("proxy (login gate)", () => {
     expect(redirected.status).toBe(307);
     expect(redirected.cookies.get("ms_dates")?.value).toBe("");
     expect(redirected.cookies.get("ms_role")?.value).toBe("");
+    expect((await request("/transport", { ms_stay: "resort" })).cookies.get("ms_stay")?.value).toBe("");
 
     const login = await request("/login", { ms_dates: "x" });
     expect(login.headers.get("x-middleware-next")).toBe("1");
@@ -58,7 +59,7 @@ describe("proxy (login gate)", () => {
   });
 
   it("leaves the dates cookie alone for a valid session (the server keeps it current)", async () => {
-    const res = await request("/travel", { ms_session: await token("guest"), ms_role: "guest", ms_dates: "x" });
+    const res = await request("/travel", { ms_session: await token("guest"), ms_role: "guest", ms_dates: "x", ms_stay: "resort" });
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 

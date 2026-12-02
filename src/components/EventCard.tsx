@@ -1,4 +1,5 @@
 import type { SiteConfig } from "@/lib/content";
+import type { TransportNote } from "@/lib/transport-note";
 import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { formatDualTime, formatTime, formatTimeRange, tzAbbreviation } from "@/lib/time";
 import { CalendarIcon, ClockIcon, DressIcon, MapPinIcon } from "./ornaments";
@@ -19,7 +20,8 @@ export function EventCard({
   event: WeddingEvent;
   site: SiteConfig;
   showTransport: boolean;
-  transportNote: string;
+  /** See transportNoteFor() in src/lib/transport-note.ts. */
+  transportNote: TransportNote;
   past?: boolean;
 }) {
   const tz = site.timezone;
@@ -93,7 +95,7 @@ export function EventCard({
         </a>
       </div>
 
-      {showTransport ? <TransportInline coordinator={site.transportCoordinator} note={transportNote} /> : null}
+      {showTransport ? <TransportInline coordinator={site.transportCoordinator} note={transportNote.text} contactLabel={transportNote.contactLabel} /> : null}
     </article>
   );
 }

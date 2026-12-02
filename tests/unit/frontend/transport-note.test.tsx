@@ -1,0 +1,53 @@
+import { render, screen, within } from "@testing-library/react";
+import { TransportInline } from "@/components/TransportInfo";
+import { transportNoteFor } from "@/lib/transport-note";
+import uiJson from "../../../content/ui.json";
+import siteJson from "../../../content/site.json";
+
+const coordinator = siteJson.transportCoordinator;
+
+describe("transportNoteFor (per-event transport note)", () => {
+  it("the Mehendi has its own note (content/ui.json) with a plain contact line; other events keep the default", () => {
+    expect(transportNoteFor(uiJson, "mehendi")).toEqual({
+      text: uiJson.transportNoteByEvent.mehendi,
+      contactLabel: uiJson.transportQuestions,
+    });
+    expect(transportNoteFor(uiJson, "reception")).toEqual({ text: uiJson.transportNote, contactLabel: null });
+  });
+
+  it("no or blank overrides fall back to the default note", () => {
+    const base = { transportNote: "Default", transportQuestions: "Q?" };
+    expect(transportNoteFor(base, "mehendi")).toEqual({ text: "Default", contactLabel: null });
+    expect(transportNoteFor({ ...base, transportNoteByEvent: { mehendi: "  " } }, "mehendi").text).toBe("Default");
+  });
+
+  it("the Mehendi copy doesn't promise coordinator help", () => {
+    expect(uiJson.transportNoteByEvent.mehendi).toMatch(/away from the resort/);
+    expect(uiJson.transportNoteByEvent.mehendi).not.toMatch(/coordinator|shuttle|help you get there/i);
+  });
+});
+
+describe("<TransportInline>", () => {
+  it("default: note + 'Shuttle details' + coordinator line + call / WhatsApp", () => {
+    render(<TransportInline coordinator={coordinator} note={uiJson.transportNote} />);
+    const box = screen.getByTestId("transport-info");
+    expect(box).toHaveAttribute("data-variant", "coordinator");
+    expect(box).toHaveTextContent(uiJson.transportNote);
+    expect(within(box).getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/transport");
+    expect(box).toHaveTextContent("Coordinator");
+    expect(within(box).getByRole("link", { name: /^Call / })).toBeInTheDocument();
+  });
+
+  it("overridden event: its note + 'Questions? Contact us' + call / WhatsApp; no shuttle link or coordinator wording", () => {
+    const n = transportNoteFor(uiJson, "mehendi");
+    render(<TransportInline coordinator={coordinator} note={n.text} contactLabel={n.contactLabel} />);
+    const box = screen.getByTestId("transport-info");
+    expect(box).toHaveAttribute("data-variant", "contact");
+    expect(box).toHaveTextContent(uiJson.transportNoteByEvent.mehendi);
+    expect(box).toHaveTextContent(uiJson.transportQuestions);
+    expect(within(box).queryByRole("link", { name: "Shuttle details" })).toBeNull();
+    expect(box).not.toHaveTextContent(/coordinator/i);
+    expect(within(box).getByRole("link", { name: /^Call / }).getAttribute("href")).toMatch(/^tel:/);
+    expect(within(box).getByRole("link", { name: /^WhatsApp / }).getAttribute("href")).toMatch(/^https:\/\/wa\.me\//);
+  });
+});
