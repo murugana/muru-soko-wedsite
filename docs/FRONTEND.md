@@ -12,7 +12,7 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | `/` | `src/app/(app)/page.tsx` | guest | "Important" arrival banner at the very top (only while the party has no arrival answer), hero, featured event + countdown, enable-notifications card, schedule grouped by IST day, photos (`StoryPhotos`: tap a thumbnail → lightbox with the whole photo) |
 | `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md`; `/travel` adds the `ArrivalForm` client island (flight + landing time → `/api/me/arrival`) |
 | `/accommodation` | `src/app/(app)/accommodation/page.tsx` | guest | Guest's own hotel/room/roommates/dates/notes, then markdown |
-| `/transport` | `src/app/(app)/transport/page.tsx` | guest | Pre-built. Markdown (GFM table) + coordinator card (tel / WhatsApp). Guests staying at the resort (UI-only `ms_stay` cookie, `StayScope`) get a line at the top (`ui.json` `transportStay`): `resort` (all their events at the resort) → "all the events are right here" + coordinator fallback, shuttle table hidden; `resort-away` (e.g. the off-property Reception) → "most are here" line + the whole page. No cookie = the page as before |
+| `/transport` | `src/app/(app)/transport/page.tsx` | guest | Pre-built. Off-property guests (no `ms_stay` cookie): markdown (partner-hotel shuttle table), "Back to the airport" (`ui.json` `transportAirport`), coordinator card (tel / WhatsApp). Guests staying at the resort (UI-only `ms_stay` cookie, `StayScope`) never see the partner-hotel shuttles: resort line (`ui.json` `transportStay`) — `resort` (all their events at the resort) "all the events are right here"; `resort-away` (e.g. the off-property Reception) "most are here" + "Events away from the resort" (rides via the coordinator) — then "Back to the airport" and the coordinator |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
 | `/notifications` | `src/app/(app)/notifications/page.tsx` | guest | Enable control + inbox (`listNotifications(50, guest)`) |
 | `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests / Hotels / Test (`#events`, `#notify`, `#guests`, `#hotels`, `#test` hash selects a tab). Guests: list with Edit/Remove, add/edit form, "Add guests (table)". Test: test tools + "API access" (admin API tokens) |
@@ -36,6 +36,7 @@ section titles, login intro, transport note, story photos + captions). Loaded by
   `guestDayRange` / `guestDatesDisplay` / `formatDayRange` (the guest's own date line, see ARCHITECTURE → Guest dates)
 - `site-dates.ts` — UI-only `ms_dates` cookie helpers + the pre-paint inline script for the header's `SiteDates`
 - `stay.ts` — UI-only `ms_stay` cookie: `stayHintFor(guest, events)` → `resort` / `resort-away` / null, `readStayCookie`, pre-paint `inlineStayScript` for `StayScope`
+- `transport-note.ts` — `transportNoteFor(ui, slug)`: an event card's inline transport note (per-event override from `ui.json` `transportNoteByEvent`)
 - `lightbox.ts` — `wrapIndex`, `swipeDirection(dx, dy)` (≥50 px, mostly horizontal), `containRect` (where an `object-fit: contain` image paints; a tap outside it closes the lightbox)
 - `time.ts` — Intl formatting (`formatTime`, `formatDualTime` → `{ primary: "7:30 AM IST", secondary: "Seattle 6:00 PM Wed" }`,
   `formatTimeRange`, `dayKey`, `tzAbbreviation`), `zonedLocalToUtcIso` / `utcIsoToZonedLocal` (datetime-local ⇄ UTC), `countdown`
@@ -71,10 +72,12 @@ home page keeps the cookie current), `StayScope` (`display: contents` wrapper on
 | `countdown` | Inside featured card | `data-state`: `pending` (pre-hydration) / `counting` / `live` ("Happening now") / `over`; unit cells have `data-unit="days|hours|minutes|seconds"` |
 | `event-card` | One per event in the schedule | `data-event-slug`; element id `event-<slug>` |
 | `site-dates` | Header date range (hidden below `sm`, still has text) | |
-| `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/transport` | |
+| `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/transport` | event cards: `data-variant`: `coordinator` (default `ui.json` `transportNote` + "Shuttle details" + coordinator line) / `contact` (event listed in `ui.json` `transportNoteByEvent`, e.g. the Mehendi: its own note + `transportQuestions` "Questions? Contact us" + call / WhatsApp, no shuttle link or ride promise; `transportNoteFor()` in `src/lib/transport-note.ts`) |
 | `stay-scope` | /transport wrapper | `data-stay`: `resort` / `resort-away` (absent = default page) |
 | `stay-note` | /transport resort line (both in the HTML, CSS shows one) | `data-variant`: `all` / `away` |
-| `transport-shuttles` | /transport markdown card (hidden for `resort`) | |
+| `transport-shuttles` | /transport markdown card (partner-hotel shuttles; hidden for `resort` and `resort-away`) | |
+| `stay-away-events` | /transport "Events away from the resort" (only `resort-away`) | `data-variant="away"` |
+| `transport-airport` | /transport "Back to the airport" (everyone) | |
 | `story-photo` | Home thumbnail button (name "View photo: <alt>") | |
 | `photo-lightbox` | Home photo lightbox (`role=dialog`); image `photo-lightbox-image`, swipe area `photo-lightbox-stage` | `data-index` |
 | `menu-button` | Header burger (`aria-label="Menu"`, `aria-expanded`, `aria-controls="site-menu"`) | |

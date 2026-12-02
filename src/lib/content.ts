@@ -38,11 +38,18 @@ export interface UiCopy {
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
   login: { title: string; intro: string; help: string };
   transportNote: string;
+  /** Per-event replacement for `transportNote` (by event slug); such cards get no ride promise / shuttle link. */
+  transportNoteByEvent?: Record<string, string>;
+  /** Contact line on an overridden event's transport note. */
+  transportQuestions: string;
   /**
    * Top of /transport for guests staying at the resort (UI-only `ms_stay` cookie, src/lib/stay.ts): `all` (+ `allMore`)
-   * when every one of their events is at the resort, `away` when some are elsewhere (e.g. the Reception).
+   * when every one of their events is at the resort, `away` (+ the `awayTitle` / `awayBody` section) when some are
+   * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
-  transportStay: { eyebrow: string; all: string; allMore: string; away: string };
+  transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
+  /** "Back to the airport" section on /transport (everyone). */
+  transportAirport: { title: string; body: string };
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;

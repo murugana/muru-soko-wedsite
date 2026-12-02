@@ -10,6 +10,7 @@ import { StoryPhotos } from "@/components/StoryPhotos";
 import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
+import { transportNoteFor } from "@/lib/transport-note";
 import { getPartyArrival } from "@/server/arrival";
 import { getRequestNow } from "@/server/clock";
 import { datesDisplayFor, stayHintForEvents } from "@/server/guest-dates";
@@ -133,7 +134,7 @@ export default async function HomePage() {
                       event={e}
                       site={site}
                       showTransport={needsTransport(guest, e)}
-                      transportNote={ui.transportNote}
+                      transportNote={transportNoteFor(ui, e.slug)}
                       past={isPast(e, now)}
                     />
                   ))}

@@ -1,8 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { StayScope, SyncStay } from "@/components/StayScope";
-import { ResortStayNotes } from "@/components/TransportInfo";
+import { AirportCard, ResortStayNotes } from "@/components/TransportInfo";
 import { inlineStayScript, readStayCookie, stayHintFor } from "@/lib/stay";
 import uiJson from "../../../content/ui.json";
 import seedEvents from "../../../content/seed/events.json";
@@ -151,5 +151,22 @@ describe("<StayScope> / <SyncStay> / <ResortStayNotes>", () => {
     expect(notes[1]).toHaveTextContent(uiJson.transportStay.away);
     expect(notes[1]).not.toHaveTextContent(uiJson.transportStay.allMore);
     expect(uiJson.transportStay.all).toMatch(/all the events are right here/);
+    // `resort-away` also gets a short "events away from the resort" section (shown by the same CSS rule).
+    const away = screen.getByTestId("stay-away-events");
+    expect(away).toHaveClass("stay-note");
+    expect(away).toHaveAttribute("data-variant", "away");
+    expect(within(away).getByRole("heading", { level: 2 })).toHaveTextContent(uiJson.transportStay.awayTitle);
+    expect(away).toHaveTextContent(uiJson.transportStay.awayBody);
+  });
+
+  it("resort copy never mentions partner hotels; airport card carries content/ui.json copy", () => {
+    const resortCopy = JSON.stringify(uiJson.transportStay) + JSON.stringify(uiJson.transportAirport);
+    expect(resortCopy).not.toMatch(/partner/i);
+    render(<AirportCard copy={uiJson.transportAirport} />);
+    const card = screen.getByTestId("transport-airport");
+    expect(within(card).getByRole("heading", { level: 2, name: uiJson.transportAirport.title })).toBeInTheDocument();
+    expect(card).toHaveTextContent(uiJson.transportAirport.body);
+    expect(uiJson.transportAirport.body).toMatch(/airport \(MAA\)/);
+    expect(uiJson.transportAirport.body).toMatch(/coordinator/);
   });
 });

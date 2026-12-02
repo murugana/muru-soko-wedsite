@@ -1,6 +1,6 @@
 ---
 title: Transport
-summary: Shuttles between hotels, the resort and event venues.
+summary: Shuttles, rides to the events and back to the airport.
 order: 6
 ---
 

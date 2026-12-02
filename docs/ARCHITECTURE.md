@@ -257,7 +257,8 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   `ms_stay` cookie (`src/lib/stay.ts`): `resort` (staying on property and every event they can see is on property),
   `resort-away` (on property, but some event isn't, e.g. the Reception), absent otherwise. Set (or cleared) at login,
   re-synced by the home page (`SyncStay`), cleared at logout and by the proxy without a valid session. An inline script
-  sets `data-stay` on `StayScope` before first paint; CSS picks the variant. Display only, never authorization.
+  sets `data-stay` on `StayScope` before first paint; CSS picks the variant (resort guests never see the partner-hotel
+  shuttles; everyone sees "Back to the airport" and the coordinator). Display only, never authorization.
 - Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).
