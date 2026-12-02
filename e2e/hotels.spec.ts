@@ -46,6 +46,6 @@ test.describe("hotels", () => {
     await loginViaApi(page, "Guest");
     await page.goto("/accommodation");
     await expect(page.getByTestId("hotel-details")).toContainText("Uthandi");
-    await expect(page.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", /maps\.google\.com/);
+    await expect(page.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", /google\.com\/maps/);
   });
 });
