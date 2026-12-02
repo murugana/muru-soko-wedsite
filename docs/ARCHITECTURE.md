@@ -208,8 +208,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   working; readers let a flight win if both are ever set). Members of a party share its name (compared ignoring case and
   extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has a flight **or** is making their own way,
   the party is done (`partyArrivalFor`; who counts: the guest's own answer, else the latest member flight, else a member
-  making their own way). No party name = a party of one. While the party isn't done, the home page shows a banner
-  linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
+  making their own way). No party name = a party of one. While the party isn't done, the home page shows an "Important" banner at
+  the very top linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
   with Undo, or which party member answered.
 - **Admin Guests tab** (all from the cached `listGuests()`; helpers in `src/lib/guest-groups.ts`): each row's arrival
   ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet");

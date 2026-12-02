@@ -29,6 +29,8 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* Important: arrival details missing. The first thing a guest sees, above the hero. */}
+      {arrivalMissing ? <ArrivalBanner copy={ui.arrival} /> : null}
       <SyncSiteDates display={dates} />
       {/* Hero — echoes the gold engraved card */}
       <section aria-labelledby="hero-title" className="relative px-5 pt-12 text-center sm:pt-20">
@@ -92,7 +94,6 @@ export default async function HomePage() {
           </section>
         )}
         <div className="mx-auto mt-6 grid max-w-xl gap-6">
-          {arrivalMissing ? <ArrivalBanner copy={ui.arrival} /> : null}
           <EnableNotifications />
         </div>
       </div>

@@ -47,6 +47,8 @@ export interface UiCopy {
     intro: string;
     partyDone: string;
     saved: string;
+    /** Home banner's attention label above the title ("Important"). */
+    bannerImportant: string;
     bannerTitle: string;
     bannerBody: string;
     bannerCta: string;

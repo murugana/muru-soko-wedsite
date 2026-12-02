@@ -31,8 +31,15 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await page.goto("/");
     const banner = page.getByTestId("arrival-banner");
     await expect(banner).toHaveAttribute("data-hydrated", "true");
-    await banner.getByRole("button", { name: "We'll get there ourselves" }).click();
+    // At the top of the page with both actions side by side (stacked on phones).
+    expect(await page.locator("main#main > *").first().getAttribute("data-testid")).toBe("arrival-banner");
+    await expect(banner.getByRole("link", { name: "Add flight details" })).toBeVisible();
+    const ownWay = banner.getByRole("button", { name: "We'll get there ourselves" });
+    await expect(ownWay).toBeVisible();
+    await ownWay.click();
     await expect(page.getByTestId("arrival-banner-done")).toContainText("you'll make your own way");
+    await expect(page.getByRole("status").filter({ hasText: "you'll make your own way" })).toBeVisible();
+    expect(await page.locator("main#main > *").first().getAttribute("data-testid")).toBe("arrival-banner-done");
     await expect(page.getByTestId("arrival-banner")).toHaveCount(0);
     await page.reload();
     await expect(page.getByText(`Vanakkam, ${anu.firstName}`)).toBeVisible();

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 export interface ArrivalBannerCopy {
+  bannerImportant: string;
   bannerTitle: string;
   bannerBody: string;
   bannerCta: string;
@@ -13,8 +14,11 @@ export interface ArrivalBannerCopy {
 /** How long the "noted, you'll make your own way" confirmation stays before the banner is gone. */
 export const SELF_DONE_MS = 6000;
 
+/** The strip's placement: first thing in <main>, full width of the page column (gutters on phones). */
+const STRIP = "notice-banner anim-fade mx-4 mt-4 px-5 py-5 sm:mx-6 sm:mt-6 sm:px-7 sm:py-6 md:mx-auto md:max-w-3xl";
+
 /**
- * Home-page reminder shown while nobody in the guest's party has added arrival details: links to the /travel form,
+ * Important banner at the very top of the home page, shown while nobody in the guest's party has added arrival details: links to the /travel form,
  * or "We'll get there ourselves" saves `{ selfArranged: true }` at once (PUT /api/me/arrival), shows a brief
  * confirmation and then disappears. The server stops rendering it once the party is done.
  */
@@ -45,35 +49,47 @@ export function ArrivalBanner({ copy }: { copy: ArrivalBannerCopy }) {
   if (state === "gone") return null;
   if (state === "done")
     return (
-      <p data-testid="arrival-banner-done" role="status" className="card p-6 text-ocean-deep sm:p-7">
+      <p data-testid="arrival-banner-done" role="status" className={`${STRIP} text-ink`}>
         {copy.bannerSelfDone}
       </p>
     );
 
   return (
-    <aside
+    <section
       data-testid="arrival-banner"
       data-hydrated={hydrated ? "true" : undefined}
-      aria-labelledby="arrival-banner-title"
-      className="card p-6 sm:p-7"
+      role="region"
+      aria-labelledby="arrival-banner-badge arrival-banner-title"
+      className={STRIP}
     >
-      <p id="arrival-banner-title" className="eyebrow">
+      <p id="arrival-banner-badge" className="notice-badge">
+        <span className="notice-badge-icon" aria-hidden="true">
+          !
+        </span>
+        {copy.bannerImportant}
+      </p>
+      <p id="arrival-banner-title" className="mt-2 text-[1.65rem] leading-tight text-ink sm:text-3xl">
         {copy.bannerTitle}
       </p>
-      <p className="mt-3 text-ink-soft">{copy.bannerBody}</p>
-      <p className="mt-4 flex flex-wrap gap-3">
-        <a href="/travel#arrival" className="btn btn-gold">
+      <p className="mt-2 text-ink-soft">{copy.bannerBody}</p>
+      <div data-testid="arrival-banner-actions" className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <a href="/travel#arrival" className="btn btn-gold w-full text-center sm:w-auto">
           {copy.bannerCta}
         </a>
-        <button type="button" className="btn btn-outline" disabled={!hydrated || state === "saving"} onClick={selfArranged}>
+        <button
+          type="button"
+          className="btn btn-outline w-full text-center sm:w-auto"
+          disabled={!hydrated || state === "saving"}
+          onClick={selfArranged}
+        >
           {copy.bannerSelfCta}
         </button>
-      </p>
+      </div>
       {state === "error" ? (
         <p role="alert" className="error-text mt-3">
           We couldn&apos;t save that. Please check your connection and try again.
         </p>
       ) : null}
-    </aside>
+    </section>
   );
 }

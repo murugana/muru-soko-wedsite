@@ -26,6 +26,7 @@ afterEach(() => {
 });
 
 const BANNER = {
+  bannerImportant: "Important",
   bannerTitle: "When do you land?",
   bannerBody: "Add your flight.",
   bannerCta: "Add flight details",
@@ -48,7 +49,7 @@ describe("ArrivalBanner: We'll get there ourselves", () => {
     fetchMock.mockResolvedValueOnce(json({ arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: null } }));
     const user = userEvent.setup();
     render(<ArrivalBanner copy={BANNER} />);
-    const banner = screen.getByTestId("arrival-banner");
+    const banner = screen.getByRole("region", { name: "Important When do you land?" });
     await waitFor(() => expect(banner).toHaveAttribute("data-hydrated", "true"));
     expect(within(banner).getByRole("link", { name: "Add flight details" })).toHaveAttribute("href", "/travel#arrival");
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -58,6 +59,7 @@ describe("ArrivalBanner: We'll get there ourselves", () => {
     expect(init.method).toBe("PUT");
     expect(JSON.parse(init.body)).toEqual({ selfArranged: true });
     expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent("Noted: you'll make your own way.");
+    expect(screen.getByRole("status")).toBe(screen.getByTestId("arrival-banner-done"));
     expect(screen.queryByTestId("arrival-banner")).toBeNull();
     act(() => vi.advanceTimersByTime(SELF_DONE_MS + 10));
     expect(screen.queryByTestId("arrival-banner-done")).toBeNull();

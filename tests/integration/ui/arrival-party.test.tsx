@@ -101,9 +101,19 @@ describe("ArrivalForm", () => {
 
 describe("ArrivalBanner", () => {
   it("links to the arrival form on /travel", () => {
-    render(<ArrivalBanner copy={{ bannerTitle: "When do you land?", bannerBody: "Add your flight.", bannerCta: "Add flight details", bannerSelfCta: "We'll get there ourselves", bannerSelfDone: "Noted!" }} />);
+    render(<ArrivalBanner copy={{ bannerImportant: "Important", bannerTitle: "When do you land?", bannerBody: "Add your flight.", bannerCta: "Add flight details", bannerSelfCta: "We'll get there ourselves", bannerSelfDone: "Noted!" }} />);
     expect(screen.getByTestId("arrival-banner")).toHaveTextContent("When do you land?");
     expect(screen.getByRole("link", { name: "Add flight details" })).toHaveAttribute("href", "/travel#arrival");
+  });
+
+  it("is a labelled region marked Important, with both actions side by side in one row", () => {
+    render(<ArrivalBanner copy={{ bannerImportant: "Important", bannerTitle: "When do you land?", bannerBody: "Add your flight.", bannerCta: "Add flight details", bannerSelfCta: "We'll get there ourselves", bannerSelfDone: "Noted!" }} />);
+    const region = screen.getByRole("region", { name: "Important When do you land?" });
+    expect(region).toBe(screen.getByTestId("arrival-banner"));
+    expect(region).toHaveClass("notice-banner");
+    const actions = within(region).getByTestId("arrival-banner-actions");
+    expect(within(actions).getByRole("link", { name: "Add flight details" })).toHaveClass("btn");
+    expect(within(actions).getByRole("button", { name: "We'll get there ourselves" })).toHaveClass("btn");
   });
 });
 

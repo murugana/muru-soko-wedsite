@@ -228,6 +228,41 @@
     border-color: color-mix(in srgb, var(--color-ink-soft) 30%, transparent);
   }
 
+  /* attention strip (home arrival banner): pale-gold paper, rose accent rule on the leading edge */
+  .notice-banner {
+    position: relative;
+    background: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--color-gold-pale) 55%, var(--color-paper)),
+      color-mix(in srgb, var(--color-gold-pale) 30%, var(--color-paper))
+    );
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--color-rose);
+    border-radius: 2px;
+    box-shadow: var(--shadow-card);
+  }
+  .notice-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--color-rose);
+  }
+  .notice-badge-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 0.8rem;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
   /* form fields */
   .field {
     display: grid;
