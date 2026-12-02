@@ -49,7 +49,7 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `EventCard`, `TransportInfo`
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
-(rings / heart / kolam rules, waves, Space Needle + gopuram icons), `admin/*` (`AdminTabs`, `EventManager`,
+(rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
 `EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestList`, `GuestForm`, `GuestImport`).
 
 ## Test hooks
@@ -69,6 +69,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `arrival-party-done` | Inside `arrival-details` when another party member already entered the arrival | |
 | `arrival-banner` | Home page, while the guest's party has no arrival details | |
 | `guest-arrival` | `/admin` Guests tab, one per guest row | `data-filled` |
+| `city-pair` | Seattle ↔ Chennai motif (`CityPair`: login card, site footer, `/offline`) | parts marked `data-part`: `needle`, `wave-left`, `heart`, `wave-right`, `gopuram` |
 | `admin-event-form` | `/admin` Events tab (always shown: "New event", or "Edit …" after clicking Edit) | |
 | `admin-notify-form` | `/admin` Notify tab (hidden until the tab is selected — click `role=tab` "Notify" or load `/admin#notify`) | |
 | `admin-guest-import` | `/admin` Guests tab (click tab "Guests" or `/admin#guests`) | |
