@@ -134,7 +134,7 @@ test.describe("transport page: staying at the resort or not", () => {
   });
 
   test("event cards: the Mehendi's own note (no ride promise, no 'Shuttle details'); the Reception's note unchanged", async ({ page, makeGuest }) => {
-    const g = await makeGuest({ firstName: "Mina", tags: ["mehendi"] }); // staying at the resort
+    const g = await makeGuest({ firstName: "Mina", invitations: ["mehendi", "reception"] }); // staying at the resort
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/");
     const mehendi = page.locator("#event-mehendi").getByTestId("transport-info");
