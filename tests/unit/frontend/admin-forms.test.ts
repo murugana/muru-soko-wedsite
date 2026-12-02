@@ -83,7 +83,7 @@ describe("buildGuestPayload", () => {
       lastName: "Raman",
       phone: "+91 98400 12345",
       tags: "Family",
-      hotelName: "Fortune ECR",
+      hotelName: "Fortune Beach Resort",
       roomNumber: "101",
       checkIn: "2026-12-08",
     });
@@ -94,7 +94,7 @@ describe("buildGuestPayload", () => {
       role: "guest",
       tags: ["family"],
       accommodation: {
-        hotelName: "Fortune ECR",
+        hotelName: "Fortune Beach Resort",
         stayingOnProperty: true,
         roomNumber: "101",
         roommates: null,

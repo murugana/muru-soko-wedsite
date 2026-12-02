@@ -56,6 +56,7 @@ Specs (`e2e/*.spec.ts`, all run on all three projects unless a test is device-sp
 | `menu` | open/close (button, Esc, focus return), every content page renders its markdown, Admin link only for admins, accommodation details per guest |
 | `admin` | guest → redirected / 403, admin creates (IST → UTC → guest sees it), edits with notify, unpublishes, deletes; audience tags; broadcast → guest inbox; CSV import create/update/errors → imported guest logs in |
 | `push` | SW registration, iOS Add-to-Home-Screen hint, enable flow, blocked state, subscribe API, SW push → notification, real encrypted delivery + 410 cleanup |
+| `copy` | couple-requested copy: travel (MAA, official e-Visa link, no Seattle routing), packing, activities (Team US, Frisbee, Soccer, Yard games, no Kolam), no "Fortune ECR" anywhere (also guarded by `tests/unit/backend/content-copy.test.ts`) |
 | `cron` | 401 without/with wrong bearer, due reminder sent once to the audience's inbox, not resent |
 | `pwa` | manifest + icons, offline page, no console errors, no horizontal overflow at 390/412 px (incl. admin tabs + open menu), axe (WCAG 2.1 AA) on login/home/admin, every input labelled |
 

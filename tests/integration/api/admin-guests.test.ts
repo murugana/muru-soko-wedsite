@@ -41,7 +41,7 @@ describe("admin guests API", () => {
           lastName: "Soko-Smith",
           phone: "+1 (206) 555-7777",
           tags: ["Family"],
-          accommodation: { hotelName: "Fortune ECR", stayingOnProperty: true, roomNumber: "300", checkIn: "2026-12-08" },
+          accommodation: { hotelName: "Fortune Beach Resort", stayingOnProperty: true, roomNumber: "300", checkIn: "2026-12-08" },
         },
       }),
     );
@@ -60,7 +60,7 @@ describe("admin guests API", () => {
     expect((await me(req("GET", "/x", { cookie }))).status).toBe(200);
 
     const upd = await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { roomNumber: "301" } } }), ctx(g.id));
-    expect((await upd.json()).guest.accommodation).toMatchObject({ roomNumber: "301", hotelName: "Fortune ECR" });
+    expect((await upd.json()).guest.accommodation).toMatchObject({ roomNumber: "301", hotelName: "Fortune Beach Resort" });
 
     expect((await del(req("DELETE", "/x", { cookie: admin }), ctx(g.id))).status).toBe(204);
     expect((await me(req("GET", "/x", { cookie }))).status).toBe(401);
@@ -81,7 +81,7 @@ describe("admin guests API", () => {
     const csv2 =
       "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes\n" +
       'Offsite,Visitor,+1 000 000 1111,,"friends, college",Other Hotel,no,77,"Jo, Sam",2026-12-08,2026-12-12,"Pickup at 9, lobby"\n' +
-      "New,Person,98765 43210,guest,,Fortune ECR,yes,12,,,,\n" +
+      "New,Person,98765 43210,guest,,Fortune Beach Resort,yes,12,,,,\n" +
       "Bad,Row,12,,,,,,,,,\n";
     const r2 = await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv: csv2 } }))).json();
     expect(r2.created).toBe(1);

@@ -11,9 +11,9 @@ Complimentary shuttles run between partner hotels and the wedding venue before a
 
 | Route | Departs |
 | --- | --- |
-| Partner hotel → Fortune ECR | 45 minutes before each event |
-| Fortune ECR → Partner hotel | 30 minutes after each event |
-| Fortune ECR → Reception venue | 6:15 PM, Dec 10 |
+| Partner hotel → Fortune Beach Resort | 45 minutes before each event |
+| Fortune Beach Resort → Partner hotel | 30 minutes after each event |
+| Fortune Beach Resort → Reception venue | 6:15 PM, Dec 10 |
 
 ## Need a ride?
 

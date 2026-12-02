@@ -2,7 +2,7 @@
   {
     "slug": "welcome-mixer",
     "title": "Welcome Mixer & Social Dinner",
-    "description": "Kick off the celebrations by the sea. Meet the families, swap travel stories from Seattle and beyond.",
+    "description": "Kick off the celebrations by the sea. Meet the families, swap travel stories from near and far.",
     "category": "social",
     "venueName": "Poolside Lawn",
     "onProperty": true,
@@ -15,7 +15,7 @@
   {
     "slug": "beach-games",
     "title": "Beach Cricket & Pool Games",
-    "description": "Team Seattle vs. Team Chennai. Bring sunscreen and your competitive spirit.",
+    "description": "Team US vs. Team India. Bring sunscreen and your competitive spirit.",
     "category": "games",
     "venueName": "Resort Beach & Pool",
     "onProperty": true,

@@ -55,7 +55,7 @@ test.describe("static content pages + login gate", () => {
   });
 
   test("cached personal data updates immediately after an admin edit", async ({ page, makeGuest, admin }) => {
-    const g = await makeGuest({ roomNumber: "101", stayingOnProperty: true, hotelName: "Fortune ECR" });
+    const g = await makeGuest({ roomNumber: "101", stayingOnProperty: true, hotelName: "Fortune Beach Resort" });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     await expect(page.getByTestId("accommodation-details")).toContainText("101");

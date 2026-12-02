@@ -68,7 +68,7 @@ export function toCsv(rows: CsvGuest[]): string {
         g.phone,
         g.role ?? "guest",
         (g.tags ?? []).join(", "),
-        g.hotelName ?? "Fortune ECR",
+        g.hotelName ?? "Fortune Beach Resort",
         String(g.stayingOnProperty ?? true),
         g.roomNumber,
         g.roommates,
