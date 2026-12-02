@@ -42,7 +42,7 @@ describe("admin hotels API", () => {
   it("the wedding venue exists, with details from content/site.json", async () => {
     const venue = (await hotels(admin)).find((h) => h.name === "Fortune Beach Resort, ECR Chennai");
     expect(venue?.address).toMatch(/Uthandi/);
-    expect(venue?.mapUrl).toMatch(/^https:\/\/maps\.google\.com/);
+    expect(venue?.mapUrl).toMatch(/^https:\/\/www\.google\.com\/maps\//);
     expect(venue?.guests).toBeGreaterThanOrEqual(2); // the test accounts
   });
 
