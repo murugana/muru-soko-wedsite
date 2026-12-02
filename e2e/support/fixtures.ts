@@ -153,7 +153,33 @@ type Fixtures = {
   setNow: (iso: string) => Promise<void>;
 };
 
+/**
+ * Make every page's goto()/reload() also wait until React has hydrated an HTML page (`<html data-hydrated>`, set by
+ * ServiceWorkerRegister). Clicks or typing before hydration are silently lost on a busy CI runner. Patched once on
+ * the Page prototype so pages from extra browser contexts get it too.
+ */
+let hydrationWaitInstalled = false;
+function installHydrationWait(page: Page) {
+  if (hydrationWaitInstalled) return;
+  hydrationWaitInstalled = true;
+  const proto = Object.getPrototypeOf(page) as Page;
+  for (const method of ["goto", "reload"] as const) {
+    const original = proto[method] as (this: Page, ...args: unknown[]) => ReturnType<Page["goto"]>;
+    (proto as unknown as Record<string, unknown>)[method] = async function (this: Page, ...args: unknown[]) {
+      const response = await original.apply(this, args);
+      const html = (response?.headers()["content-type"] ?? "").includes("text/html");
+      if (html && response!.ok()) await this.locator("html[data-hydrated]").waitFor({ state: "attached" });
+      return response;
+    };
+  }
+}
+
 export const test = base.extend<Fixtures>({
+  page: async ({ page }, use) => {
+    installHydrationWait(page);
+    await use(page);
+  },
+
   // Unique client IP per test context → no cross-test rate limiting.
   extraHTTPHeaders: async ({}, use, testInfo) => {
     await use({ "x-forwarded-for": uniqueIp(testInfo) });
