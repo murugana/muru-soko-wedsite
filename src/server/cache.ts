@@ -26,6 +26,8 @@ export type Versions = Record<TrackedTable, number>;
 export const CACHE_POLICY = {
   /** A guest's own record (session check, profile, accommodation incl. hotel details). */
   guest: { deps: ["guests", "hotels"], maxAgeMs: 10 * 60_000 },
+  /** Whether a guest's party has entered arrival details (home banner). Arrival + party live on guests. */
+  partyArrival: { deps: ["guests"], maxAgeMs: 10 * 60_000 },
   /** Events visible to a guest (depends on guests too: audience uses their tags). */
   guestEvents: { deps: ["events", "guests"], maxAgeMs: 10 * 60_000 },
   /** A guest's notification inbox. */

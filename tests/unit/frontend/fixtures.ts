@@ -33,6 +33,8 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
     lastName: "Guest",
     role: "guest",
     tags: [],
+    partyName: null,
+    partySize: null,
     accommodation: {
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty,
@@ -40,8 +42,10 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
       roommates: null,
       checkIn: "2026-12-08",
       checkOut: "2026-12-11",
+      extraBed: false,
       notes: null,
     },
+    arrival: null,
     ...over,
   };
 }

@@ -78,3 +78,24 @@ describe("0004_venue_and_mehendi on existing data", () => {
     ]);
   });
 });
+
+describe("0005_party_and_arrival on existing data", () => {
+  it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
+    const db = await dbAt("0004");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,room_number) values ('a','A','a','1111','1111','101')`);
+    await apply(db, migrations.find((f) => f.startsWith("0005"))!);
+    expect(
+      await rows(db, "select last_name, room_number, party_name, party_size, extra_bed, arrival_flight, arrival_at, arrival_updated_at from guests"),
+    ).toEqual([
+      { last_name: "A", room_number: "101", party_name: null, party_size: null, extra_bed: false, arrival_flight: null, arrival_at: null, arrival_updated_at: null },
+    ]);
+    // Code from before this migration (no new columns in its INSERT) keeps working.
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values ('b','B','b','2222','2222')`);
+    expect(await rows(db, "select extra_bed from guests where last_name = 'B'")).toEqual([{ extra_bed: false }]);
+    // Writes to the new columns bump the guests data version (cache invalidation).
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'guests'"))[0].version);
+    const before = await version();
+    await db.exec(`update guests set arrival_flight = 'EK 544', arrival_at = now() where last_name = 'A'`);
+    expect(await version()).toBeGreaterThan(before);
+  });
+});

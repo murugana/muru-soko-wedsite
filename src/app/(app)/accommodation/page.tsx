@@ -1,5 +1,6 @@
 import { ContentPageView, loadPage, pageMetadata } from "@/components/ContentPage";
 import { OrnamentRule } from "@/components/ornaments";
+import { partyLabel } from "@/lib/arrival";
 import { getSite } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
 import { requireGuest } from "@/lib/session";
@@ -17,11 +18,14 @@ function formatDate(d: string | null): string | null {
 export default async function AccommodationPage() {
   const [page, site, guest] = await Promise.all([loadPage("accommodation"), getSite(), requireGuest()]);
   const a = guest.accommodation;
+  const checkOut = formatDate(a.checkOut);
   const rows: [string, string | null][] = [
+    ["Party", partyLabel(guest.partyName, guest.partySize)],
     ["Room", a.roomNumber],
     ["Sharing with", a.roommates],
+    ["Extra bed", a.extraBed ? "Yes" : null],
     ["Check-in", formatDate(a.checkIn)],
-    ["Check-out", formatDate(a.checkOut)],
+    ["Check-out", checkOut && site.checkOutTime ? `${checkOut}, ${site.checkOutTime}` : checkOut],
   ];
   const hotel = a.hotelName ?? (a.stayingOnProperty ? site.venue.shortName : null);
   const info = a.hotel ?? null;

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ArrivalBanner } from "@/components/ArrivalBanner";
 import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedEvent } from "@/components/FeaturedEvent";
@@ -6,6 +7,7 @@ import { OrnamentRule } from "@/components/ornaments";
 import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
+import { getPartyArrival } from "@/server/arrival";
 import { getRequestNow } from "@/server/clock";
 import { listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
@@ -19,6 +21,7 @@ export default async function HomePage() {
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
   const featured = pickFeaturedEvent(events, now, site.timezone);
   const days = groupEventsByDay(events, site.timezone);
+  const arrivalMissing = !(await getPartyArrival(guest)).filled;
 
   return (
     <>
@@ -76,7 +79,8 @@ export default async function HomePage() {
             <p className="eyebrow mt-3">{ui.footerNote}</p>
           </section>
         )}
-        <div className="mx-auto mt-6 max-w-xl">
+        <div className="mx-auto mt-6 grid max-w-xl gap-6">
+          {arrivalMissing ? <ArrivalBanner copy={ui.arrival} /> : null}
           <EnableNotifications />
         </div>
       </div>

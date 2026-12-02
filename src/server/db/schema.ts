@@ -59,6 +59,16 @@ export const guests = pgTable(
     checkIn: date("check_in", { mode: "string" }),
     checkOut: date("check_out", { mode: "string" }),
     accommodationNotes: text("accommodation_notes"),
+    /** Party (household) name, e.g. "The Sharma family". Guests with the same party name (ignoring case) share
+     *  arrival details: once any member fills them in, the whole party counts as done. */
+    partyName: text("party_name"),
+    /** Number of people in the party. */
+    partySize: integer("party_size"),
+    extraBed: boolean("extra_bed").notNull().default(false),
+    /** Arrival at Chennai (MAA), entered by the guest on /travel. */
+    arrivalFlight: text("arrival_flight"),
+    arrivalAt: ts("arrival_at"),
+    arrivalUpdatedAt: ts("arrival_updated_at"),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),

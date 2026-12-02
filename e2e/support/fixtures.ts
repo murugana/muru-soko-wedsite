@@ -48,10 +48,13 @@ export interface CsvGuest {
   checkIn?: string;
   checkOut?: string;
   notes?: string;
+  partyName?: string;
+  partySize?: number;
+  extraBed?: boolean;
 }
 
 export const CSV_HEADER =
-  "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
+  "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed";
 
 const q = (v: string | undefined) => {
   const s = v ?? "";
@@ -75,6 +78,9 @@ export function toCsv(rows: CsvGuest[]): string {
         g.checkIn ?? "2026-12-08",
         g.checkOut ?? "2026-12-11",
         g.notes,
+        g.partyName,
+        g.partySize == null ? "" : String(g.partySize),
+        String(g.extraBed ?? false),
       ]
         .map((v) => q(v))
         .join(","),

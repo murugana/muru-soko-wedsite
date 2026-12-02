@@ -66,6 +66,8 @@ logged in and 403 for non-admins.
 | `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `400` invalid input; `401` no match; `429` too many attempts (10 failures / 15 min / IP) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
+| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, party: PartyArrival }` |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; both `null` clears) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
@@ -100,7 +102,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
-- **Test accounts** (always seeded): `Admin` / `0000` (role admin), `Guest` / `0000` (role guest).
+- **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
+  party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
 - **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
 - **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
   those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
@@ -114,6 +117,13 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   a bare hotel row, so the CSV import, the admin form and direct edits in the Supabase dashboard all link the same way.
   The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
   filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
+- **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, CSV columns
+  `partyName,partySize,extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
+  (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built). Members of a party share its name (compared ignoring
+  case and extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has arrival details the party is
+  done. While it isn't, the home page shows a banner linking to `/travel#arrival` (admins too, for their own party).
+  The admin guest list shows each guest's arrival, or which party member entered it.
+- **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
 ## Environment variables
