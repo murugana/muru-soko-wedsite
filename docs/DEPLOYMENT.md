@@ -30,7 +30,7 @@ database, logins, push notifications and automatic event reminders. Budget ~20 m
 Any Postgres works: the app looks for `DATABASE_URL`, then `DATABASE_POSTGRES_URL`, then `POSTGRES_URL`
 (and the matching `*_NON_POOLING` for migrations). Neon or another provider only needs `DATABASE_URL`.
 
-On every deployment, `scripts/migrate.ts` (run by `vercel-build`):
+On every **production** deployment, `scripts/migrate.ts` (run by `vercel-build`) does the following. **Preview builds skip it**: they share the production database, so migrating there would change live data before the live code understands it (`scripts/migrate-policy.ts`; set `ALLOW_PREVIEW_MIGRATIONS=1` on a preview that has its own database):
 
 - applies the SQL migrations in `drizzle/`,
 - makes sure the two test accounts exist (**Admin / 0000** – admin, **Guest / 0000** – guest),
