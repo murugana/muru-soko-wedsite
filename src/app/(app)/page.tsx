@@ -45,7 +45,14 @@ export default async function HomePage() {
         </p>
         <p className="anim-rise-3 eyebrow mt-6 text-[0.8rem] tracking-[0.34em]">{dates}</p>
         <p className="anim-rise-3 mt-1 text-ink-soft">
-          {site.venue.shortName} <span className="text-gold" aria-hidden="true">·</span> {site.weddingCity}
+          {site.venue.shortName}
+          {/* The resort's name may already include the city ("…, ECR Chennai"). */}
+          {site.venue.shortName.includes(site.weddingCity) ? null : (
+            <>
+              {" "}
+              <span className="text-gold" aria-hidden="true">·</span> {site.weddingCity}
+            </>
+          )}
         </p>
         <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: guest.firstName })}</p>
       </section>

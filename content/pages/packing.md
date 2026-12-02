@@ -9,7 +9,7 @@ order: 3
 - **Indian traditional** for the wedding ceremony (saree, lehenga, veshti, kurta)
 - **Indo-western, Indian or Western formal** for the reception
 - **Party wear** for the welcome mixer & social dinner
-- Bright colours for the Mehendi & Sangeet
+- Bright colours for the festivities
 
 ## For the sun & sea
 
