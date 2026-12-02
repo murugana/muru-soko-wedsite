@@ -76,9 +76,20 @@ describe("invite-only events (seeded Mehendi)", () => {
     expect(datesCookie(await loginCookies("Admin"))).toBe("December 8 – 10, 2026");
   });
 
-  it("logout clears the dates cookie", async () => {
+  it("login stores where the guest stays in the UI-only ms_stay cookie (for the static /transport page)", async () => {
+    const stay = (cookies: string[]) => cookies.find((c) => c.startsWith("ms_stay="));
+    // Seeded Guest stays at the resort, but the seeded Reception is off-property → "resort-away".
+    const guest = stay(await loginCookies("Guest"));
+    expect(guest).toMatch(/^ms_stay=resort-away;/);
+    expect(guest).not.toContain("HttpOnly");
+    // Not staying at the resort → no hint (a leftover one is cleared).
+    expect(stay(await loginCookies("Uninvited", "8765"))).toMatch(/^ms_stay=;.*Max-Age=0/);
+  });
+
+  it("logout clears the dates and stay cookies", async () => {
     const res = await logoutRoute(req("POST", "/api/auth/logout", { cookie: invited }));
     expect(res.headers.getSetCookie().find((c) => c.startsWith("ms_dates="))).toMatch(/^ms_dates=;.*Max-Age=0/);
+    expect(res.headers.getSetCookie().find((c) => c.startsWith("ms_stay="))).toMatch(/^ms_stay=;.*Max-Age=0/);
   });
 
   it("/api/events lists the Mehendi only for invitees and admins", async () => {

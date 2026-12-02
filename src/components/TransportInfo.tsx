@@ -1,7 +1,7 @@
 import Link from "next/link";
-import type { SiteConfig } from "@/lib/content";
+import type { SiteConfig, UiCopy } from "@/lib/content";
 import { telHref, whatsappHref } from "@/lib/events";
-import { BusIcon, ChatIcon, PhoneIcon } from "./ornaments";
+import { BusIcon, ChatIcon, HeartIcon, PhoneIcon } from "./ornaments";
 
 type Coordinator = SiteConfig["transportCoordinator"];
 
@@ -76,5 +76,35 @@ export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
         <CoordinatorActions coordinator={coordinator} size="md" />
       </div>
     </section>
+  );
+}
+
+/**
+ * Top of /transport for guests staying at the resort. Both variants are in the (static) HTML and hidden by default;
+ * inside <StayScope> the guest's `data-stay` shows one of them (CSS `.stay-note` in globals.css):
+ * `resort` → "all the events are right here", `resort-away` → "most are here; for the others…".
+ */
+export function ResortStayNotes({ copy }: { copy: UiCopy["transportStay"] }) {
+  const variants = [
+    { variant: "all", text: copy.all, more: copy.allMore },
+    { variant: "away", text: copy.away, more: null },
+  ];
+  return (
+    <>
+      {variants.map(({ variant, text, more }) => (
+        <section
+          key={variant}
+          aria-label={copy.eyebrow}
+          className="stay-note card card-framed p-7 text-center sm:p-9"
+          data-testid="stay-note"
+          data-variant={variant}
+        >
+          <HeartIcon className="mx-auto h-6 w-6 text-gold" />
+          <p className="eyebrow mt-3">{copy.eyebrow}</p>
+          <p className="mx-auto mt-3 max-w-md text-[1.3rem] leading-snug text-ink">{text}</p>
+          {more ? <p className="mx-auto mt-3 max-w-md text-ink-soft italic">{more}</p> : null}
+        </section>
+      ))}
+    </>
   );
 }

@@ -9,10 +9,10 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | Route | File | Auth | Notes |
 | --- | --- | --- | --- |
 | `/login` | `src/app/login/page.tsx` | anonymous (logged-in → `/`) | `LoginView` + `LoginForm` → `POST /api/auth/login`, then `router.replace("/")` |
-| `/` | `src/app/(app)/page.tsx` | guest | "Important" arrival banner at the very top (only while the party has no arrival answer), hero, featured event + countdown, enable-notifications card, schedule grouped by IST day, photos |
+| `/` | `src/app/(app)/page.tsx` | guest | "Important" arrival banner at the very top (only while the party has no arrival answer), hero, featured event + countdown, enable-notifications card, schedule grouped by IST day, photos (`StoryPhotos`: tap a thumbnail → lightbox with the whole photo) |
 | `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md`; `/travel` adds the `ArrivalForm` client island (flight + landing time → `/api/me/arrival`) |
 | `/accommodation` | `src/app/(app)/accommodation/page.tsx` | guest | Guest's own hotel/room/roommates/dates/notes, then markdown |
-| `/transport` | `src/app/(app)/transport/page.tsx` | guest | Markdown (GFM table) + coordinator card (tel / WhatsApp) |
+| `/transport` | `src/app/(app)/transport/page.tsx` | guest | Pre-built. Markdown (GFM table) + coordinator card (tel / WhatsApp). Guests staying at the resort (UI-only `ms_stay` cookie, `StayScope`) get a line at the top (`ui.json` `transportStay`): `resort` (all their events at the resort) → "all the events are right here" + coordinator fallback, shuttle table hidden; `resort-away` (e.g. the off-property Reception) → "most are here" line + the whole page. No cookie = the page as before |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
 | `/notifications` | `src/app/(app)/notifications/page.tsx` | guest | Enable control + inbox (`listNotifications(50, guest)`) |
 | `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests / Hotels / Test (`#events`, `#notify`, `#guests`, `#hotels`, `#test` hash selects a tab). Guests: list with Edit/Remove, add/edit form, "Add guests (table)". Test: test tools + "API access" (admin API tokens) |
@@ -35,6 +35,8 @@ section titles, login intro, transport note, story photos + captions). Loaded by
   `isHappeningNow`, `isPast`, `eventEndMs` (endsAt ?? start+2h), `telHref`, `whatsappHref`,
   `guestDayRange` / `guestDatesDisplay` / `formatDayRange` (the guest's own date line, see ARCHITECTURE → Guest dates)
 - `site-dates.ts` — UI-only `ms_dates` cookie helpers + the pre-paint inline script for the header's `SiteDates`
+- `stay.ts` — UI-only `ms_stay` cookie: `stayHintFor(guest, events)` → `resort` / `resort-away` / null, `readStayCookie`, pre-paint `inlineStayScript` for `StayScope`
+- `lightbox.ts` — `wrapIndex`, `swipeDirection(dx, dy)` (≥50 px, mostly horizontal), `containRect` (where an `object-fit: contain` image paints; a tap outside it closes the lightbox)
 - `time.ts` — Intl formatting (`formatTime`, `formatDualTime` → `{ primary: "7:30 AM IST", secondary: "Seattle 6:00 PM Wed" }`,
   `formatTimeRange`, `dayKey`, `tzAbbreviation`), `zonedLocalToUtcIso` / `utcIsoToZonedLocal` (datetime-local ⇄ UTC), `countdown`
 - `ics.ts` — `buildIcs(events, { calendarName })`
@@ -55,7 +57,7 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 ## Components (`src/components`)
 
 `SiteChrome` (header, footer, page header), `SiteDates` (header date range from `ms_dates`; `SyncSiteDates` on the
-home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `EventCard`, `TransportInfo`
+home page keeps the cookie current), `StayScope` (`display: contents` wrapper on /transport carrying `data-stay` from `ms_stay`, set before first paint by an inline script; CSS `.stay-note` / `.stay-hide-resort` in globals.css; `SyncStay` on the home page keeps the cookie current), `StoryPhotos` (home "From our travels": arch thumbnails unchanged, wrapped in buttons "View photo: <alt>" with a zoom cursor; lightbox `role=dialog` "Photo: <caption>" with the whole photo (`next/image` fill, `object-contain`, `sizes=100vw`), caption, "1 / 3", "Close photo" / Esc / tap beside the photo, "Previous photo" / "Next photo" / ←→ / swipe (wrapping), focus trapped and returned, body scroll locked, fade off under reduced motion), `Menu`, `FeaturedEvent`, `Countdown`, `EventCard`, `TransportInfo`
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
@@ -70,6 +72,11 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `event-card` | One per event in the schedule | `data-event-slug`; element id `event-<slug>` |
 | `site-dates` | Header date range (hidden below `sm`, still has text) | |
 | `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/transport` | |
+| `stay-scope` | /transport wrapper | `data-stay`: `resort` / `resort-away` (absent = default page) |
+| `stay-note` | /transport resort line (both in the HTML, CSS shows one) | `data-variant`: `all` / `away` |
+| `transport-shuttles` | /transport markdown card (hidden for `resort`) | |
+| `story-photo` | Home thumbnail button (name "View photo: <alt>") | |
+| `photo-lightbox` | Home photo lightbox (`role=dialog`); image `photo-lightbox-image`, swipe area `photo-lightbox-stage` | `data-index` |
 | `menu-button` | Header burger (`aria-label="Menu"`, `aria-expanded`, `aria-controls="site-menu"`) | |
 | `menu-panel` | Slide-in `role="dialog"` (only in the DOM while open; portalled to `<body>`) | |
 | `enable-notifications` | Home page card and `/notifications` | `data-state`: `loading` / `unsupported` / `ios-needs-install` / `default` / `working` / `enabled` / `blocked` / `error` |

@@ -38,6 +38,11 @@ export interface UiCopy {
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
   login: { title: string; intro: string; help: string };
   transportNote: string;
+  /**
+   * Top of /transport for guests staying at the resort (UI-only `ms_stay` cookie, src/lib/stay.ts): `all` (+ `allMore`)
+   * when every one of their events is at the resort, `away` when some are elsewhere (e.g. the Reception).
+   */
+  transportStay: { eyebrow: string; all: string; allMore: string; away: string };
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
