@@ -1,4 +1,4 @@
-import { apiClient, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
+import { apiClient, uniqueIp, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
 
 test.describe("admin access control", () => {
   test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
@@ -20,6 +20,9 @@ test.describe("admin access control", () => {
 
 test.describe("admin events (UI)", () => {
   test("create (IST) → guest sees it at the right time; edit; unpublish hides it; delete", async ({ page, browser, baseURL, makeGuest, admin }, testInfo) => {
+    // A whole admin + guest journey across two browser contexts (create, edit + notify, unpublish, delete): on CI's
+    // real WebKit it needs more than the default 45 s budget (it took ~50 s there), so triple the budget.
+    test.slow();
     const g = await makeGuest();
     const title = `Henna Brunch ${uid()}`;
 
@@ -57,7 +60,7 @@ test.describe("admin events (UI)", () => {
     expect(created.audience).toEqual([g.tag]);
 
     // The tagged guest sees it at 2:00 PM IST (= Seattle 12:30 AM Wed) on Dec 9.
-    const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.200.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await guestCtx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);
     await gp.goto("/");
