@@ -7,6 +7,7 @@ import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
+import { buildAudienceOptions } from "@/lib/admin-forms";
 import { getSite } from "@/lib/content";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
@@ -36,6 +37,9 @@ export default async function AdminPage() {
     countAllDevices(),
   ]);
 
+  // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
+  const audienceOptions = buildAudienceOptions(guests);
+
   const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update" } as const;
 
   return (
@@ -44,7 +48,7 @@ export default async function AdminPage() {
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <AdminTabs
           tabs={[
-            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} /> },
+            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} audienceOptions={audienceOptions} /> },
             {
               id: "notify",
               label: "Notify",
@@ -54,7 +58,7 @@ export default async function AdminPage() {
                     <h2 id="notify-title" className="mb-5 text-2xl">
                       Send a notification
                     </h2>
-                    <NotifyForm />
+                    <NotifyForm audienceOptions={audienceOptions} />
                   </section>
                   <section aria-labelledby="history-title">
                     <h2 id="history-title" className="mb-4 text-2xl">

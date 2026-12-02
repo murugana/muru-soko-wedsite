@@ -2,13 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { apiErrorMessage } from "@/lib/admin-forms";
+import { apiErrorMessage, EMPTY_AUDIENCE_OPTIONS, type AudienceOptions } from "@/lib/admin-forms";
 import { formatDateTimeShort } from "@/lib/time";
 import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { EventForm } from "./EventForm";
 
 /** Admin list of all events (incl. unpublished) with create / edit / delete. */
-export function EventManager({ events, timeZone }: { events: WeddingEvent[]; timeZone: string }) {
+export function EventManager({
+  events,
+  timeZone,
+  audienceOptions = EMPTY_AUDIENCE_OPTIONS,
+}: {
+  events: WeddingEvent[];
+  timeZone: string;
+  /** Guest tags for the event form's Audience picker. */
+  audienceOptions?: AudienceOptions;
+}) {
   const router = useRouter();
   // null = the form creates a new event; otherwise it edits this one.
   const [editing, setEditing] = useState<WeddingEvent | null>(null);
@@ -44,6 +53,7 @@ export function EventManager({ events, timeZone }: { events: WeddingEvent[]; tim
           key={editing ? editing.id + editing.updatedAt : "new"}
           event={editing}
           timeZone={timeZone}
+          audienceOptions={audienceOptions}
           onDone={editing ? () => setEditing(null) : undefined}
         />
       </section>

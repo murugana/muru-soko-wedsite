@@ -137,6 +137,12 @@ export const notifySchema = z.object({
     .nullish()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || v.startsWith("/") || /^https?:\/\//i.test(v), "Must be a path like /schedule or an http(s) URL"),
+  /** Guest tags to send to; empty / omitted = everyone. Each tag must be on at least one guest (checked by broadcast()). */
+  audience: z
+    .array(z.string().trim().min(1, "Tags can't be empty").max(50), "Audience must be a list of guest tags")
+    .max(50)
+    .default([])
+    .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]),
 });
 
 export const pushSubscribeSchema = z.object({

@@ -1,4 +1,16 @@
-import { buildEventPayload, buildGuestPayload, EMPTY_EVENT_FORM, EMPTY_GUEST_FORM, eventToFormValues, parseTags } from "@/lib/admin-forms";
+import {
+  audienceFromForm,
+  audienceReach,
+  buildAudienceOptions,
+  buildEventPayload,
+  buildGuestPayload,
+  buildNotifyPayload,
+  EMPTY_EVENT_FORM,
+  EMPTY_GUEST_FORM,
+  EMPTY_NOTIFY_FORM,
+  eventToFormValues,
+  parseTags,
+} from "@/lib/admin-forms";
 import { makeEvent } from "./fixtures";
 
 const IST = "Asia/Kolkata";
@@ -18,7 +30,8 @@ describe("buildEventPayload", () => {
     category: "wedding" as const,
     startsAtLocal: "2026-12-10T07:30",
     endsAtLocal: "2026-12-10T10:30",
-    audience: "family, friends",
+    audienceMode: "tags" as const,
+    audience: ["Family", "friends", "family"],
     reminderMinutesBefore: "90",
   };
 
@@ -59,12 +72,21 @@ describe("buildEventPayload", () => {
     expect(r.errors.endsAt).toMatch(/after/);
   });
 
+  it("audience: everyone sends [] (ignoring stale ticks); tags mode needs at least one tag", () => {
+    expect(buildEventPayload({ ...valid, audienceMode: "everyone", audience: ["vip"] }, IST).payload?.audience).toEqual([]);
+    const r = buildEventPayload({ ...valid, audienceMode: "tags", audience: [] }, IST);
+    expect(r.payload).toBeNull();
+    expect(r.errors).toEqual({ audience: "Choose at least one tag, or Everyone" });
+    expect(eventToFormValues(makeEvent({ audience: [] }), IST)).toMatchObject({ audienceMode: "everyone", audience: [] });
+  });
+
   it("round-trips an existing event", () => {
     const e = makeEvent({ startsAt: "2026-12-10T02:00:00.000Z", endsAt: null, audience: ["vip"], reminderMinutesBefore: null });
     const v = eventToFormValues(e, IST);
     expect(v.startsAtLocal).toBe("2026-12-10T07:30");
     expect(v.endsAtLocal).toBe("");
-    expect(v.audience).toBe("vip");
+    expect(v.audienceMode).toBe("tags");
+    expect(v.audience).toEqual(["vip"]);
     expect(v.reminderMinutesBefore).toBe("");
     const { payload } = buildEventPayload(v, IST);
     expect(payload?.startsAt).toBe(e.startsAt);
@@ -103,5 +125,60 @@ describe("buildGuestPayload", () => {
         notes: null,
       },
     });
+  });
+});
+
+describe("audience helpers", () => {
+  const guests = [
+    { role: "guest" as const, tags: ["Mehendi", "family"] },
+    { role: "guest" as const, tags: ["mehendi"] },
+    { role: "guest" as const, tags: ["friends"] },
+    { role: "guest" as const, tags: [] },
+    { role: "admin" as const, tags: ["family", "planner"] },
+  ];
+
+  it("lists every tag on a guest with per-tag guest counts (admins not counted)", () => {
+    const o = buildAudienceOptions(guests);
+    expect(o.total).toBe(4);
+    expect(o.tags).toEqual([
+      { tag: "family", guests: 1 },
+      { tag: "friends", guests: 1 },
+      { tag: "mehendi", guests: 2 },
+      { tag: "planner", guests: 0 },
+    ]);
+    expect(buildAudienceOptions([])).toEqual({ total: 0, tags: [], groups: [] });
+  });
+
+  it("counts the reach of a tag selection, each guest once", () => {
+    const o = buildAudienceOptions(guests);
+    expect(audienceReach(o, [])).toBe(4);
+    expect(audienceReach(o, ["mehendi"])).toBe(2);
+    expect(audienceReach(o, ["mehendi", "family"])).toBe(2);
+    expect(audienceReach(o, ["MEHENDI", "friends"])).toBe(3);
+    expect(audienceReach(o, ["planner"])).toBe(0);
+  });
+
+  it("audienceFromForm", () => {
+    expect(audienceFromForm("everyone", ["x"])).toEqual([]);
+    expect(audienceFromForm("tags", [" Mehendi ", "mehendi", ""])).toEqual(["mehendi"]);
+    expect(audienceFromForm("tags", [])).toBeNull();
+  });
+});
+
+describe("buildNotifyPayload", () => {
+  it("requires title and message", () => {
+    expect(Object.keys(buildNotifyPayload(EMPTY_NOTIFY_FORM).errors).sort()).toEqual(["body", "title"]);
+  });
+  it("sends to everyone without an audience key, trims, omits an empty url", () => {
+    expect(buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: " Hi ", body: " Hello ", url: " " }).payload).toEqual({ title: "Hi", body: "Hello" });
+  });
+  it("sends chosen tags (normalised) and the url", () => {
+    const { payload } = buildNotifyPayload({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audienceMode: "tags", audience: ["Mehendi", "family"] });
+    expect(payload).toEqual({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audience: ["mehendi", "family"] });
+  });
+  it("rejects tags mode with nothing ticked", () => {
+    const r = buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: "a", body: "b", audienceMode: "tags" });
+    expect(r.payload).toBeNull();
+    expect(r.errors.audience).toMatch(/at least one tag/);
   });
 });

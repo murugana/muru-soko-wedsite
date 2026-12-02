@@ -80,7 +80,7 @@ logged in and 403 for non-admins.
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
 | `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
-| `POST /api/admin/notify` | admin | `{ title, body, url? }` → `{ notification: BroadcastNotification }` |
+| `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
@@ -97,7 +97,9 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin), `Guest` / `0000` (role guest).
-- **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
+- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all.
+  Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
+  created by tagging guests (Guests tab or CSV import).
 - **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
   those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
   `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
