@@ -32,7 +32,8 @@ const BANNER = {
   bannerBody: "Add your flight.",
   bannerCta: "Add flight details",
   bannerSelfCta: "We'll get there ourselves",
-  bannerSelfDone: "Noted: you'll make your own way.",
+  bannerSelfDone: "Noted: you'll make your own way. Change it on the {page}.",
+  bannerSelfDoneLink: "Getting There page",
 };
 const FORM_COPY = {
   title: "Your arrival",
@@ -59,7 +60,8 @@ describe("ArrivalBanner: We'll get there ourselves", () => {
     expect(url).toBe("/api/me/arrival");
     expect(init.method).toBe("PUT");
     expect(JSON.parse(init.body)).toEqual({ selfArranged: true });
-    expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent("Noted: you'll make your own way.");
+    expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent("Noted: you'll make your own way. Change it on the Getting There page.");
+    expect(screen.getByRole("link", { name: "Getting There page" })).toHaveAttribute("href", "/travel#arrival");
     expect(screen.getByRole("status")).toBe(screen.getByTestId("arrival-banner-done"));
     expect(screen.queryByTestId("arrival-banner")).toBeNull();
     act(() => vi.advanceTimersByTime(SELF_DONE_MS + 10));

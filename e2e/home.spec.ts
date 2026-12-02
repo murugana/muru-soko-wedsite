@@ -5,8 +5,7 @@ import { expect, loginViaApi, test, type GuestSpec } from "./support/fixtures";
  * The Mehendi (Dec 8, 4 PM, at the family home) is invite-only: audience tag `mehendi`.
  */
 const SEED_DAYS: Record<string, string[]> = {
-  "2026-12-08": ["welcome-mixer"],
-  "2026-12-09": ["beach-games"],
+  "2026-12-09": ["beach-games", "welcome-mixer"],
   "2026-12-10": ["muhurtham", "wedding-lunch", "reception"],
 };
 const ALL_SLUGS = Object.values(SEED_DAYS).flat();
@@ -18,13 +17,13 @@ test.describe("home", () => {
     await loginViaApi(page, "Guest");
   });
 
-  test("Dec 9 08:00 IST: Beach Games is the next event", async ({ page, setNow }) => {
-    await setNow("2026-12-09T08:00:00+05:30");
+  test("Dec 9 17:30 IST: the Welcome Mixer is featured (a social event beats the games on the same day)", async ({ page, setNow }) => {
+    await setNow("2026-12-09T17:30:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
-    await expect(featured).toHaveAttribute("data-event-slug", "beach-games");
-    await expect(featured).toContainText("9:30 AM IST");
-    await expect(featured).toContainText("Seattle 8:00 PM Tue");
+    await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
+    await expect(featured).toContainText("7:00 PM IST");
+    await expect(featured).toContainText("Seattle 5:30 AM Wed");
     const cd = featured.getByTestId("countdown");
     await expect(cd).toHaveAttribute("data-state", "counting");
     await expect(cd.locator('[data-unit="days"]')).toHaveText("0");
@@ -43,12 +42,12 @@ test.describe("home", () => {
     await expect(cd.locator('[data-unit="minutes"]')).toHaveText("30");
   });
 
-  test("today (Dec 1): the first event, the Welcome Mixer, is featured with a multi-day countdown", async ({ page, setNow }) => {
+  test("today (Dec 1): the Welcome Mixer (Dec 9) is featured with a multi-day countdown", async ({ page, setNow }) => {
     await setNow("2026-12-01T12:00:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
     await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
-    await expect(featured.locator('[data-unit="days"]')).toHaveText("7");
+    await expect(featured.locator('[data-unit="days"]')).toHaveText("8");
     await expect(featured.locator('[data-unit="hours"]')).toHaveText("07");
   });
 
@@ -189,11 +188,10 @@ test.describe("invite-only Mehendi (audience tag `mehendi`)", () => {
     await setNow("2026-12-01T12:00:00+05:30");
     await page.goto("/");
 
-    // Schedule: the Mehendi opens Dec 8, before the welcome mixer.
+    // Schedule: the Mehendi is the only event on Dec 8.
     const dec8 = page.locator('section[aria-labelledby="day-2026-12-08"]').getByTestId("event-card");
-    await expect(dec8).toHaveCount(2);
+    await expect(dec8).toHaveCount(1);
     await expect(dec8.nth(0)).toHaveAttribute("data-event-slug", "mehendi");
-    await expect(dec8.nth(1)).toHaveAttribute("data-event-slug", "welcome-mixer");
     await expect(page.getByTestId("event-card")).toHaveCount(ALL_SLUGS.length + 1);
     const card = page.locator("#event-mehendi");
     await expect(card).toContainText("4:00 – 7:00 PM");

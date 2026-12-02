@@ -105,7 +105,7 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
   matter; a different capitalisation is saved with the existing party's spelling, and the preview marks names that
   start a **new party** so typos stand out); once one member enters their flight or says they'll make their own way,
   the whole party counts as done. `partySize`: 1–50.
-- Arrival (usually entered by guests themselves on the Travel page, but you can set it too): `arrivalFlight` (e.g.
+- Arrival (usually entered by guests themselves on the Getting There page, but you can set it too): `arrivalFlight` (e.g.
   `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
   (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
   "own way" and vice versa; `-` in `arrivalFlight` clears the arrival.

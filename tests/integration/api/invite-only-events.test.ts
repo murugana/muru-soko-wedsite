@@ -88,7 +88,7 @@ describe("invite-only events (seeded Mehendi)", () => {
     expect(await slugs(admin)).toContain("mehendi");
     const other = await slugs(uninvited);
     expect(other).not.toContain("mehendi");
-    expect(other).toEqual(["welcome-mixer", "beach-games", "muhurtham", "wedding-lunch", "reception"]);
+    expect(other).toEqual(["beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]);
   });
 
   it(".ics: invitees can download the Mehendi; others get 404 and it is not in their 'all' calendar", async () => {

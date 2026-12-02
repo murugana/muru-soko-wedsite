@@ -23,8 +23,8 @@
     "category": "social",
     "venueName": "Poolside Lawn",
     "onProperty": true,
-    "startsAt": "2026-12-08T19:00:00+05:30",
-    "endsAt": "2026-12-08T22:30:00+05:30",
+    "startsAt": "2026-12-09T19:00:00+05:30",
+    "endsAt": "2026-12-09T22:00:00+05:30",
     "dressCode": "Party wear",
     "audience": [],
     "reminderMinutesBefore": 60
@@ -36,8 +36,8 @@
     "category": "games",
     "venueName": "Resort Beach & Pool",
     "onProperty": true,
-    "startsAt": "2026-12-09T09:30:00+05:30",
-    "endsAt": "2026-12-09T12:30:00+05:30",
+    "startsAt": "2026-12-09T15:00:00+05:30",
+    "endsAt": "2026-12-09T18:00:00+05:30",
     "dressCode": "Sports / swimwear",
     "audience": [],
     "reminderMinutesBefore": 30
@@ -50,7 +50,7 @@
     "venueName": "Seaside Mandapam",
     "onProperty": true,
     "startsAt": "2026-12-10T07:30:00+05:30",
-    "endsAt": "2026-12-10T10:30:00+05:30",
+    "endsAt": "2026-12-10T09:30:00+05:30",
     "dressCode": "Indian traditional",
     "audience": [],
     "reminderMinutesBefore": 90

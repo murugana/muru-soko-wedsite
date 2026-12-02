@@ -8,7 +8,24 @@ export interface ArrivalBannerCopy {
   bannerBody: string;
   bannerCta: string;
   bannerSelfCta: string;
+  /** May contain `{page}`, replaced by a link to the arrival form on the Getting There page. */
   bannerSelfDone: string;
+  bannerSelfDoneLink?: string;
+}
+
+/** The confirmation text, with `{page}` turned into a link to the arrival form (/travel#arrival). */
+function SelfDoneText({ text, linkText }: { text: string; linkText?: string }) {
+  const [before, after] = text.split("{page}");
+  if (after === undefined) return <>{text}</>;
+  return (
+    <>
+      {before}
+      <a href="/travel#arrival" className="link">
+        {linkText ?? "Getting There page"}
+      </a>
+      {after}
+    </>
+  );
 }
 
 /** How long the "noted, you'll make your own way" confirmation stays before the banner is gone. */
@@ -50,7 +67,7 @@ export function ArrivalBanner({ copy }: { copy: ArrivalBannerCopy }) {
   if (state === "done")
     return (
       <p data-testid="arrival-banner-done" role="status" className={`${STRIP} text-ink`}>
-        {copy.bannerSelfDone}
+        <SelfDoneText text={copy.bannerSelfDone} linkText={copy.bannerSelfDoneLink} />
       </p>
     );
 

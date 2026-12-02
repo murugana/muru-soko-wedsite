@@ -20,7 +20,7 @@ Apply well ahead of your trip on the official site:
 
 ## From the airport
 
-The resort is roughly **60–90 minutes** south of the airport along the scenic East Coast Road (ECR).
+The resort is about **45–60 minutes** south of the airport (allow longer at rush hour) along the scenic East Coast Road (ECR).
 We'll arrange shuttles on arrival days – please add your flight details at the bottom of this page.
 
 ## By land

@@ -55,6 +55,8 @@ export interface UiCopy {
     /** Banner's secondary button: "We'll get there ourselves" (saved at once), and the confirmation after it. */
     bannerSelfCta: string;
     bannerSelfDone: string;
+    /** Link text that replaces `{page}` in bannerSelfDone (links to the arrival form). */
+    bannerSelfDoneLink: string;
     /** /travel when the guest said they'll make their own way, its undo button, and the message after undoing. */
     selfArranged: string;
     selfArrangedUndo: string;
