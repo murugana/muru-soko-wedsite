@@ -155,6 +155,36 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
    response is `400` and nothing is saved. Up to 500 guests per request.
 
 Wrong or revoked tokens get `401` (and count towards the login rate limit), a token whose admin was demoted gets `403`.
+
+### Parties with more than one room
+
+A party (everyone with the same `partyName`) can have several rooms — e.g. the son's family in one room and his parents
+in another. Rooms are set **per party** with their own procedure, `POST /api/admin/parties/rooms` (same admin login or
+API token, same preview-then-apply rule). In the admin site: **Admin → Guests → By party → Edit rooms** (or **Add
+rooms**) on the party's card → fill one block per room → **Preview changes** → **Save rooms**.
+
+```bash
+curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"dryRun": true, "parties": [
+        {"partyName": "The Sharma family", "rooms": [
+          {"roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true},
+          {"occupants": "Parents: Raghavan & Lakshmi", "people": 2, "notes": "Ground floor"}
+        ]}
+      ]}'
+```
+
+- `rooms` is the party's **whole** room list, in the order guests see it; sending it again replaces the list, `[]`
+  removes all rooms. Fields (all optional): `roomNumber` (leave out = "Room to be assigned"), `occupants` (who's in it,
+  free text), `people`, `extraBed` (true/false), and only if different from the party's: `hotelName`, `checkIn`,
+  `checkOut` (`YYYY-MM-DD`), plus `notes`.
+- `partyName` must match an existing party (case doesn't matter) — a typo is an error, nothing is created.
+- The response shows each party's room changes (`add` / `update` with `from` → `to` / `remove` / `unchanged`) and a
+  `summary`. If it looks right, send the **same body without `dryRun`**. All-or-nothing: any party in error → `400`,
+  nothing saved. `GET /api/admin/parties/rooms` lists every party's rooms.
+- Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
+  room number, else by their first name in "who's in it"). Parties without rooms keep showing each guest's own room as
+  before; notes like "3 adults, 2 rooms" are not read automatically.
 Don't insert rows straight into the `guests` table (e.g. a Supabase dashboard upload): the login columns
 `last_name_normalized` and `phone_last4` are computed by the procedure, and guests without them can't sign in.
 

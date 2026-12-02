@@ -83,6 +83,17 @@ export interface UiCopy {
     adminNoticeCleared: string;
     adminNoticePreviousSelf: string;
   };
+  /** /accommodation when the guest's party has several rooms (party rooms). `room` fills {number}. */
+  accommodation: {
+    roomsTitle: string;
+    room: string;
+    roomUnassigned: string;
+    /** Marks the guest's own room. */
+    yourRoom: string;
+    extraBed: string;
+    /** Card heading when the party has rooms but no hotel is set yet. */
+    noHotel: string;
+  };
 }
 
 export interface ContentPage {

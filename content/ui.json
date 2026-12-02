@@ -50,5 +50,13 @@
     "adminNoticeSelf": "Will make their own way to the venue",
     "adminNoticeCleared": "Cleared their arrival details",
     "adminNoticePreviousSelf": "making their own way"
+  },
+  "accommodation": {
+    "roomsTitle": "Your party's rooms",
+    "room": "Room {number}",
+    "roomUnassigned": "Room to be assigned",
+    "yourRoom": "Your room",
+    "extraBed": "Extra bed",
+    "noHotel": "Your rooms"
   }
 }
