@@ -58,7 +58,8 @@ export async function listHotels(): Promise<HotelRecord[]> {
  */
 export async function listNotifications(limit = 50, guest?: GuestProfile): Promise<BroadcastNotification[]> {
   return guest
-    ? cached("guestNotifications", `${audienceKey(guest)}|${limit}`, () => listNotificationsForGuest(guest, limit))
+    ? // Per guest: notifications can be addressed to specific guests (recipient_guest_ids), not only by audience.
+      cached("guestNotifications", `${guest.id}|${audienceKey(guest)}|${limit}`, () => listNotificationsForGuest(guest, limit))
     : cached("allNotifications", String(limit), () => listAllNotifications(limit));
 }
 

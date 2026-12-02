@@ -69,6 +69,10 @@ export const guests = pgTable(
     arrivalFlight: text("arrival_flight"),
     arrivalAt: ts("arrival_at"),
     arrivalUpdatedAt: ts("arrival_updated_at"),
+    /** The guest said they'll make their own way to the venue (no flight details needed). The app keeps it exclusive
+     *  with a flight (setting one clears the other); no DB constraint, so code still running without this column can
+     *  save flights — readers treat a flight as winning if both are ever set. */
+    arrivalSelfArranged: boolean("arrival_self_arranged").notNull().default(false),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
@@ -127,10 +131,13 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Guest tags this notification was addressed to (empty = everyone). Used to filter the guest inbox. */
     audience: text("audience").array().notNull().default([]),
+    /** Addressed to exactly these guests (e.g. the arrival reminder). Empty = everyone in `audience`. The guest inbox
+     *  shows a notification only if the audience matches AND (this is empty OR it contains the guest). */
+    recipientGuestIds: uuid("recipient_guest_ids").array().notNull().default([]),
     sentAt: ts("sent_at").notNull().defaultNow(),
     recipients: integer("recipients").notNull().default(0),
   },

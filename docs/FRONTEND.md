@@ -54,7 +54,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit + `GuestForm` add/edit), `GuestBulk` (paste → `UpsertPreview` dry-run table → save), `ApiTokens`). All guest writes go through `POST /api/admin/guests/upsert`.
+`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestBulk` (paste → `UpsertPreview` dry-run table, "new party" badge → save), `ApiTokens`). `ArrivalBanner` (home) is a client island: "Add flight details" link + "We'll get there ourselves" (PUT `{ selfArranged: true }`, brief confirmation, then gone). All guest writes go through `POST /api/admin/guests/upsert`.
 
 ## Test hooks
 
@@ -70,9 +70,17 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `enable-notifications` | Home page card and `/notifications` | `data-state`: `loading` / `unsupported` / `ios-needs-install` / `default` / `working` / `enabled` / `blocked` / `error` |
 | `accommodation-details` | `/accommodation` | |
 | `arrival-details` | `/travel` arrival card (`#arrival`); its form has `data-hydrated="true"` once loaded — wait for it before typing | `data-state`: `loading` / `ready` / `error` |
-| `arrival-party-done` | Inside `arrival-details` when another party member already entered the arrival | |
-| `arrival-banner` | Home page, while the guest's party has no arrival details | |
-| `guest-arrival` | `/admin` Guests tab, one per guest row | `data-filled` |
+| `arrival-party-done` | Inside `arrival-details` when another party member already answered (flight or "own way") | |
+| `arrival-self-arranged` | Inside `arrival-details` while the guest said they'll make their own way (button "Undo") | |
+| `arrival-banner` | Home page, while the guest's party has no arrival answer; buttons "Add flight details" (link) / "We'll get there ourselves" | `data-hydrated="true"` once live |
+| `arrival-banner-done` | Brief confirmation that replaces the banner after "We'll get there ourselves" | |
+| `guest-arrival` | `/admin` Guests tab, one per guest row (list `aria-label="Guest list"`) | `data-filled`, `data-arrival`: `flight` / `self` / `missing` |
+| `arrival-missing-count` | `/admin` Guests tab: "N parties haven't added arrival details" | `data-count` |
+| `device-summary` | `/admin` Guests tab: "N of M guests have notifications on" | `data-with-devices`, `data-total` |
+| `arrival-reminder` | `/admin` Guests tab, "Remind missing guests" (disabled at 0); confirm form `arrival-reminder-confirm` (reach line `arrival-reminder-reach` with `data-guests`/`data-parties`, names `arrival-reminder-recipients` under "Who gets it", "Reminder title", "Reminder message", "Send to N guests", "Cancel") | `data-hydrated` |
+| `party-group` | `/admin` Guests tab, "By party" view: one card per party (`party-size` with `data-mismatch`, `party-arrival`, `party-devices`) | `data-party`, `data-arrival` |
+| `party-hint` | Guest form, under "Party name": joins an existing party or starts a new one | `data-kind`: `existing` / `new` |
+| `party-new` | Bulk preview badge on a `partyName` cell that starts a new party | |
 | `city-pair` | Seattle ↔ Chennai motif (`CityPair`: login card, site footer, `/offline`) | parts marked `data-part`: `needle`, `wave-left`, `heart`, `wave-right`, `gopuram` |
 | `admin-event-form` | `/admin` Events tab (always shown: "New event", or "Edit …" after clicking Edit) | |
 | `admin-notify-form` | `/admin` Notify tab (hidden until the tab is selected — click `role=tab` "Notify" or load `/admin#notify`) | |

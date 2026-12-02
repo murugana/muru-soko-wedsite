@@ -50,6 +50,18 @@ export interface UiCopy {
     bannerTitle: string;
     bannerBody: string;
     bannerCta: string;
+    /** Banner's secondary button: "We'll get there ourselves" (saved at once), and the confirmation after it. */
+    bannerSelfCta: string;
+    bannerSelfDone: string;
+    /** /travel when the guest said they'll make their own way, its undo button, and the message after undoing. */
+    selfArranged: string;
+    selfArrangedUndo: string;
+    selfArrangedUndone: string;
+    /** /travel when another party member said the party makes its own way ({name}). */
+    partyDoneSelf: string;
+    /** Default title / message of the admin's "Remind missing guests" notification. */
+    reminderTitle: string;
+    reminderBody: string;
   };
 }
 

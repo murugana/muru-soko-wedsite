@@ -27,6 +27,14 @@
     "saved": "Thank you! Your arrival details are saved.",
     "bannerTitle": "When do you land?",
     "bannerBody": "Please add your flight details so we can arrange your pickup from Chennai airport.",
-    "bannerCta": "Add flight details"
+    "bannerCta": "Add flight details",
+    "bannerSelfCta": "We'll get there ourselves",
+    "bannerSelfDone": "Thank you! We've noted that you'll make your own way. You can change this on the Travel page.",
+    "selfArranged": "You told us you'll make your own way to the venue, so no flight details are needed. Flying in after all? Add your flight below.",
+    "selfArrangedUndo": "Undo",
+    "selfArrangedUndone": "Got it. Please add your flight details below.",
+    "partyDoneSelf": "{name} told us your party will make its own way. If you're flying in, add your own flight below.",
+    "reminderTitle": "When do you land?",
+    "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way."
   }
 }

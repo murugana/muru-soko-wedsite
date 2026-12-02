@@ -49,6 +49,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       partySize: 3,
       accommodation: { hotelName: "Taj", stayingOnProperty: false, roomNumber: "4", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
       arrival: null,
+      arrivalSelfArranged: false,
       phone: "+919840012345",
       createdAt: "2026-01-01T00:00:00Z",
       lastLoginAt: null,

@@ -46,6 +46,7 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
       notes: null,
     },
     arrival: null,
+    arrivalSelfArranged: false,
     ...over,
   };
 }

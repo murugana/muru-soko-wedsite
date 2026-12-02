@@ -140,6 +140,7 @@ describe("GuestManager (Edit)", () => {
     partySize: null,
     accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
     arrival: null,
+    arrivalSelfArranged: false,
     phone: "+919840012345",
     createdAt: "2026-11-01T00:00:00Z",
     lastLoginAt: null,

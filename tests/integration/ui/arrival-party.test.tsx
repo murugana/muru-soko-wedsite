@@ -12,11 +12,15 @@ const COPY = {
   title: "Your arrival",
   intro: "Tell us your flight.",
   partyDone: "{name} has already added your party's arrival: {flight}.",
+  partyDoneSelf: "{name} told us your party will make its own way.",
   saved: "Saved!",
+  selfArranged: "You told us you'll make your own way.",
+  selfArrangedUndo: "Undo",
+  selfArrangedUndone: "Got it. Please add your flight.",
 };
 const TZ = "Asia/Kolkata";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-const EMPTY: ArrivalResponse = { arrival: null, party: { partyName: "The Rams", filled: false, filledBy: null } };
+const EMPTY: ArrivalResponse = { arrival: null, selfArranged: false, party: { partyName: "The Rams", filled: false, filledBy: null } };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -30,6 +34,7 @@ describe("ArrivalForm", () => {
   it("loads, validates, then PUTs flight + IST time as UTC", async () => {
     const saved: ArrivalResponse = {
       arrival: { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z", updatedAt: "2026-12-01T00:00:00Z" },
+      selfArranged: false,
       party: { partyName: "The Rams", filled: true, filledBy: null },
     };
     fetchMock.mockResolvedValueOnce(json(EMPTY)).mockResolvedValueOnce(json(saved));
@@ -59,10 +64,11 @@ describe("ArrivalForm", () => {
     fetchMock.mockResolvedValueOnce(
       json({
         arrival: null,
+        selfArranged: false,
         party: {
           partyName: "The Rams",
           filled: true,
-          filledBy: { guestId: "g2", firstName: "Ravi", lastName: "Ram", arrival: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: null } },
+          filledBy: { guestId: "g2", firstName: "Ravi", lastName: "Ram", arrival: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: null }, selfArranged: false },
         },
       } satisfies ArrivalResponse),
     );
@@ -95,7 +101,7 @@ describe("ArrivalForm", () => {
 
 describe("ArrivalBanner", () => {
   it("links to the arrival form on /travel", () => {
-    render(<ArrivalBanner copy={{ bannerTitle: "When do you land?", bannerBody: "Add your flight.", bannerCta: "Add flight details" }} />);
+    render(<ArrivalBanner copy={{ bannerTitle: "When do you land?", bannerBody: "Add your flight.", bannerCta: "Add flight details", bannerSelfCta: "We'll get there ourselves", bannerSelfDone: "Noted!" }} />);
     expect(screen.getByTestId("arrival-banner")).toHaveTextContent("When do you land?");
     expect(screen.getByRole("link", { name: "Add flight details" })).toHaveAttribute("href", "/travel#arrival");
   });
@@ -156,9 +162,10 @@ describe("admin guests: party fields", () => {
         partySize: 2,
         accommodation: { ...base.accommodation, extraBed: true },
         arrival: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" },
+        arrivalSelfArranged: false,
       },
-      { ...base, id: "b", firstName: "Sita", lastName: "Ram", partyName: "the rams", partySize: 2, arrival: null },
-      { ...base, id: "c", firstName: "Solo", lastName: "Guest", partyName: null, partySize: null, arrival: null },
+      { ...base, id: "b", firstName: "Sita", lastName: "Ram", partyName: "the rams", partySize: 2, arrival: null, arrivalSelfArranged: false },
+      { ...base, id: "c", firstName: "Solo", lastName: "Guest", partyName: null, partySize: null, arrival: null, arrivalSelfArranged: false },
     ];
     render(<GuestList guests={guests} timeZone={TZ} />);
     const rows = screen.getAllByRole("listitem");

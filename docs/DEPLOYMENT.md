@@ -93,7 +93,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed
+firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -102,7 +102,13 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
 - `role`: `guest` (default) or `admin`. `tags`: e.g. `family`, `mehendi` — events with an audience are only shown /
   pushed to guests with a matching tag. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
-  matter); once one member enters their flight, the whole party counts as done. `partySize`: 1–50.
+  matter; a different capitalisation is saved with the existing party's spelling, and the preview marks names that
+  start a **new party** so typos stand out); once one member enters their flight or says they'll make their own way,
+  the whole party counts as done. `partySize`: 1–50.
+- Arrival (usually entered by guests themselves on the Travel page, but you can set it too): `arrivalFlight` (e.g.
+  `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
+  (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
+  "own way" and vice versa; `-` in `arrivalFlight` clears the arrival.
 - `hotelName` links the guest to a hotel in the **Hotels** tab (case doesn't matter; commas are fine). A name that
   doesn't exist yet creates that hotel; fill in its address, map link and coordinates in **Admin → Hotels**.
 - Only the fields you give change; leaving a field out keeps its value. Clearing a value: `null` in JSON, `-` in a
@@ -160,6 +166,13 @@ Guests must log in and tap **Enable notifications** (the browser asks for permis
   ("Add to Home screen" / "Install app") is optional but recommended. If notifications were blocked, re-allow
   them via the padlock icon → Permissions → Notifications.
 - **Desktop browsers** work too while the browser is running.
+
+**Arrival reminders**: Admin → Guests shows how many parties haven't added arrival details (neither a flight nor
+"We'll get there ourselves"). **Remind missing guests** first shows exactly who it will reach (names under "Who gets
+it") and lets you edit the message (defaults in `content/ui.json` → `arrival.reminderTitle` / `reminderBody`); it then
+sends a push and an inbox message, linking to the arrival form, **only** to those guests. Scripts/Claude can do the same
+with an API token: `POST /api/admin/notify/arrival-reminder` with `{"dryRun": true}` to preview, then `{}` (or
+`{"title": "…", "body": "…"}`) to send.
 
 Admins can send a message to everyone from **Admin → Notify**; creating/editing an event with
 "notify guests" ticked pushes an update to that event's audience. Phones that uninstalled the app or revoked

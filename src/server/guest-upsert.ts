@@ -18,9 +18,14 @@
  *   preview that passed is exactly what a real call applies.
  * - Hotel names link via the `link_guest_hotel` trigger (case-insensitive; unknown names create a bare hotel). The
  *   plan reports `hotel: { name, status: "existing" | "new" }` without creating anything.
+ * - Party names join an existing party's spelling (case / extra spaces ignored) and are reported as
+ *   `party: { name, status: "existing" | "new", members }`, so typos that would start a new party stand out.
+ * - Arrival parameters (arrivalFlight, arrivalAt, arrivalSelfArranged) follow the guest form's rules (resolveArrival).
  */
 import { eq } from "drizzle-orm";
 import type { ZodError } from "zod";
+import { normalizePartyName, partyKey } from "@/lib/arrival";
+import { partyOptions } from "@/lib/guest-groups";
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertResponse, type GuestUpsertResult } from "@/lib/types";
 import { getDb, type Db } from "./db";
 import { HttpError } from "./http";
@@ -67,8 +72,57 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   partyName: "partyName",
   partySize: "partySize",
   extraBed: "extraBed",
+  arrivalFlight: "arrivalFlight",
+  arrivalAt: "arrivalAt",
+  arrivalSelfArranged: "arrivalSelfArranged",
 };
-const CLEARED: Partial<Record<GuestUpsertField, unknown>> = { tags: [], stayingOnProperty: false, extraBed: false, role: "guest" };
+const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
+  tags: [],
+  stayingOnProperty: false,
+  extraBed: false,
+  role: "guest",
+  arrivalSelfArranged: false,
+};
+const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
+
+/** Stored value of a field as the procedure reports it (timestamps as UTC ISO strings). */
+const storedValue = (g: GuestRow, f: GuestUpsertField): unknown => {
+  const v = g[COLUMN[f]];
+  return v instanceof Date ? v.toISOString() : v;
+};
+
+/**
+ * The arrival parameters → the guest's resulting arrival state, keeping the rules the guest's own form follows:
+ * a flight needs a landing time (and vice versa); null on one of the pair with the other omitted clears both;
+ * `arrivalSelfArranged: true` clears the flight (and can't be sent together with one); a new flight / time clears
+ * `arrivalSelfArranged`. Returns the three resulting values, or per-field errors. Nothing given → nothing changes.
+ */
+export function resolveArrival(
+  item: Pick<GuestUpsertItem, "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged">,
+  existing: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged"> | undefined,
+): { set: { arrivalFlight?: string | null; arrivalAt?: string | null; arrivalSelfArranged?: boolean } } | { errors: Record<string, string> } {
+  const hasFlight = item.arrivalFlight !== undefined;
+  const hasAt = item.arrivalAt !== undefined;
+  const hasSelf = item.arrivalSelfArranged !== undefined;
+  if (!hasFlight && !hasAt && !hasSelf) return { set: {} };
+  let flight = hasFlight ? (item.arrivalFlight ?? null) : (existing?.arrivalFlight ?? null);
+  let at = hasAt ? (item.arrivalAt ?? null) : (existing?.arrivalAt?.toISOString() ?? null);
+  let self = hasSelf ? !!item.arrivalSelfArranged : !!existing?.arrivalSelfArranged;
+  if (hasFlight && item.arrivalFlight === null && !hasAt) at = null;
+  if (hasAt && item.arrivalAt === null && !hasFlight) flight = null;
+  const newFlightData = (hasFlight && item.arrivalFlight !== null) || (hasAt && item.arrivalAt !== null);
+  if (item.arrivalSelfArranged === true) {
+    if (newFlightData)
+      return { errors: { arrivalSelfArranged: "Give either a flight (arrivalFlight + arrivalAt) or arrivalSelfArranged: yes, not both" } };
+    flight = null;
+    at = null;
+  } else if (newFlightData) {
+    self = false;
+  }
+  if (flight && !at) return { errors: { arrivalAt: "arrivalAt (landing time) is required with arrivalFlight" } };
+  if (at && !flight) return { errors: { arrivalFlight: "arrivalFlight is required with arrivalAt" } };
+  return { set: { arrivalFlight: flight, arrivalAt: at, arrivalSelfArranged: self } };
+}
 
 const loginKeyOf = (lastName: string, phone: string) => `${normalizeLastName(lastName)}|${phoneLast4(phone) ?? ""}`;
 
@@ -123,6 +177,24 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
 
     const seenKeys = new Map<string, number>();
     const seenIds = new Map<string, number>();
+
+    // Party names join an existing party's spelling ("the sharma family" → "The Sharma family"). The spelling comes
+    // from guests whose party name this request doesn't change (so all members renamed together keep the new
+    // spelling), else from the first row of the request that names the party.
+    const renamed = new Set<string>();
+    const firstSpelling = new Map<string, string>();
+    for (const raw of input) {
+      const p = guestUpsertItemSchema.safeParse(raw);
+      if (!p.success) continue;
+      const g = p.data.id ? byId.get(p.data.id.toLowerCase()) : p.data.lastName && p.data.phone ? byKey.get(loginKeyOf(p.data.lastName, p.data.phone)) : undefined;
+      if (g && p.data.partyName !== undefined && normalizePartyName(p.data.partyName) !== normalizePartyName(g.partyName)) renamed.add(g.id);
+      const k = partyKey(p.data.partyName);
+      if (k && !firstSpelling.has(k)) firstSpelling.set(k, p.data.partyName!);
+    }
+    // Same spelling rule as the admin party picker (most common among members).
+    const untouchedSpelling = new Map(partyOptions(allGuests.filter((g) => !renamed.has(g.id))).map((o) => [o.key, o.name]));
+    /** Existing members of a party (excluding `selfId`), as stored before this request. */
+    const membersOf = (k: string, selfId?: string) => allGuests.filter((g) => g.id !== selfId && partyKey(g.partyName) === k).length;
 
     const plans: Plan[] = input.map((raw, index): Plan => {
       const fail = (errors: Record<string, string>, code: UpsertErrorCode, login: GuestUpsertResult["login"] = null): Plan => ({
@@ -181,6 +253,8 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       if (existing && existing.id === opts.actorId && existing.role === "admin" && item.role === "guest")
         return fail({ role: "You can't remove your own admin role" }, "forbidden", login);
       if (!existing && !item.firstName) return fail({ firstName: "First name is required for a new guest" }, "invalid", login);
+      const arrival = resolveArrival(item, existing);
+      if ("errors" in arrival) return fail(arrival.errors, "invalid", login);
 
       seenKeys.set(key, index);
       if (existing) seenIds.set(existing.id, index);
@@ -189,9 +263,18 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       const desired: Partial<Record<GuestUpsertField, unknown>> = {};
       let hotel: GuestUpsertResult["hotel"];
       for (const f of GUEST_UPSERT_FIELDS) {
+        if (ARRIVAL_FIELDS.has(f)) continue;
         const v = item[f];
         if (v === undefined) continue;
         desired[f] = v === null ? (CLEARED[f] ?? null) : v;
+      }
+      Object.assign(desired, arrival.set);
+      let party: GuestUpsertResult["party"];
+      if (typeof desired.partyName === "string") {
+        const k = partyKey(desired.partyName)!;
+        desired.partyName = untouchedSpelling.get(k) ?? firstSpelling.get(k) ?? desired.partyName;
+        const members = membersOf(k, existing?.id);
+        party = { name: desired.partyName as string, status: members > 0 ? "existing" : "new", members };
       }
       if (typeof desired.hotelName === "string") {
         const canonical = hotelByLower.get(desired.hotelName.toLowerCase());
@@ -204,11 +287,13 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       for (const f of GUEST_UPSERT_FIELDS) {
         if (!(f in desired)) continue;
         const to = desired[f];
-        const from = existing ? existing[COLUMN[f]] : null;
+        const from = existing ? storedValue(existing, f) : null;
         if (existing ? same(from, to) : to === null || same(to, CLEARED[f] ?? null)) continue;
         changes[f] = { from: from ?? null, to };
-        (write as Record<string, unknown>)[COLUMN[f]] = to;
+        (write as Record<string, unknown>)[COLUMN[f]] = f === "arrivalAt" && typeof to === "string" ? new Date(to) : to;
       }
+      if ([...ARRIVAL_FIELDS].some((f) => f in changes))
+        write.arrivalUpdatedAt = desired.arrivalFlight || desired.arrivalSelfArranged ? new Date() : null;
 
       if (!existing) {
         Object.assign(write, {
@@ -218,7 +303,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           lastNameNormalized: normalizeLastName(lastName),
           phoneLast4: login.phoneLast4,
         });
-        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}) }, write };
+        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write };
       }
       if (keyChanged) {
         write.lastNameNormalized = normalizeLastName(lastName);
@@ -235,6 +320,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           login,
           ...(changed ? { changes } : {}),
           ...(hotel ? { hotel } : {}),
+          ...(party ? { party } : {}),
         },
         existing,
         write: changed ? write : undefined,

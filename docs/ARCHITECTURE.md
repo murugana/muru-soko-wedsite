@@ -68,8 +68,8 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `400` invalid input; `401` no match; `429` too many attempts (10 failures / 15 min / IP) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
-| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, party: PartyArrival }` |
-| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; both `null` clears) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` |
+| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
@@ -92,6 +92,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
 | `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
+| `POST /api/admin/notify/arrival-reminder` | admin / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
@@ -123,7 +124,19 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 
 - **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
   (`guest`/`admin`), `tags` (string[]), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
-  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, and optional `id`.
+  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, `arrivalFlight`, `arrivalAt`,
+  `arrivalSelfArranged`, and optional `id`.
+- **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
+  `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
+  `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
+  needs a time (given or already stored) and vice versa; `null` on one of the pair with the other omitted clears both. A
+  flight clears `arrivalSelfArranged`; `arrivalSelfArranged: true` clears the flight and can't be sent together with one.
+  Any arrival change stamps `arrival_updated_at`.
+- **Party names** join an existing party's spelling (case / extra spaces ignored; the most common spelling among its
+  members, as the admin picker shows it): "the  SHARMA family" is saved as "The Sharma family". Guests whose party name
+  the same request changes don't count, so renaming every member of a party in one request keeps the new spelling.
+  Each result with a party name reports `party: { name, status: "existing" | "new", members }` (other guests already
+  in it) — "new" flags typos in the bulk preview.
 - **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
@@ -165,7 +178,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
   party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
-- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all.
+- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all
+  (except notifications addressed to specific other guests via `recipient_guest_ids`, see **Arrival reminder**).
   Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
   created by tagging guests (Guests tab or the upsert procedure).
   Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
@@ -188,10 +202,31 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
 - **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, upsert parameters
   `partyName`, `partySize`, `extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
-  (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built). Members of a party share its name (compared ignoring
-  case and extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has arrival details the party is
-  done. While it isn't, the home page shows a banner linking to `/travel#arrival` (admins too, for their own party).
-  The admin guest list shows each guest's arrival, or which party member entered it.
+  (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built), or tap **"We'll get there ourselves"** on the home
+  banner (`guests.arrival_self_arranged`, drizzle/0007): no flight needed. Per guest the two are exclusive — saving a
+  flight clears "own way" and vice versa (app rule; no DB constraint, so code still running without the column keeps
+  working; readers let a flight win if both are ever set). Members of a party share its name (compared ignoring case and
+  extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has a flight **or** is making their own way,
+  the party is done (`partyArrivalFor`; who counts: the guest's own answer, else the latest member flight, else a member
+  making their own way). No party name = a party of one. While the party isn't done, the home page shows a banner
+  linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
+  with Undo, or which party member answered.
+- **Admin Guests tab** (all from the cached `listGuests()`; helpers in `src/lib/guest-groups.ts`): each row's arrival
+  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet");
+  "N parties haven't added arrival details" (`missingArrivalParties`) with **Remind missing guests**; "N of M guests have
+  notifications on" (≥1 push subscription; every guest counts, test accounts included — they're deleted before launch);
+  filters "Show only missing arrival" and "Show only guests with no devices" (combine with each other and the search,
+  which also matches the arrival line, e.g. "own way" or a flight number); a **By party** view (one card per party —
+  guests without a party name are their own one-person cards, marked "(no party name)" — with members, "N on the list ·
+  party size S" flagged "size differs" when they disagree (informative only), extra beds, the party's arrival and how many
+  members have notifications on; a party is shown when any member matches the filters). The guest form's party field
+  suggests existing parties ("The Sharma family (2)") and says "Joins …" / "Will join …" (different capitalisation →
+  saved with the existing spelling) or "New party" so typos stand out.
+- **Arrival reminder**: recipients are the guests of parties that aren't done — admins are treated like everyone else
+  (reminded only when their own party is missing; no admin copy). The inbox entry carries
+  `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
+  **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
+  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest.
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 

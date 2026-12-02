@@ -56,6 +56,10 @@ export interface GuestSpec {
   partyName?: string;
   partySize?: number;
   extraBed?: boolean;
+  /** Arrival parameters — only sent when given (so re-sending a spec leaves the guest's own answer alone). */
+  arrivalFlight?: string | null;
+  arrivalAt?: string | null;
+  arrivalSelfArranged?: boolean;
 }
 
 export const VENUE = "Fortune Beach Resort, ECR Chennai";
@@ -81,6 +85,9 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     partyName: g.partyName ?? null,
     partySize: g.partySize ?? null,
     extraBed: g.extraBed ?? false,
+    ...(g.arrivalFlight !== undefined ? { arrivalFlight: g.arrivalFlight } : {}),
+    ...(g.arrivalAt !== undefined ? { arrivalAt: g.arrivalAt } : {}),
+    ...(g.arrivalSelfArranged !== undefined ? { arrivalSelfArranged: g.arrivalSelfArranged } : {}),
   }));
 }
 

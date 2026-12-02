@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  arrivalLine,
+  missingArrivalParties,
+  parseArrivalAt,
   arrivalToFormValues,
   buildArrivalPayload,
   formatArrival,
@@ -45,18 +48,19 @@ describe("flight numbers", () => {
 
 describe("partyArrivalFor", () => {
   const arrival = (flight: string, at: string, updatedAt: string) => ({ flightNumber: flight, arrivalAt: at, updatedAt });
-  const m = (id: string, partyName: string | null, a: PartyMember["arrival"] = null): PartyMember => ({
+  const m = (id: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false): PartyMember => ({
     id,
     firstName: id.toUpperCase(),
     lastName: "X",
     partyName,
     arrival: a,
+    arrivalSelfArranged: self,
   });
 
   it("uses the guest's own details first", () => {
     const own = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-01T00:00:00Z");
     const r = partyArrivalFor(m("a", "Sharma", own), []);
-    expect(r).toEqual({ partyName: "Sharma", filled: true, filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: own } });
+    expect(r).toEqual({ partyName: "Sharma", filled: true, filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: own, selfArranged: false } });
   });
 
   it("counts another member of the same party (ignoring case/spaces), latest update wins", () => {
@@ -76,6 +80,71 @@ describe("partyArrivalFor", () => {
     });
     // No party name: other no-party guests don't count.
     expect(partyArrivalFor(m("a", null), [m("b", null, arrival("X1 1", "2026-12-07T00:00:00Z", "z"))]).filled).toBe(false);
+  });
+
+  it("counts 'making our own way' (own or a party member's) as done; a member's flight wins over it", () => {
+    expect(partyArrivalFor(m("a", "Sharma", null, true), [])).toEqual({
+      partyName: "Sharma",
+      filled: true,
+      filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: null, selfArranged: true },
+    });
+    const viaOwnWay = partyArrivalFor(m("a", "sharma"), [m("b", "Sharma", null, true), m("c", "Other")]);
+    expect(viaOwnWay.filled).toBe(true);
+    expect(viaOwnWay.filledBy).toMatchObject({ guestId: "b", selfArranged: true, arrival: null });
+    const flight = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-01T00:00:00Z");
+    const both = partyArrivalFor(m("a", "Sharma"), [m("b", "Sharma", null, true), m("c", "Sharma", flight)]);
+    expect(both.filledBy).toMatchObject({ guestId: "c", selfArranged: false, arrival: flight });
+    // Without a party name only the guest's own answer counts.
+    expect(partyArrivalFor(m("a", null), [m("b", null, null, true)]).filled).toBe(false);
+  });
+});
+
+describe("missingArrivalParties / arrivalLine", () => {
+  const flight = { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" };
+  const g = (id: string, first: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false): PartyMember => ({
+    id,
+    firstName: first,
+    lastName: "Ram",
+    partyName,
+    arrival: a,
+    arrivalSelfArranged: self,
+  });
+  const all = [
+    g("a", "Ravi", "The Rams", flight),
+    g("b", "Sita", "the rams"),
+    g("c", "Lata", "The Iyers", null, true),
+    g("d", "Mani", "The Iyers"),
+    g("e", "Zed", "The Zs"),
+    g("f", "Yan", "the  zs"),
+    g("h", "Solo", null),
+    g("i", "Uma", null, null, true),
+  ];
+
+  it("lists only parties where nobody has a flight or is making their own way (no party name = party of one)", () => {
+    const missing = missingArrivalParties(all);
+    expect(missing.map((p) => [p.partyName, p.guests.map((x) => x.id)])).toEqual([
+      [null, ["h"]],
+      ["The Zs", ["f", "e"]],
+    ]);
+  });
+
+  it("describes each guest's arrival for the admin list", () => {
+    expect(arrivalLine(all[0], all, TZ)).toEqual({ text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST", status: "flight" });
+    expect(arrivalLine(all[1], all, TZ)).toEqual({ text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST (entered by Ravi Ram)", status: "flight" });
+    expect(arrivalLine(all[2], all, TZ)).toEqual({ text: "Arrival: making their own way", status: "self" });
+    expect(arrivalLine(all[3], all, TZ)).toEqual({ text: "Arrival: making their own way (set by Lata Ram)", status: "self" });
+    expect(arrivalLine(all[6], all, TZ)).toEqual({ text: "Arrival: not entered yet", status: "missing" });
+  });
+});
+
+describe("parseArrivalAt", () => {
+  it("reads wall-clock times in the wedding zone and zoned ISO times exactly", () => {
+    expect(parseArrivalAt("2026-12-08 03:35", TZ)).toBe("2026-12-07T22:05:00.000Z");
+    expect(parseArrivalAt("2026-12-08T03:35", TZ)).toBe("2026-12-07T22:05:00.000Z");
+    expect(parseArrivalAt("2026-12-08T03:35:30", TZ)).toBe("2026-12-07T22:05:30.000Z");
+    expect(parseArrivalAt("2026-12-08T03:35:00+05:30", TZ)).toBe("2026-12-07T22:05:00.000Z");
+    expect(parseArrivalAt("2026-12-07T22:05:00.000Z", TZ)).toBe("2026-12-07T22:05:00.000Z");
+    for (const bad of ["", "tomorrow", "2026-12-08", "08/12/2026 03:35", "2026-12-08 3am"]) expect(parseArrivalAt(bad, TZ), bad).toBeNull();
   });
 });
 
