@@ -155,11 +155,11 @@ test.describe("admin events (UI)", () => {
 
   test("visibility matrix: each invitation sees its seeded events; none → reception only; several combine", async ({ page, baseURL, makeGuest }, testInfo) => {
     const cases: [string[], string[]][] = [
-      [["all"], ["mehendi", "welcome-mixer", "beach-games", "muhurtham", "wedding-lunch", "reception"]],
+      [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
       [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
       [["reception"], ["reception"]],
       [[], ["reception"]],
-      [["resort-events"], ["welcome-mixer", "beach-games"]],
+      [["resort-events"], ["beach-games", "welcome-mixer"]],
       [["social-mixer"], ["welcome-mixer"]],
       [["mehendi"], ["mehendi"]],
       [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch", "reception"]],
