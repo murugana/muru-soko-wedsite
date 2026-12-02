@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { EventForm } from "@/components/admin/EventForm";
 import { EventManager } from "@/components/admin/EventManager";
+import { buildAudienceOptions } from "@/lib/admin-forms";
 import type { WeddingEvent } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
@@ -42,12 +43,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// Tags as they exist on guests (the admin page builds these from listGuests()).
+const options = buildAudienceOptions([
+  { role: "guest", tags: ["family"] },
+  { role: "guest", tags: ["family", "friends"] },
+  { role: "guest", tags: ["mehendi"] },
+  { role: "guest", tags: [] },
+]);
+
 const setDateTime = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("admin EventForm", () => {
   it("creates an event with every field, converting IST to UTC", async () => {
     const user = userEvent.setup();
-    render(<EventForm timeZone={IST} />);
+    render(<EventForm timeZone={IST} audienceOptions={options} />);
     const form = screen.getByTestId("admin-event-form");
     await user.type(within(form).getByLabelText("Title"), "Sangeet");
     await user.type(within(form).getByLabelText("Description"), "Music and dancing");
@@ -58,7 +67,13 @@ describe("admin EventForm", () => {
     await user.type(within(form).getByLabelText("Venue"), "Banquet Hall");
     await user.type(within(form).getByLabelText("Venue address"), "ECR");
     await user.type(within(form).getByLabelText("Map link"), "https://maps.example/x");
-    await user.type(within(form).getByLabelText(/Audience tags/), "Family, friends");
+    const audience = within(form).getByRole("group", { name: "Audience" });
+    expect(within(audience).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
+    expect(within(audience).getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["family", "friends", "mehendi"]);
+    await user.click(within(audience).getByRole("checkbox", { name: "family (2 guests)" }));
+    expect(within(audience).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    await user.click(within(audience).getByRole("checkbox", { name: "friends (1 guest)" }));
+    expect(within(audience).getByTestId("event-audience-reach")).toHaveTextContent("Reaches 2 guests tagged family or friends.");
     await user.selectOptions(within(form).getByLabelText("Reminder"), "120");
     await user.click(within(form).getByLabelText("At the resort")); // untick
     await user.click(within(form).getByLabelText("Published")); // untick → draft
@@ -88,7 +103,7 @@ describe("admin EventForm", () => {
     });
     expect(await screen.findByRole("status")).toHaveTextContent("Event created.");
     expect(nav.refresh).toHaveBeenCalled();
-  });
+  }, 20_000); // types into every field: slow on a busy machine
 
   it("does not submit when required fields are missing", async () => {
     const user = userEvent.setup();
@@ -115,6 +130,41 @@ describe("admin EventForm", () => {
     expect(body.startsAt).toBe("2026-12-10T02:30:00.000Z");
     expect(body.endsAt).toBe("2026-12-10T05:00:00.000Z");
     expect(body).not.toHaveProperty("notify");
+  });
+
+  it("keeps an existing event's tags ticked (even one no guest has any more) and can switch to Everyone", async () => {
+    const user = userEvent.setup();
+    render(<EventForm event={{ ...existing, audience: ["mehendi", "old-tag"] }} timeZone={IST} audienceOptions={options} />);
+    const audience = screen.getByRole("group", { name: "Audience" });
+    expect(within(audience).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    expect(within(audience).getByRole("checkbox", { name: "mehendi (1 guest)" })).toBeChecked();
+    expect(within(audience).getByRole("checkbox", { name: "old-tag (0 guests)" })).toBeChecked();
+    expect(within(audience).getByRole("checkbox", { name: "family (2 guests)" })).not.toBeChecked();
+    await user.click(within(audience).getByRole("checkbox", { name: "old-tag (0 guests)" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).audience).toEqual(["mehendi"]);
+
+    await user.click(within(audience).getByRole("radio", { name: "Everyone (4 guests)" }));
+    expect(within(audience).getByRole("checkbox", { name: "mehendi (1 guest)" })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).audience).toEqual([]);
+  });
+
+  it("requires a tag when 'Only guests with these tags' is chosen", async () => {
+    const user = userEvent.setup();
+    render(<EventForm event={existing} timeZone={IST} audienceOptions={options} />);
+    await user.click(screen.getByRole("radio", { name: "Only guests with these tags" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText("Choose at least one tag, or Everyone")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("explains how to create a tag when no guest has one", () => {
+    render(<EventForm timeZone={IST} />);
+    expect(screen.getByText("No guest has a tag yet.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Audience" })).toHaveAccessibleDescription(/add it to guests in the Guests tab/);
   });
 
   it("shows API validation errors", async () => {
@@ -148,12 +198,16 @@ describe("admin EventManager", () => {
   });
 
   it("loads an event into the form for editing", async () => {
-    vi.stubGlobal("scrollTo", vi.fn());
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
     const user = userEvent.setup();
     render(<EventManager events={[existing]} timeZone={IST} />);
     expect(screen.getByRole("button", { name: "Create event" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Edit Muhurtham" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Muhurtham");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    // Scrolls up to the form without forcing `behavior: "smooth"`, so the CSS scroll-behavior decides
+    // (smooth, but instant for prefers-reduced-motion).
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
   });
 });

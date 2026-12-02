@@ -2,6 +2,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import seedEventsJson from "../../../content/seed/events.json";
+import siteJson from "../../../content/site.json";
 import * as schema from "./schema";
 import { normalizeLastName, phoneLast4, slugify } from "../normalize";
 
@@ -9,13 +10,15 @@ type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** The always-present test accounts (log in with last name + "0000"). */
 export const TEST_ACCOUNTS = [
-  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const },
-  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const },
+  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2 },
+  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1 },
 ];
 
-/** Insert the test accounts if missing; make sure they keep their role. Other fields are left alone.
+/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size where
+ *  still empty (existing rows from before those columns existed). Other fields — and admin edits — are left alone.
  *  Skipped when DISABLE_TEST_ACCOUNTS=true. */
 export async function ensureTestAccounts(db: AnyDb): Promise<void> {
+  await ensureVenueHotel(db);
   // Opt-out for production once real admins exist (then delete the test accounts in the admin UI).
   if (process.env.DISABLE_TEST_ACCOUNTS === "true") return;
   for (const a of TEST_ACCOUNTS) {
@@ -28,7 +31,9 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
         phone: a.phone,
         phoneLast4: phoneLast4(a.phone)!,
         role: a.role,
-        hotelName: "Fortune ECR",
+        partyName: a.partyName,
+        partySize: a.partySize,
+        hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
         checkIn: "2026-12-08",
         checkOut: "2026-12-11",
@@ -36,9 +41,37 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
       })
       .onConflictDoUpdate({
         target: [schema.guests.lastNameNormalized, schema.guests.phoneLast4],
-        set: { role: a.role },
+        set: {
+          role: a.role,
+          partyName: sql`coalesce(${schema.guests.partyName}, excluded.party_name)`,
+          partySize: sql`coalesce(${schema.guests.partySize}, excluded.party_size)`,
+        },
       });
   }
+}
+
+/**
+ * Make sure the wedding resort exists as a hotel (name = venue.shortName in content/site.json), filling in its address,
+ * map link and phone from site.json only where they are still empty — edits made in the admin UI win.
+ */
+export async function ensureVenueHotel(db: AnyDb): Promise<void> {
+  const v = siteJson.venue as { shortName: string; address?: string; mapUrl?: string; phone?: string };
+  // Any spelling/case of the name counts as the venue (hotel names are unique ignoring case).
+  const match = sql`lower(${schema.hotels.name}) = lower(${v.shortName})`;
+  const [existing] = await db.select().from(schema.hotels).where(match).limit(1);
+  if (!existing) {
+    await db
+      .insert(schema.hotels)
+      .values({ name: v.shortName, address: v.address ?? null, mapUrl: v.mapUrl ?? null, phone: v.phone ?? null })
+      .onConflictDoNothing();
+    return;
+  }
+  const fill = {
+    ...(existing.address ? {} : { address: v.address ?? null }),
+    ...(existing.mapUrl ? {} : { mapUrl: v.mapUrl ?? null }),
+    ...(existing.phone ? {} : { phone: v.phone ?? null }),
+  };
+  if (Object.keys(fill).length) await db.update(schema.hotels).set(fill).where(eq(schema.hotels.id, existing.id));
 }
 
 interface SeedEvent {

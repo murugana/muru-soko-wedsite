@@ -133,15 +133,20 @@ export function GopuramIcon(props: IconProps) {
   );
 }
 
-/** Seattle ↔ Chennai: Space Needle — wave — gopuram. */
+/** The small filled heart from {@link RingsIcon}, re-centred on (34, 6) so it sits on the CityPair wave's midline. */
+const WAVE_HEART = "M34 4c-1.4-1.6-3.6-.8-3.6.9 0 1.4 1.9 2.6 3.6 3.9 1.7-1.3 3.6-2.5 3.6-3.9 0-1.7-2.2-2.5-3.6-.9z";
+
+/** Seattle ↔ Chennai: Space Needle — wave — ♥ — wave — gopuram (the one shared motif; used on login, footer, offline). */
 export function CityPair({ className = "" }: { className?: string }) {
   return (
-    <div className={`flex items-end justify-center gap-3 text-gold ${className}`} aria-hidden="true">
-      <SpaceNeedleIcon className="h-9 w-5" />
-      <svg viewBox="0 0 60 12" className="mb-1 h-3 w-14" fill="none">
-        <path d="M1 6c5-5 9-5 14 0s9 5 14 0 9-5 14 0 9 5 14 0" stroke="var(--color-ocean)" strokeWidth="1.3" strokeLinecap="round" />
+    <div className={`flex items-end justify-center gap-3 text-gold ${className}`} aria-hidden="true" data-testid="city-pair">
+      <SpaceNeedleIcon className="h-9 w-5" data-part="needle" />
+      <svg viewBox="0 0 68 12" className="mb-1 h-3 w-17" fill="none" data-part="wave">
+        <path d="M1 6c5-5 9-5 14 0s9 5 14 0" stroke="var(--color-ocean)" strokeWidth="1.3" strokeLinecap="round" data-part="wave-left" />
+        <path d={WAVE_HEART} transform="translate(34 6) scale(1.3) translate(-34 -6)" fill="currentColor" data-part="heart" />
+        <path d="M39 6c5-5 9-5 14 0s9 5 14 0" stroke="var(--color-ocean)" strokeWidth="1.3" strokeLinecap="round" data-part="wave-right" />
       </svg>
-      <GopuramIcon className="h-9 w-6" />
+      <GopuramIcon className="h-9 w-6" data-part="gopuram" />
     </div>
   );
 }

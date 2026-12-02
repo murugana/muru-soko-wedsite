@@ -33,7 +33,7 @@ export interface WeddingEvent {
   venueName: string;
   venueAddress: string | null;
   mapUrl: string | null;
-  /** True if the event happens at the wedding resort (Fortune ECR). */
+  /** True if the event happens at the wedding resort (Fortune Beach Resort, ECR Chennai). */
   onProperty: boolean;
   startsAt: string;
   endsAt: string | null;
@@ -54,15 +54,72 @@ export type EventInput = Omit<
   "id" | "reminderSentAt" | "createdAt" | "updatedAt" | "slug"
 > & { slug?: string };
 
+/** A hotel guests stay at (admin-managed, table `hotels`). */
+export interface Hotel {
+  id: string;
+  name: string;
+  address: string | null;
+  /** Google Maps link. */
+  mapUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  phone: string | null;
+}
+
+/** Admin view of a hotel. */
+export interface HotelRecord extends Hotel {
+  /** Number of guests linked to this hotel. */
+  guests: number;
+}
+
+export type HotelInput = Omit<Hotel, "id">;
+
 export interface Accommodation {
+  /** Links the guest to a hotel by name (unknown names create a bare hotel). */
   hotelName: string | null;
+  /** Details of that hotel (read-only here; edit them in the admin Hotels tab). */
+  hotel?: Hotel | null;
   /** True if staying at the wedding resort itself. */
   stayingOnProperty: boolean;
   roomNumber: string | null;
   roommates: string | null;
   checkIn: string | null; // YYYY-MM-DD
   checkOut: string | null; // YYYY-MM-DD
+  /** An extra bed has been arranged in the room. */
+  extraBed: boolean;
   notes: string | null;
+}
+
+/** A guest's arrival at Chennai (MAA), entered by the guest on /travel. */
+export interface Arrival {
+  /** e.g. "EK 544" (upper-cased, single spaces). */
+  flightNumber: string;
+  /** Landing time as a UTC ISO string (entered and shown in IST). */
+  arrivalAt: string;
+  updatedAt: string | null;
+}
+
+/** Body of PUT /api/me/arrival. Both null clears the guest's own arrival details. */
+export interface ArrivalInput {
+  flightNumber: string | null;
+  arrivalAt: string | null;
+}
+
+/**
+ * Arrival status of the guest's party (guests sharing a party name, ignoring case and extra spaces). The party
+ * counts as done once any member has entered arrival details; `filledBy` is that member (the guest themself when
+ * they filled it in). A guest without a party name is a party of one.
+ */
+export interface PartyArrival {
+  partyName: string | null;
+  filled: boolean;
+  filledBy: { guestId: string; firstName: string; lastName: string; arrival: Arrival } | null;
+}
+
+/** GET / PUT /api/me/arrival response. */
+export interface ArrivalResponse {
+  arrival: Arrival | null;
+  party: PartyArrival;
 }
 
 /** What the logged-in user sees about themselves (GET /api/me). Never includes the full phone number. */
@@ -72,7 +129,13 @@ export interface GuestProfile {
   lastName: string;
   role: Role;
   tags: string[];
+  /** Party (household) name, e.g. "The Sharma family"; the same for everyone in the party. */
+  partyName: string | null;
+  /** Number of people in the party. */
+  partySize: number | null;
   accommodation: Accommodation;
+  /** The guest's own arrival details (the party may already be covered by another member — see PartyArrival). */
+  arrival: Arrival | null;
 }
 
 /** Admin view of a guest (includes phone). */
@@ -89,7 +152,9 @@ export type GuestInput = {
   phone: string;
   role?: Role;
   tags?: string[];
-  accommodation?: Partial<Accommodation>;
+  partyName?: string | null;
+  partySize?: number | null;
+  accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
 export interface BroadcastNotification {

@@ -1,6 +1,7 @@
 /** zod schemas for API input. */
 import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
+import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName } from "@/lib/arrival";
 import { digitsOnly } from "./normalize";
 
 const isoDateTime = z
@@ -96,9 +97,21 @@ const accommodationSchema = z
     roommates: optText,
     checkIn: ymd,
     checkOut: ymd,
+    extraBed: z.boolean(),
     notes: optText,
   })
   .partial();
+
+/** Party name: trimmed, inner spaces collapsed; blank → null. Missing → undefined (unchanged on PATCH). */
+const partyName = z.string().max(200, "Party name is too long").nullable().transform(normalizePartyName).optional();
+export const MAX_PARTY_SIZE = 50;
+const partySize = z
+  .number({ message: "Number of people must be a whole number" })
+  .int("Number of people must be a whole number")
+  .min(1, "Number of people must be at least 1")
+  .max(MAX_PARTY_SIZE, `Number of people must be at most ${MAX_PARTY_SIZE}`)
+  .nullable()
+  .optional();
 
 export const guestCreateSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(100),
@@ -106,6 +119,8 @@ export const guestCreateSchema = z.object({
   phone,
   role: z.enum(["guest", "admin"]).default("guest"),
   tags: tagList.default([]),
+  partyName,
+  partySize,
   accommodation: accommodationSchema.default({}),
 });
 export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
@@ -116,9 +131,76 @@ export const guestPatchSchema = z.object({
   phone: phone.optional(),
   role: z.enum(["guest", "admin"]).optional(),
   tags: tagList.optional(),
+  partyName,
+  partySize,
   accommodation: accommodationSchema.optional(),
 });
 export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
+
+/** Arrival times must fall in this window (UTC) — catches typos like the wrong year. */
+export const ARRIVAL_WINDOW = { from: "2026-01-01T00:00:00Z", to: "2027-12-31T23:59:59Z" } as const;
+
+/** PUT /api/me/arrival: flight number + landing time (UTC ISO), or both null to clear. */
+export const arrivalSchema = z
+  .object({
+    flightNumber: z.string().max(40).nullish(),
+    arrivalAt: z.string().trim().max(60).nullish(),
+  })
+  .transform((v, ctx) => {
+    const flight = v.flightNumber ? normalizeFlightNumber(v.flightNumber) : "";
+    const at = v.arrivalAt ?? "";
+    if (!flight && !at) return { flightNumber: null, arrivalAt: null };
+    let ok = true;
+    const issue = (path: string, message: string) => {
+      ok = false;
+      ctx.addIssue({ code: "custom", path: [path], message });
+    };
+    if (!flight) issue("flightNumber", "Please enter your flight number");
+    else if (!isValidFlightNumber(flight)) issue("flightNumber", "Please enter a flight number like EK 544");
+    const ms = /^\d{4}-\d{2}-\d{2}T/.test(at) ? Date.parse(at) : NaN;
+    if (!at) issue("arrivalAt", "Please enter your arrival date and time");
+    else if (Number.isNaN(ms)) issue("arrivalAt", "Must be an ISO date-time");
+    else if (ms < Date.parse(ARRIVAL_WINDOW.from) || ms > Date.parse(ARRIVAL_WINDOW.to)) issue("arrivalAt", "Please check the arrival date");
+    if (!ok) return z.NEVER;
+    return { flightNumber: flight, arrivalAt: new Date(ms).toISOString() };
+  });
+export type ArrivalBody = z.infer<typeof arrivalSchema>;
+
+const optUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .nullish()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || /^https?:\/\//i.test(v), "Must be an http(s) URL");
+const coordinate = (min: number, max: number, label: string) =>
+  z
+    .number({ message: `${label} must be a number` })
+    .min(min, `${label} must be between ${min} and ${max}`)
+    .max(max, `${label} must be between ${min} and ${max}`)
+    .nullish()
+    .transform((v) => v ?? null);
+
+const hotelFields = {
+  name: z.string().trim().min(1, "Name is required").max(200),
+  address: optText,
+  mapUrl: optUrl,
+  latitude: coordinate(-90, 90, "Latitude"),
+  longitude: coordinate(-180, 180, "Longitude"),
+  phone: z.string().trim().max(40).nullish().transform((v) => (v ? v : null)),
+};
+const bothOrNeither = (h: { latitude?: number | null; longitude?: number | null }) =>
+  (h.latitude == null) === (h.longitude == null);
+const coordinatesMessage = { message: "Enter both latitude and longitude, or neither", path: ["longitude"] };
+
+export const hotelCreateSchema = z.object(hotelFields).refine(bothOrNeither, coordinatesMessage);
+export type HotelCreateInput = z.infer<typeof hotelCreateSchema>;
+
+export const hotelPatchSchema = z
+  .object(hotelFields)
+  .partial()
+  .refine((h) => h.latitude === undefined || h.longitude === undefined || bothOrNeither(h), coordinatesMessage);
+export type HotelPatchInput = z.infer<typeof hotelPatchSchema>;
 
 export const loginSchema = z.object({
   lastName: z.string().trim().min(1, "Please enter your last name").max(100),
@@ -137,6 +219,12 @@ export const notifySchema = z.object({
     .nullish()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || v.startsWith("/") || /^https?:\/\//i.test(v), "Must be a path like /schedule or an http(s) URL"),
+  /** Guest tags to send to; empty / omitted = everyone. Each tag must be on at least one guest (checked by broadcast()). */
+  audience: z
+    .array(z.string().trim().min(1, "Tags can't be empty").max(50), "Audience must be a list of guest tags")
+    .max(50)
+    .default([])
+    .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]),
 });
 
 export const pushSubscribeSchema = z.object({

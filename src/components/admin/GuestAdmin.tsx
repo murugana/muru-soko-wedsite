@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiErrorMessage, buildGuestPayload, EMPTY_GUEST_FORM, type GuestFormValues } from "@/lib/admin-forms";
+import { formatArrival, partyArrivalFor, partyLabel } from "@/lib/arrival";
 import type { GuestRecord } from "@/lib/types";
 
-export function GuestForm() {
+export function GuestForm({ hotelNames = [] }: { hotelNames?: string[] }) {
   const router = useRouter();
   const [v, setV] = useState<GuestFormValues>(EMPTY_GUEST_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -66,7 +67,14 @@ export function GuestForm() {
           </select>
         </label>
         {text("tags", "Tags (comma separated)")}
-        {text("hotelName", "Hotel")}
+        {text("partyName", "Party name (e.g. The Sharma family)")}
+        {text("partySize", "Number of people in the party", { type: "number", inputMode: "numeric", min: 1, max: 50, step: 1 })}
+        {text("hotelName", "Hotel", { list: "guest-hotel-names", autoComplete: "off" })}
+        <datalist id="guest-hotel-names">
+          {hotelNames.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
         {text("roomNumber", "Room number")}
         {text("roommates", "Roommates")}
         {text("checkIn", "Check-in", { type: "date" })}
@@ -76,6 +84,10 @@ export function GuestForm() {
       <label className="check">
         <input type="checkbox" checked={v.stayingOnProperty} onChange={(e) => set("stayingOnProperty", e.target.checked)} />
         Staying at the resort
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={v.extraBed} onChange={(e) => set("extraBed", e.target.checked)} />
+        Extra bed
       </label>
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
@@ -166,7 +178,15 @@ export function GuestImport({ sampleHeader }: { sampleHeader: string }) {
   );
 }
 
-export function GuestList({ guests }: { guests: GuestRecord[] }) {
+/** Arrival line for the admin list: own details, details from another party member, or missing. */
+function arrivalSummary(g: GuestRecord, all: GuestRecord[], timeZone: string): { text: string; filled: boolean } {
+  const party = partyArrivalFor(g, all);
+  if (!party.filledBy) return { text: "Arrival: not entered yet", filled: false };
+  const via = party.filledBy.guestId === g.id ? "" : ` (entered by ${party.filledBy.firstName} ${party.filledBy.lastName})`;
+  return { text: `Arrival: ${formatArrival(party.filledBy.arrival, timeZone)}${via}`, filled: true };
+}
+
+export function GuestList({ guests, timeZone = "Asia/Kolkata" }: { guests: GuestRecord[]; timeZone?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -185,7 +205,11 @@ export function GuestList({ guests }: { guests: GuestRecord[] }) {
 
   const q = query.trim().toLowerCase();
   const shown = q
-    ? guests.filter((g) => `${g.firstName} ${g.lastName} ${g.phone} ${g.tags.join(" ")} ${g.accommodation.hotelName ?? ""}`.toLowerCase().includes(q))
+    ? guests.filter((g) =>
+        `${g.firstName} ${g.lastName} ${g.phone} ${g.tags.join(" ")} ${g.accommodation.hotelName ?? ""} ${g.partyName ?? ""} ${g.arrival?.flightNumber ?? ""}`
+          .toLowerCase()
+          .includes(q),
+      )
     : guests;
 
   return (
@@ -206,27 +230,41 @@ export function GuestList({ guests }: { guests: GuestRecord[] }) {
       ) : null}
       <ul className="card divide-y divide-[var(--line-soft)]">
         {shown.length === 0 ? <li className="p-5 text-ink-soft italic">No guests yet.</li> : null}
-        {shown.map((g) => (
-          <li key={g.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-lg leading-snug">
-                {g.firstName} {g.lastName}
-                {g.role === "admin" ? <span className="chip chip-wedding ml-2 align-middle">Admin</span> : null}
-              </p>
-              <p className="text-sm text-ink-soft">
-                <span className="tabular-nums">{g.phone}</span>
-                {g.tags.length ? ` · ${g.tags.join(", ")}` : ""}
-                {g.accommodation.hotelName ? ` · ${g.accommodation.hotelName}` : ""}
-                {g.accommodation.roomNumber ? ` #${g.accommodation.roomNumber}` : ""}
-                {` · ${g.pushSubscriptions} device${g.pushSubscriptions === 1 ? "" : "s"}`}
-                {g.lastLoginAt ? " · signed in" : ""}
-              </p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm self-start sm:self-center" onClick={() => remove(g)} aria-label={`Remove ${g.firstName} ${g.lastName}`}>
-              Remove
-            </button>
-          </li>
-        ))}
+        {shown.map((g) => {
+          const party = partyLabel(g.partyName, g.partySize);
+          const arrival = arrivalSummary(g, guests, timeZone);
+          return (
+            <li key={g.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-lg leading-snug">
+                  {g.firstName} {g.lastName}
+                  {g.role === "admin" ? <span className="chip chip-wedding ml-2 align-middle">Admin</span> : null}
+                </p>
+                <p className="text-sm text-ink-soft">
+                  <span className="tabular-nums">{g.phone}</span>
+                  {g.tags.length ? ` · ${g.tags.join(", ")}` : ""}
+                  {g.accommodation.hotelName ? ` · ${g.accommodation.hotelName}` : ""}
+                  {g.accommodation.roomNumber ? ` #${g.accommodation.roomNumber}` : ""}
+                  {` · ${g.pushSubscriptions} device${g.pushSubscriptions === 1 ? "" : "s"}`}
+                  {g.lastLoginAt ? " · signed in" : ""}
+                </p>
+                {party || g.accommodation.extraBed ? (
+                  <p className="text-sm text-ink-soft">
+                    {party ? `Party: ${party}` : ""}
+                    {party && g.accommodation.extraBed ? " · " : ""}
+                    {g.accommodation.extraBed ? "Extra bed" : ""}
+                  </p>
+                ) : null}
+                <p className={arrival.filled ? "text-sm text-ink-soft" : "text-sm text-ink-soft italic"} data-testid="guest-arrival" data-filled={arrival.filled}>
+                  {arrival.text}
+                </p>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm self-start sm:self-center" onClick={() => remove(g)} aria-label={`Remove ${g.firstName} ${g.lastName}`}>
+                Remove
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

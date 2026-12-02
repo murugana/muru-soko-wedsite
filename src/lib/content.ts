@@ -16,6 +16,8 @@ export interface SiteConfig {
   timezone: string;
   homeTimezone: string;
   dates: { start: string; end: string; display: string };
+  /** Morning check-out time shown with the guest's check-out date, e.g. "11:00 AM". */
+  checkOutTime?: string;
   venue: { name: string; shortName: string; address: string; mapUrl: string; phone: string };
   transportCoordinator: { name: string; phone: string; whatsapp: string; hours: string };
   donation: { label: string; url: string; blurb: string };
@@ -39,6 +41,16 @@ export interface UiCopy {
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
+  /** Arrival form on /travel and the home-page reminder banner. `partyDone` fills {name} and {flight}. */
+  arrival: {
+    title: string;
+    intro: string;
+    partyDone: string;
+    saved: string;
+    bannerTitle: string;
+    bannerBody: string;
+    bannerCta: string;
+  };
 }
 
 export interface ContentPage {

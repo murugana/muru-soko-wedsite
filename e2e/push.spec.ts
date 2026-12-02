@@ -158,7 +158,7 @@ test.describe("push notifications", () => {
       expect(sub.status()).toBe(201);
 
       const title = `Rain plan ${uid()}`;
-      const res = await admin.post("/api/admin/notify", { data: { title, body: "Sangeet moves indoors.", url: "/#event-mehendi-sangeet" } });
+      const res = await admin.post("/api/admin/notify", { data: { title, body: "Reception moves indoors.", url: "/#event-reception" } });
       expect(res.status()).toBe(200);
       expect((await res.json()).notification.recipients).toBeGreaterThanOrEqual(1);
 
@@ -174,7 +174,7 @@ test.describe("push notifications", () => {
       expect(push.headers["ttl"]).toBe(String(12 * 3600));
       expect(push.headers["urgency"]).toBe("high");
       expect(String(push.headers["authorization"])).toMatch(new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${E2E_ENV.NEXT_PUBLIC_VAPID_PUBLIC_KEY}$`));
-      expect(push.payload).toEqual({ title, body: "Sangeet moves indoors.", url: "/#event-mehendi-sangeet", tag: expect.stringMatching(/^broadcast-/) });
+      expect(push.payload).toEqual({ title, body: "Reception moves indoors.", url: "/#event-reception", tag: expect.stringMatching(/^broadcast-/) });
 
       // The push service now says the subscription is gone → the server deletes it and stops sending.
       svc.respondWith = 410;

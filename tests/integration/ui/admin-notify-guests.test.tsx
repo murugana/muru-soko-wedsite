@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
+import { buildAudienceOptions } from "@/lib/admin-forms";
 import type { GuestRecord } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
@@ -44,6 +45,102 @@ describe("NotifyForm", () => {
     await user.click(screen.getByRole("button", { name: "Send to all guests" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Hi", body: "Hello" });
+  });
+});
+
+describe("NotifyForm audience", () => {
+  const manyTags = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
+  const options = buildAudienceOptions([
+    { role: "guest", tags: ["mehendi", "family"] },
+    { role: "guest", tags: ["mehendi"] },
+    { role: "guest", tags: ["family"] },
+    { role: "guest", tags: [] },
+    { role: "admin", tags: [] },
+  ]);
+
+  it("offers Everyone plus every guest tag with counts, and sends to the ticked tags", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ notification: { id: "n1", recipients: 3 } }), { status: 200 }));
+    const user = userEvent.setup();
+    render(<NotifyForm audienceOptions={options} />);
+    const group = screen.getByRole("group", { name: "Send to" });
+    expect(within(group).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
+    expect(within(group).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
+      "family (2 guests)",
+      "mehendi (2 guests)",
+    ]);
+    expect(within(group).queryByLabelText("Find a tag")).toBeNull();
+    expect(group).toHaveAccessibleDescription(/Reaches 4 guests\..*Guests tab/);
+
+    await user.type(screen.getByLabelText("Title"), "Mehendi tonight");
+    await user.type(screen.getByLabelText("Message"), "4 PM on the lawn");
+    await user.click(within(group).getByRole("checkbox", { name: "mehendi (2 guests)" }));
+    expect(within(group).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    expect(screen.getByTestId("notify-audience-reach")).toHaveTextContent("Reaches 2 guests tagged mehendi.");
+    await user.click(within(group).getByRole("checkbox", { name: "family (2 guests)" }));
+    expect(screen.getByTestId("notify-audience-reach")).toHaveTextContent("Reaches 3 guests tagged mehendi or family.");
+    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Sent to 3 devices (guests tagged mehendi or family).");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Mehendi tonight", body: "4 PM on the lawn", audience: ["mehendi", "family"] });
+    // Back to Everyone after sending.
+    expect(within(group).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Send to all guests" })).toBeInTheDocument();
+  });
+
+  it("needs a tag in 'Only guests with these tags' mode; Everyone clears the ticks", async () => {
+    const user = userEvent.setup();
+    render(<NotifyForm audienceOptions={options} />);
+    await user.type(screen.getByLabelText("Title"), "Hi");
+    await user.type(screen.getByLabelText("Message"), "Hello");
+    await user.click(screen.getByRole("radio", { name: "Only guests with these tags" }));
+    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Please choose who to send it to.");
+    expect(screen.getByText("Choose at least one tag, or Everyone")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("checkbox", { name: "family (2 guests)" }));
+    await user.click(screen.getByRole("radio", { name: "Everyone (4 guests)" }));
+    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).not.toBeChecked();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ notification: { recipients: 5 } }), { status: 200 }));
+    await user.click(screen.getByRole("button", { name: "Send to all guests" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Hi", body: "Hello" });
+  });
+
+  it("shows the API's message for a tag nobody has", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: "Invalid input", issues: { audience: "No guest has the tag “mehendi”." } }), { status: 400 }),
+    );
+    const user = userEvent.setup();
+    render(<NotifyForm audienceOptions={options} />);
+    await user.type(screen.getByLabelText("Title"), "Hi");
+    await user.type(screen.getByLabelText("Message"), "Hello");
+    await user.click(screen.getByRole("checkbox", { name: "mehendi (2 guests)" }));
+    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid input — No guest has the tag “mehendi”.");
+  });
+
+  it("filters a long tag list, keeping ticked tags visible", async () => {
+    const user = userEvent.setup();
+    render(<NotifyForm audienceOptions={buildAudienceOptions([...manyTags, "mehendi"].map((t) => ({ role: "guest" as const, tags: [t] })))} />);
+    await user.click(screen.getByRole("checkbox", { name: "alpha (1 guest)" }));
+    await user.type(screen.getByLabelText("Find a tag"), "meh");
+    expect(screen.getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["alpha", "mehendi"]);
+    await user.clear(screen.getByLabelText("Find a tag"));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    await user.click(screen.getByRole("checkbox", { name: "alpha (1 guest)" }));
+    await user.type(screen.getByLabelText("Find a tag"), "zzz");
+    expect(screen.getByText("No tag matches “zzz”.")).toBeInTheDocument();
+  });
+
+  it("is keyboard usable (Tab to the tags, Space ticks)", async () => {
+    const user = userEvent.setup();
+    render(<NotifyForm audienceOptions={options} />);
+    screen.getByRole("radio", { name: "Everyone (4 guests)" }).focus();
+    await user.tab(); // the radio group is one tab stop, so Tab lands on the first tag
+    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
   });
 });
 
@@ -96,7 +193,10 @@ describe("GuestList", () => {
       lastName: "Raman",
       role: "guest",
       tags: ["family"],
-      accommodation: { hotelName: "Fortune ECR", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, notes: null },
+      partyName: "The Raman family",
+      partySize: 3,
+      accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: true, notes: null },
+      arrival: null,
       phone: "+919840012345",
       createdAt: "2026-11-01T00:00:00Z",
       lastLoginAt: null,
@@ -108,7 +208,10 @@ describe("GuestList", () => {
       lastName: "Lee",
       role: "admin",
       tags: [],
-      accommodation: { hotelName: null, stayingOnProperty: false, roomNumber: null, roommates: null, checkIn: null, checkOut: null, notes: null },
+      partyName: null,
+      partySize: null,
+      accommodation: { hotelName: null, stayingOnProperty: false, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+      arrival: null,
       phone: "+12065550100",
       createdAt: "2026-11-01T00:00:00Z",
       lastLoginAt: "2026-11-20T00:00:00Z",

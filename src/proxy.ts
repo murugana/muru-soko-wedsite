@@ -7,12 +7,16 @@
  *   in requireGuest(); API routes do their own checks. This gate is the outer layer, not the only one.
  * - Keeps the UI-only `ms_role` cookie in sync with the role in the signed session, so the (static) menu
  *   can show the Admin link to admins. Never used for authorization.
+ * - Clears the UI-only cookies (`ms_role`, `ms_dates` — the guest's date range for the static header, see
+ *   src/lib/site-dates.ts) when there is no valid session, so nothing from a previous guest lingers.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { DATES_COOKIE } from "@/lib/site-dates";
 import { ROLE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, verifySession } from "@/server/session-token";
 
 /** Pages reachable without logging in. */
 const PUBLIC_PATHS = new Set(["/login", "/offline"]);
+const UI_COOKIES = [ROLE_COOKIE, DATES_COOKIE];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -20,7 +24,7 @@ export async function proxy(req: NextRequest) {
 
   if (!claims && !PUBLIC_PATHS.has(pathname)) {
     const res = NextResponse.redirect(new URL("/login", req.url));
-    res.cookies.delete(ROLE_COOKIE);
+    for (const name of UI_COOKIES) res.cookies.delete(name);
     return res;
   }
 
@@ -34,8 +38,8 @@ export async function proxy(req: NextRequest) {
       secure: req.nextUrl.protocol === "https:",
       maxAge: SESSION_MAX_AGE_SECONDS,
     });
-  } else if (!claims && roleCookie) {
-    res.cookies.delete(ROLE_COOKIE);
+  } else if (!claims) {
+    for (const name of UI_COOKIES) if (req.cookies.has(name)) res.cookies.delete(name);
   }
   return res;
 }

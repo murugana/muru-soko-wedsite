@@ -1,4 +1,5 @@
 import { clearRoleCookieHeader, clearSessionCookieHeader, secureCookieFor } from "@/server/auth";
+import { clearDatesCookieHeader } from "@/server/guest-dates";
 import { noContent } from "@/server/http";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export async function POST(req: Request): Promise<Response> {
   return noContent([
     ["set-cookie", clearSessionCookieHeader({ secure })],
     ["set-cookie", clearRoleCookieHeader({ secure })],
+    ["set-cookie", clearDatesCookieHeader({ secure })],
     ["cache-control", "no-store"],
   ]);
 }

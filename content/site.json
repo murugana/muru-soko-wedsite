@@ -10,11 +10,12 @@
   "timezone": "Asia/Kolkata",
   "homeTimezone": "America/Los_Angeles",
   "dates": { "start": "2026-12-09", "end": "2026-12-10", "display": "December 9 – 10, 2026" },
+  "checkOutTime": "11:00 AM",
   "venue": {
-    "name": "Fortune Resort Bay Island (placeholder) – Fortune ECR Hotel Chennai, ITC Group",
-    "shortName": "Fortune ECR",
+    "name": "Fortune Beach Resort, ECR Chennai (ITC Group)",
+    "shortName": "Fortune Beach Resort, ECR Chennai",
     "address": "East Coast Road, Chennai, Tamil Nadu, India (placeholder address)",
-    "mapUrl": "https://maps.google.com/?q=Fortune+ECR+Chennai",
+    "mapUrl": "https://maps.google.com/?q=Fortune+Beach+Resort+ECR+Chennai",
     "phone": "+91 00000 00000"
   },
   "transportCoordinator": {

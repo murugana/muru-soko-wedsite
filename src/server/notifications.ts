@@ -2,7 +2,9 @@
 import { desc } from "drizzle-orm";
 import type { BroadcastNotification, GuestProfile, PushPayload, WeddingEvent } from "@/lib/types";
 import { getDb } from "./db";
-import { notifications } from "./db/schema";
+import { guests, notifications } from "./db/schema";
+import { cached } from "./cache";
+import { HttpError } from "./http";
 import { toNotification } from "./mappers";
 import { sendToAudience, type SendResult } from "./push";
 import { audienceMatches } from "./audience";
@@ -52,8 +54,31 @@ export async function sendAndRecord(input: {
   return { notification, result };
 }
 
-export async function broadcast(input: { title: string; body: string; url: string | null }) {
-  return sendAndRecord({ ...input, kind: "broadcast", tag: `broadcast-${Date.now()}` });
+/** Every tag carried by at least one guest (lower-case, sorted), via the version-checked cache. */
+export async function listGuestTags(): Promise<string[]> {
+  return cached("allGuests", "tags", async () => {
+    const db = await getDb();
+    const rows = await db.select({ tags: guests.tags }).from(guests);
+    return [...new Set(rows.flatMap((r) => (r.tags ?? []).map((t) => t.toLowerCase())))].sort();
+  });
+}
+
+/**
+ * Admin broadcast to everyone (`audience` empty) or to the guests carrying one of the tags (admins always get a
+ * copy). Throws 400 if a tag isn't on any guest: almost certainly a mistake, and it would reach nobody.
+ */
+export async function broadcast(input: { title: string; body: string; url: string | null; audience?: string[] }) {
+  const audience = input.audience ?? [];
+  if (audience.length) {
+    const known = new Set(await listGuestTags());
+    const unknown = audience.filter((t) => !known.has(t));
+    if (unknown.length) {
+      throw new HttpError(400, "Invalid input", {
+        audience: `No guest has the tag${unknown.length === 1 ? "" : "s"} ${unknown.map((t) => `“${t}”`).join(", ")}. Tag guests in the Guests tab first.`,
+      });
+    }
+  }
+  return sendAndRecord({ ...input, audience, kind: "broadcast", tag: `broadcast-${Date.now()}` });
 }
 
 /** Deep link for an event in push payloads: the schedule on the home page, anchored at the event card. */

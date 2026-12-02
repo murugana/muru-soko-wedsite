@@ -4,14 +4,16 @@ import path from "node:path";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { EventManager } from "@/components/admin/EventManager";
 import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
+import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
+import { buildAudienceOptions } from "@/lib/admin-forms";
 import { getSite } from "@/lib/content";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
-import { listAllEvents, listGuests, listNotifications } from "@/server/services";
+import { listAllEvents, listGuests, listHotels, listNotifications } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -26,15 +28,19 @@ async function csvHeader(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, events, guests, notifications, header, myDevices, totalDevices] = await Promise.all([
+  const [site, events, guests, hotels, notifications, header, myDevices, totalDevices] = await Promise.all([
     getSite(),
     listAllEvents(),
     listGuests(),
+    listHotels(),
     listNotifications(50),
     csvHeader(),
     countDevices(admin.id),
     countAllDevices(),
   ]);
+
+  // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
+  const audienceOptions = buildAudienceOptions(guests);
 
   const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update" } as const;
 
@@ -44,7 +50,7 @@ export default async function AdminPage() {
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <AdminTabs
           tabs={[
-            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} /> },
+            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} audienceOptions={audienceOptions} /> },
             {
               id: "notify",
               label: "Notify",
@@ -54,7 +60,7 @@ export default async function AdminPage() {
                     <h2 id="notify-title" className="mb-5 text-2xl">
                       Send a notification
                     </h2>
-                    <NotifyForm />
+                    <NotifyForm audienceOptions={audienceOptions} />
                   </section>
                   <section aria-labelledby="history-title">
                     <h2 id="history-title" className="mb-4 text-2xl">
@@ -85,12 +91,12 @@ export default async function AdminPage() {
               label: "Guests",
               content: (
                 <div className="grid gap-10">
-                  <GuestList guests={guests} />
+                  <GuestList guests={guests} timeZone={site.timezone} />
                   <section className="card p-5 sm:p-8" aria-labelledby="add-guest-title">
                     <h2 id="add-guest-title" className="mb-5 text-2xl">
                       Add a guest
                     </h2>
-                    <GuestForm />
+                    <GuestForm hotelNames={hotels.map((h) => h.name)} />
                   </section>
                   <section className="card p-5 sm:p-8" aria-labelledby="import-title">
                     <h2 id="import-title" className="mb-5 text-2xl">
@@ -101,6 +107,7 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+            { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
             {
               id: "test",
               label: "Test",

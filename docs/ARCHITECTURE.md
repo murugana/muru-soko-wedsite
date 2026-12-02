@@ -1,7 +1,7 @@
 # Architecture & Contract
 
 Wedding web app for **Muru & Soko** (Murugan & Amanda) — Seattle couple marrying in Chennai, Dec 9–10 2026
-at Fortune ECR (ITC Group). This document is the contract between the frontend, backend and testing work.
+at Fortune Beach Resort, ECR Chennai (ITC Group). This document is the contract between the frontend, backend and testing work.
 
 ## Stack
 
@@ -66,6 +66,8 @@ logged in and 403 for non-admins.
 | `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `400` invalid input; `401` no match; `429` too many attempts (10 failures / 15 min / IP) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
+| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, party: PartyArrival }` |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; both `null` clears) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
@@ -79,8 +81,12 @@ logged in and 403 for non-admins.
 | `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }` |
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
+| `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
+| `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
+| `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
+| `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
 | `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
-| `POST /api/admin/notify` | admin | `{ title, body, url? }` → `{ notification: BroadcastNotification }` |
+| `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
@@ -96,14 +102,35 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
-- **Test accounts** (always seeded): `Admin` / `0000` (role admin), `Guest` / `0000` (role guest).
-- **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
+- **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
+  party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
+- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all.
+  Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
+  created by tagging guests (Guests tab or CSV import).
+  Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
+  not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
+- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
+  invite-only event (non-empty audience) the guest can see — Mehendi invitees get "December 8 – 10, 2026", everyone
+  else the couple's own `dates.display`. Open events don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
 - **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
   those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
   `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
   If the featured event is in progress, show "Happening now".
 - **Transport link**: show inline transport info/link on an event when
   `!guest.accommodation.stayingOnProperty || !event.onProperty`.
+- **Hotels**: table `hotels` (name, address, Google Maps link, latitude/longitude, phone). A guest links to a hotel by
+  name: `guests.hotel_name` is a foreign key to `hotels.name` (ON UPDATE CASCADE, ON DELETE SET NULL). A Postgres
+  trigger (`link_guest_hotel`, drizzle/0003) trims the name, matches an existing hotel case-insensitively, or creates
+  a bare hotel row, so the CSV import, the admin form and direct edits in the Supabase dashboard all link the same way.
+  The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
+  filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
+- **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, CSV columns
+  `partyName,partySize,extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
+  (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built). Members of a party share its name (compared ignoring
+  case and extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has arrival details the party is
+  done. While it isn't, the home page shows a banner linking to `/travel#arrival` (admins too, for their own party).
+  The admin guest list shows each guest's arrival, or which party member entered it.
+- **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
 ## Environment variables
@@ -118,6 +145,10 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   to `/login` before any page is served. It does not touch the database. It also keeps the UI-only, non-HttpOnly
   `ms_role` cookie (also set at login, cleared at logout) in sync so the static menu can show the Admin link.
   Authorization never relies on `ms_role`.
+- The header's date range is per guest (see **Guest dates** below) but lives in the static layout, so it comes from
+  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so tag/event edits
+  show up), cleared at logout and by the proxy when there is no valid session. An inline script applies it before
+  first paint; without the cookie the header shows `site.json` `dates.display`. Display only, never authorization.
 - Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).

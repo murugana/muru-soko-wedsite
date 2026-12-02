@@ -1,6 +1,7 @@
 /** Pure helpers for the admin forms: form state ⇄ API payloads (incl. IST ⇄ UTC conversion). */
-import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type Role, type WeddingEvent } from "./types";
+import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
+import { normalizePartyName } from "./arrival";
 
 export const REMINDER_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "No reminder" },
@@ -24,8 +25,10 @@ export interface EventFormValues {
   startsAtLocal: string;
   endsAtLocal: string;
   dressCode: string;
-  /** comma-separated tags */
-  audience: string;
+  /** "everyone" = no restriction; "tags" = only guests carrying one of `audience` */
+  audienceMode: AudienceMode;
+  /** selected guest tags (lower-case) when audienceMode is "tags" */
+  audience: string[];
   /** "" = none, otherwise minutes */
   reminderMinutesBefore: string;
   published: boolean;
@@ -43,7 +46,8 @@ export const EMPTY_EVENT_FORM: EventFormValues = {
   startsAtLocal: "",
   endsAtLocal: "",
   dressCode: "",
-  audience: "",
+  audienceMode: "everyone",
+  audience: [],
   reminderMinutesBefore: "60",
   published: true,
   notify: false,
@@ -61,7 +65,8 @@ export function eventToFormValues(e: WeddingEvent, timeZone: string): EventFormV
     startsAtLocal: utcIsoToZonedLocal(e.startsAt, timeZone),
     endsAtLocal: utcIsoToZonedLocal(e.endsAt, timeZone),
     dressCode: e.dressCode ?? "",
-    audience: e.audience.join(", "),
+    audienceMode: e.audience.length ? "tags" : "everyone",
+    audience: normalizeTags(e.audience),
     reminderMinutesBefore: e.reminderMinutesBefore == null ? "" : String(e.reminderMinutesBefore),
     published: e.published,
     notify: false,
@@ -71,6 +76,11 @@ export function eventToFormValues(e: WeddingEvent, timeZone: string): EventFormV
 /** "family, Friends ,, vip" → ["family", "friends", "vip"] (trimmed, lower-cased, de-duplicated). */
 export function parseTags(input: string): string[] {
   return [...new Set(input.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Trim, lower-case and de-duplicate a list of tags (order kept). */
+export function normalizeTags(tags: readonly string[]): string[] {
+  return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
 const blankToNull = (s: string) => (s.trim() === "" ? null : s.trim());
@@ -95,6 +105,8 @@ export function buildEventPayload(
   }
   const mapUrl = blankToNull(v.mapUrl);
   if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Map link must start with http(s)://";
+  const audience = audienceFromForm(v.audienceMode, v.audience);
+  if (!audience) errors.audience = AUDIENCE_REQUIRED;
   if (Object.keys(errors).length > 0) return { payload: null, errors };
 
   const payload: EventPayload = {
@@ -108,11 +120,101 @@ export function buildEventPayload(
     startsAt: startsAt!,
     endsAt,
     dressCode: blankToNull(v.dressCode),
-    audience: parseTags(v.audience),
+    audience: audience!,
     reminderMinutesBefore: v.reminderMinutesBefore === "" ? null : Number(v.reminderMinutesBefore),
     published: v.published,
   };
   if (v.notify) payload.notify = true;
+  return { payload, errors };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Audience (who an event / notification is for): "everyone" or guests carrying one of the chosen tags.
+
+export type AudienceMode = "everyone" | "tags";
+
+export const AUDIENCE_REQUIRED = "Choose at least one tag, or Everyone";
+
+/** Form state → API `audience` ([] = everyone). null when "tags" is chosen but none are ticked. */
+export function audienceFromForm(mode: AudienceMode, tags: readonly string[]): string[] | null {
+  if (mode === "everyone") return [];
+  const list = normalizeTags(tags);
+  return list.length ? list : null;
+}
+
+/** What the audience pickers offer: every tag on a guest, how many guests carry it, and who it reaches. */
+export interface AudienceOptions {
+  /** Guests (role "guest") in total — what "Everyone" reaches. */
+  total: number;
+  /** Tags found on guests, alphabetical, with the number of guests (role "guest") carrying each. */
+  tags: { tag: string; guests: number }[];
+  /** Distinct tag combinations among guests and how many guests have each (to count overlapping tags once). */
+  groups: { tags: string[]; count: number }[];
+}
+
+export const EMPTY_AUDIENCE_OPTIONS: AudienceOptions = { total: 0, tags: [], groups: [] };
+
+/** Builds the picker options from the guest list. Admins are left out of the counts (they always get every push). */
+export function buildAudienceOptions(guests: readonly Pick<GuestRecord, "role" | "tags">[]): AudienceOptions {
+  const perTag = new Map<string, number>();
+  const groups = new Map<string, { tags: string[]; count: number }>();
+  const allTags = new Set<string>();
+  let total = 0;
+  for (const g of guests) {
+    const tags = normalizeTags(g.tags).sort();
+    for (const t of tags) allTags.add(t);
+    if (g.role === "admin") continue;
+    total++;
+    for (const t of tags) perTag.set(t, (perTag.get(t) ?? 0) + 1);
+    const key = tags.join(",");
+    const grp = groups.get(key) ?? { tags, count: 0 };
+    grp.count++;
+    groups.set(key, grp);
+  }
+  return {
+    total,
+    tags: [...allTags].sort().map((tag) => ({ tag, guests: perTag.get(tag) ?? 0 })),
+    groups: [...groups.values()].filter((grp) => grp.tags.length > 0),
+  };
+}
+
+/** Number of guests an audience reaches ([] = everyone); a guest with several chosen tags counts once. */
+export function audienceReach(options: AudienceOptions, audience: readonly string[]): number {
+  if (audience.length === 0) return options.total;
+  const chosen = new Set(normalizeTags(audience));
+  return options.groups.reduce((n, grp) => (grp.tags.some((t) => chosen.has(t)) ? n + grp.count : n), 0);
+}
+
+export const guestCount = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
+
+export interface NotifyFormValues {
+  title: string;
+  body: string;
+  url: string;
+  audienceMode: AudienceMode;
+  audience: string[];
+}
+
+export const EMPTY_NOTIFY_FORM: NotifyFormValues = { title: "", body: "", url: "", audienceMode: "everyone", audience: [] };
+
+export interface NotifyPayload {
+  title: string;
+  body: string;
+  url?: string;
+  /** Guest tags; omitted = everyone. */
+  audience?: string[];
+}
+
+export function buildNotifyPayload(v: NotifyFormValues): { payload: NotifyPayload | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  if (!v.title.trim()) errors.title = "Title is required";
+  if (!v.body.trim()) errors.body = "Message is required";
+  const audience = audienceFromForm(v.audienceMode, v.audience);
+  if (!audience) errors.audience = AUDIENCE_REQUIRED;
+  if (Object.keys(errors).length > 0) return { payload: null, errors };
+  const payload: NotifyPayload = { title: v.title.trim(), body: v.body.trim() };
+  if (v.url.trim()) payload.url = v.url.trim();
+  if (audience!.length) payload.audience = audience!;
   return { payload, errors };
 }
 
@@ -122,12 +224,16 @@ export interface GuestFormValues {
   phone: string;
   role: Role;
   tags: string;
+  partyName: string;
+  /** Number of people in the party ("" = not set). */
+  partySize: string;
   hotelName: string;
   stayingOnProperty: boolean;
   roomNumber: string;
   roommates: string;
   checkIn: string;
   checkOut: string;
+  extraBed: boolean;
   notes: string;
 }
 
@@ -137,12 +243,15 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   phone: "",
   role: "guest",
   tags: "",
+  partyName: "",
+  partySize: "",
   hotelName: "",
   stayingOnProperty: true,
   roomNumber: "",
   roommates: "",
   checkIn: "",
   checkOut: "",
+  extraBed: false,
   notes: "",
 };
 
@@ -151,6 +260,10 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
   if (!v.firstName.trim()) errors.firstName = "First name is required";
   if (!v.lastName.trim()) errors.lastName = "Last name is required";
   if (v.phone.replace(/\D/g, "").length < 4) errors.phone = "Phone needs at least 4 digits";
+  const sizeRaw = v.partySize.trim();
+  const partySize = sizeRaw ? Number(sizeRaw) : null;
+  if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > 50))
+    errors.partySize = "Number of people must be a whole number from 1 to 50";
   if (Object.keys(errors).length > 0) return { payload: null, errors };
   return {
     payload: {
@@ -159,6 +272,8 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       phone: v.phone.trim(),
       role: v.role,
       tags: parseTags(v.tags),
+      partyName: normalizePartyName(v.partyName),
+      partySize,
       accommodation: {
         hotelName: blankToNull(v.hotelName),
         stayingOnProperty: v.stayingOnProperty,
@@ -166,6 +281,7 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
         roommates: blankToNull(v.roommates),
         checkIn: blankToNull(v.checkIn),
         checkOut: blankToNull(v.checkOut),
+        extraBed: v.extraBed,
         notes: blankToNull(v.notes),
       },
     },
@@ -182,4 +298,64 @@ export async function apiErrorMessage(res: Response, fallback = "Something went 
   } catch {
     return `${fallback} (${res.status})`;
   }
+}
+
+export interface HotelFormValues {
+  name: string;
+  address: string;
+  mapUrl: string;
+  latitude: string;
+  longitude: string;
+  phone: string;
+}
+
+export const EMPTY_HOTEL_FORM: HotelFormValues = { name: "", address: "", mapUrl: "", latitude: "", longitude: "", phone: "" };
+
+export function hotelToForm(h: Hotel): HotelFormValues {
+  return {
+    name: h.name,
+    address: h.address ?? "",
+    mapUrl: h.mapUrl ?? "",
+    latitude: h.latitude == null ? "" : String(h.latitude),
+    longitude: h.longitude == null ? "" : String(h.longitude),
+    phone: h.phone ?? "",
+  };
+}
+
+/** Accepts "12.79" or a pasted "12.79, 80.24" pair (Google Maps "copy coordinates") in the latitude box. */
+export function buildHotelPayload(v: HotelFormValues): { payload: HotelInput | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  let latRaw = v.latitude.trim();
+  let lngRaw = v.longitude.trim();
+  const pair = latRaw.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (pair && !lngRaw) [latRaw, lngRaw] = [pair[1], pair[2]];
+  const num = (raw: string, key: "latitude" | "longitude", label: string, max: number): number | null => {
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || Math.abs(n) > max) {
+      errors[key] = `${label} must be a number between -${max} and ${max}`;
+      return null;
+    }
+    return n;
+  };
+  const latitude = num(latRaw, "latitude", "Latitude", 90);
+  const longitude = num(lngRaw, "longitude", "Longitude", 180);
+  if (!errors.latitude && !errors.longitude && (latitude === null) !== (longitude === null)) {
+    errors.longitude = "Enter both latitude and longitude, or neither";
+  }
+  if (!v.name.trim()) errors.name = "Name is required";
+  const mapUrl = v.mapUrl.trim();
+  if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Paste the full link, starting with https://";
+  if (Object.keys(errors).length > 0) return { payload: null, errors };
+  return {
+    payload: {
+      name: v.name.trim(),
+      address: blankToNull(v.address),
+      mapUrl: blankToNull(mapUrl),
+      latitude,
+      longitude,
+      phone: blankToNull(v.phone),
+    },
+    errors,
+  };
 }

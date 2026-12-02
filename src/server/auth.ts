@@ -7,8 +7,9 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import type { GuestProfile } from "@/lib/types";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, signSession, verifySession, ROLE_COOKIE } from "./session-token";
 import { getDb } from "./db";
-import { guests, loginAttempts, type GuestRow } from "./db/schema";
+import { guests, hotels, loginAttempts, type GuestRow, type HotelRow } from "./db/schema";
 import { toGuestProfile } from "./mappers";
+import { getHotelByName } from "./hotels";
 import { cached } from "./cache";
 import { errorResponse } from "./http";
 import { digitsOnly, normalizeLastName } from "./normalize";
@@ -99,22 +100,32 @@ export function readCookie(req: Request, name: string): string | null {
 
 /** Load the guest for a session token; null if invalid, deleted or token_version mismatch. */
 export async function getGuestRowFromToken(token: string | null | undefined): Promise<GuestRow | null> {
+  return (await loadSessionGuest(token))?.guest ?? null;
+}
+
+/** The session's guest row plus their hotel (one query, cached per guest). */
+async function loadSessionGuest(token: string | null | undefined): Promise<{ guest: GuestRow; hotel: HotelRow | null } | null> {
   const claims = await verifySession(token);
   if (!claims) return null;
   if (!/^[0-9a-f-]{36}$/i.test(claims.sub)) return null;
   const id = claims.sub;
-  const row = await cached("guest", id, async () => {
+  const found = await cached("guest", id, async () => {
     const db = await getDb();
-    const [r] = await db.select().from(guests).where(eq(guests.id, id)).limit(1);
+    const [r] = await db
+      .select({ guest: guests, hotel: hotels })
+      .from(guests)
+      .leftJoin(hotels, eq(hotels.name, guests.hotelName))
+      .where(eq(guests.id, id))
+      .limit(1);
     return r ?? null;
   });
-  if (!row || row.tokenVersion !== claims.tv) return null;
-  return row;
+  if (!found || found.guest.tokenVersion !== claims.tv) return null;
+  return found;
 }
 
 export async function getGuestFromCookieValue(token: string | null | undefined): Promise<GuestProfile | null> {
-  const row = await getGuestRowFromToken(token);
-  return row ? toGuestProfile(row) : null;
+  const found = await loadSessionGuest(token);
+  return found ? toGuestProfile(found.guest, found.hotel) : null;
 }
 
 export async function getGuestFromRequest(req: Request): Promise<GuestProfile | null> {
@@ -202,5 +213,5 @@ export async function login(lastName: string, phoneLast4Input: string, ip: strin
   if (!row) return { ok: false, status: 401, error: LOGIN_FAILED_MESSAGE };
   await db.update(guests).set({ lastLoginAt: now }).where(eq(guests.id, row.id));
   const token = await signSession({ sub: row.id, role: row.role, tv: row.tokenVersion }, { now });
-  return { ok: true, guest: toGuestProfile(row), token };
+  return { ok: true, guest: toGuestProfile(row, await getHotelByName(row.hotelName)), token };
 }

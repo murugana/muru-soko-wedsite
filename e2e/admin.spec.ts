@@ -1,4 +1,4 @@
-import { apiClient, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
+import { apiClient, uniqueIp, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
 
 test.describe("admin access control", () => {
   test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
@@ -20,6 +20,9 @@ test.describe("admin access control", () => {
 
 test.describe("admin events (UI)", () => {
   test("create (IST) → guest sees it at the right time; edit; unpublish hides it; delete", async ({ page, browser, baseURL, makeGuest, admin }, testInfo) => {
+    // A whole admin + guest journey across two browser contexts (create, edit + notify, unpublish, delete): on CI's
+    // real WebKit it needs more than the default 45 s budget (it took ~50 s there), so triple the budget.
+    test.slow();
     const g = await makeGuest();
     const title = `Henna Brunch ${uid()}`;
 
@@ -37,7 +40,12 @@ test.describe("admin events (UI)", () => {
     await expect(form.getByLabel("Starts (IST)")).toHaveValue("2026-12-09T14:00");
     await expect(form.getByLabel("Ends (IST, optional)")).toHaveValue("2026-12-09T15:30");
     await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
-    await form.getByLabel("Audience tags (comma separated)").fill(g.tag);
+    // Audience: tick the guest's tag in the picker (tags come from the guest list, with guest counts).
+    const audience = form.getByRole("group", { name: "Audience" });
+    await expect(audience.getByRole("radio", { name: /^Everyone \(\d+ guests?\)$/ })).toBeChecked();
+    await audience.getByRole("checkbox", { name: `${g.tag} (1 guest)` }).check();
+    await expect(audience.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    await expect(audience.getByTestId("event-audience-reach")).toHaveText(`Reaches 1 guest tagged ${g.tag}.`);
     await form.getByRole("button", { name: "Create event" }).click();
     // Whatever the form says (confirmation, API error or a field's validation message) — so a failure shows why.
     const outcome = form.getByRole("status").or(form.getByRole("alert")).or(form.locator(".error-text"));
@@ -52,7 +60,7 @@ test.describe("admin events (UI)", () => {
     expect(created.audience).toEqual([g.tag]);
 
     // The tagged guest sees it at 2:00 PM IST (= Seattle 12:30 AM Wed) on Dec 9.
-    const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.200.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await guestCtx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);
     await gp.goto("/");
@@ -86,8 +94,10 @@ test.describe("admin events (UI)", () => {
 
     // Unpublish → disappears for the guest, stays (as Draft) for the admin.
     await page.getByRole("button", { name: `Edit ${title2}` }).click();
-    await page.getByTestId("admin-event-form").getByLabel("Published").uncheck();
-    await page.getByTestId("admin-event-form").getByRole("button", { name: "Save changes" }).click();
+    const unpublishForm = page.getByTestId("admin-event-form");
+    await expect(unpublishForm).toHaveAttribute("aria-label", `Edit ${title2}`);
+    await unpublishForm.getByLabel("Published").uncheck();
+    await unpublishForm.getByRole("button", { name: "Save changes" }).click();
     await expect(page.locator("li", { hasText: title2 }).getByText("Draft")).toBeVisible();
     await gp.reload();
     await expect(gp.locator('[data-testid="event-card"]', { hasText: title2 })).toHaveCount(0);
@@ -154,6 +164,51 @@ test.describe("admin notify + guests", () => {
     await expect(item).toContainText("6:15 PM");
     await expect(item.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/transport");
     await ctx.close();
+  });
+
+  test("Notify to the `mehendi` tag: a tagged guest gets it, an untagged guest doesn't", async ({ page, baseURL, makeGuest }, testInfo) => {
+    const tagged = await makeGuest({ tags: ["mehendi"] });
+    const untagged = await makeGuest();
+    const title = `Mehendi starts soon ${uid()}`;
+
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#notify");
+    const form = page.getByTestId("admin-notify-form");
+    // Ticking a box before React hydrates would be lost (seen on WebKit).
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Message").fill("Henna on the lawn at 4 PM.");
+    const sendTo = form.getByRole("group", { name: "Send to" });
+    await expect(sendTo.getByRole("radio", { name: /^Everyone \(\d+ guests?\)$/ })).toBeChecked();
+    await expect(sendTo).toContainText("Guests tab");
+    // Other tests (and devices) tag guests `mehendi` in parallel, so don't pin the count.
+    await sendTo.getByRole("checkbox", { name: /^mehendi \(\d+ guests?\)$/ }).check();
+    await expect(sendTo.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    await expect(sendTo.getByTestId("notify-audience-reach")).toContainText(/Reaches \d+ guests? tagged mehendi\./);
+    await form.getByRole("button", { name: "Send to selected guests" }).click();
+    await expect(form.getByRole("status")).toContainText(/Sent to \d+ devices? \(guests tagged mehendi\)\./);
+    await expect(page.getByRole("tabpanel").getByText(title)).toBeVisible(); // history
+
+    const inboxTitles = async (lastName: string, last4: string) => {
+      const c = await apiClient(baseURL!, testInfo, lastName, last4);
+      const list = ((await (await c.get("/api/notifications")).json()).notifications as { title: string }[]).map((n) => n.title);
+      await c.dispose();
+      return list;
+    };
+    expect(await inboxTitles(untagged.lastName, untagged.last4)).not.toContain(title);
+    expect(await inboxTitles("Guest", "0000")).not.toContain(title);
+
+    // The tagged guest sees it in /notifications.
+    await page.context().clearCookies();
+    await loginViaApi(page, tagged.lastName, tagged.last4);
+    await page.goto("/notifications");
+    await expect(page.getByRole("region", { name: "Inbox" }).locator("li", { hasText: title })).toContainText("Henna on the lawn");
+    // ...and the untagged one does not.
+    await page.context().clearCookies();
+    await loginViaApi(page, untagged.lastName, untagged.last4);
+    await page.goto("/notifications");
+    await expect(page.getByRole("region", { name: "Inbox" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Inbox" }).locator("li", { hasText: title })).toHaveCount(0);
   });
 
   test("/admin#notify and #guests deep-link to tabs", async ({ page }) => {

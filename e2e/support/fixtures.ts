@@ -13,12 +13,17 @@ import { E2E_ENV } from "./env";
 export { expect };
 
 let ipSeq = 0;
-/** A unique fake client IP for this test (rate limiting is per IP). */
+const PROJECT_OCTET: Record<string, number> = { iphone: 1, android: 2, desktop: 3 };
+/**
+ * A unique fake client IP for each call (rate limiting is per IP and the database is shared by all projects and
+ * workers for the whole run). Deterministic, never random: project × worker × per-worker counter, so two tests can
+ * never share an IP — a random part once let a test collide with the rate-limit test's IP and get 429.
+ */
 export function uniqueIp(testInfo: TestInfo): string {
   ipSeq++;
-  const p = testInfo.parallelIndex % 250;
-  const r = Math.floor(Math.random() * 250);
-  return `10.${p}.${r}.${ipSeq % 250}`;
+  const project = PROJECT_OCTET[testInfo.project.name] ?? 4;
+  const worker = testInfo.parallelIndex % 50;
+  return `10.${project * 50 + worker}.${Math.floor(ipSeq / 250) % 250}.${ipSeq % 250}`;
 }
 
 /** Short unique id (letters only, safe for last names and tags). */
@@ -48,10 +53,13 @@ export interface CsvGuest {
   checkIn?: string;
   checkOut?: string;
   notes?: string;
+  partyName?: string;
+  partySize?: number;
+  extraBed?: boolean;
 }
 
 export const CSV_HEADER =
-  "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
+  "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed";
 
 const q = (v: string | undefined) => {
   const s = v ?? "";
@@ -68,13 +76,16 @@ export function toCsv(rows: CsvGuest[]): string {
         g.phone,
         g.role ?? "guest",
         (g.tags ?? []).join(", "),
-        g.hotelName ?? "Fortune ECR",
+        g.hotelName ?? "Fortune Beach Resort, ECR Chennai",
         String(g.stayingOnProperty ?? true),
         g.roomNumber,
         g.roommates,
         g.checkIn ?? "2026-12-08",
         g.checkOut ?? "2026-12-11",
         g.notes,
+        g.partyName,
+        g.partySize == null ? "" : String(g.partySize),
+        String(g.extraBed ?? false),
       ]
         .map((v) => q(v))
         .join(","),

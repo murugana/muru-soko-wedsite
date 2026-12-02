@@ -1,31 +1,54 @@
 /** Row → API type mappers. */
-import type { BroadcastNotification, GuestProfile, GuestRecord, WeddingEvent } from "@/lib/types";
-import type { EventRow, GuestRow, NotificationRow } from "./db/schema";
+import type { Arrival, BroadcastNotification, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
+import type { EventRow, GuestRow, HotelRow, NotificationRow } from "./db/schema";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
-export function toGuestProfile(g: GuestRow): GuestProfile {
+export function toHotel(h: HotelRow): Hotel {
+  return {
+    id: h.id,
+    name: h.name,
+    address: h.address,
+    mapUrl: h.mapUrl,
+    latitude: h.latitude,
+    longitude: h.longitude,
+    phone: h.phone,
+  };
+}
+
+export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): GuestProfile {
   return {
     id: g.id,
     firstName: g.firstName,
     lastName: g.lastName,
     role: g.role,
     tags: g.tags ?? [],
+    partyName: g.partyName,
+    partySize: g.partySize,
     accommodation: {
       hotelName: g.hotelName,
+      hotel: hotel ? toHotel(hotel) : null,
       stayingOnProperty: g.stayingOnProperty,
       roomNumber: g.roomNumber,
       roommates: g.roommates,
       checkIn: g.checkIn,
       checkOut: g.checkOut,
+      extraBed: g.extraBed,
       notes: g.accommodationNotes,
     },
+    arrival: toArrival(g),
   };
 }
 
-export function toGuestRecord(g: GuestRow, pushSubscriptions = 0): GuestRecord {
+/** The guest's own arrival details, or null when not (fully) entered. */
+export function toArrival(g: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arrivalUpdatedAt">): Arrival | null {
+  if (!g.arrivalFlight || !g.arrivalAt) return null;
+  return { flightNumber: g.arrivalFlight, arrivalAt: g.arrivalAt.toISOString(), updatedAt: iso(g.arrivalUpdatedAt) };
+}
+
+export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRow | null = null): GuestRecord {
   return {
-    ...toGuestProfile(g),
+    ...toGuestProfile(g, hotel),
     phone: g.phone,
     createdAt: g.createdAt.toISOString(),
     lastLoginAt: iso(g.lastLoginAt),
