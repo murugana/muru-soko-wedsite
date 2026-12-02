@@ -5,23 +5,29 @@ import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   buildEventPayload,
+  EMPTY_AUDIENCE_OPTIONS,
   EMPTY_EVENT_FORM,
   eventToFormValues,
   REMINDER_OPTIONS,
+  type AudienceOptions,
   type EventFormValues,
 } from "@/lib/admin-forms";
 import { CATEGORY_LABEL, EVENT_CATEGORIES, type EventCategory, type WeddingEvent } from "@/lib/types";
+import { AudiencePicker } from "./AudiencePicker";
 
 /** Create / edit an event. Times are entered in the wedding zone (IST) and sent as UTC ISO. */
 export function EventForm({
   event,
   timeZone,
   onDone,
+  audienceOptions = EMPTY_AUDIENCE_OPTIONS,
 }: {
   /** Existing event to edit; omit to create. */
   event?: WeddingEvent | null;
   timeZone: string;
   onDone?: (saved: WeddingEvent | null) => void;
+  /** Guest tags offered in the Audience picker (from the server). */
+  audienceOptions?: AudienceOptions;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<EventFormValues>(() =>
@@ -143,17 +149,16 @@ export function EventForm({
           {err("mapUrl")}
         </label>
       </div>
+      <AudiencePicker
+        legend="Audience"
+        name="event"
+        options={audienceOptions}
+        mode={values.audienceMode}
+        tags={values.audience}
+        onChange={(audienceMode, audience) => setValues((v) => ({ ...v, audienceMode, audience }))}
+        error={errors.audience}
+      />
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="field">
-          <span>Audience tags (comma separated)</span>
-          <input
-            className="input"
-            name="audience"
-            placeholder="Everyone"
-            value={values.audience}
-            onChange={(e) => set("audience", e.target.value)}
-          />
-        </label>
         <label className="field">
           <span>Reminder</span>
           <select

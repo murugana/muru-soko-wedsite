@@ -38,7 +38,9 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 - `time.ts` — Intl formatting (`formatTime`, `formatDualTime` → `{ primary: "7:30 AM IST", secondary: "Seattle 6:00 PM Wed" }`,
   `formatTimeRange`, `dayKey`, `tzAbbreviation`), `zonedLocalToUtcIso` / `utcIsoToZonedLocal` (datetime-local ⇄ UTC), `countdown`
 - `ics.ts` — `buildIcs(events, { calendarName })`
-- `admin-forms.ts` — `buildEventPayload(values, tz)` (IST → UTC), `buildGuestPayload`, `parseTags`, `REMINDER_OPTIONS`
+- `admin-forms.ts` — `buildEventPayload(values, tz)` (IST → UTC), `buildNotifyPayload`, `buildGuestPayload`, `parseTags`, `REMINDER_OPTIONS`,
+  audience helpers `buildAudienceOptions(guests)` (tags on guests + counts; admin page derives it from the cached `listGuests()`),
+  `audienceReach`, `audienceFromForm`
 - `push.ts` — `urlBase64ToUint8Array`, `isIos`, `isStandalone`, `detectPushSupport`
 
 ## Components (`src/components`)
@@ -48,7 +50,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, Space Needle + gopuram icons), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `GuestAdmin` → `GuestList`, `GuestForm`, `GuestImport`).
+`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestList`, `GuestForm`, `GuestImport`).
 
 ## Test hooks
 
@@ -75,7 +77,9 @@ Accessible names worth using: login fields "Last name" and "Last 4 digits of you
 menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends (IST, optional)", "Venue",
 "Category", "Reminder", checkboxes "At the resort", "Published", "Notify guests about this change", submit
 "Create event" / "Save changes"; per-row buttons "Edit <title>", "Delete <title>" (uses `window.confirm`);
-notify form "Title", "Message", "Link (optional)", "Send to all guests"; import "Paste CSV", "Import guests".
+notify form "Title", "Message", "Link (optional)", group "Send to", submit "Send to all guests" (Everyone) / "Send to selected guests" (tags);
+event form group "Audience". Both pickers: radios "Everyone (N guests)" / "Only guests with these tags", one checkbox per tag
+named "<tag> (N guest[s])", "Find a tag" filter (8+ tags), reach line `data-testid="notify|event-audience-reach"`; import "Paste CSV", "Import guests".
 
 The login submit button is disabled until hydration (prevents a native GET submit) — wait for it to be enabled.
 

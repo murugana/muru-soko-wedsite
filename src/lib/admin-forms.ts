@@ -1,5 +1,5 @@
 /** Pure helpers for the admin forms: form state ⇄ API payloads (incl. IST ⇄ UTC conversion). */
-import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
+import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 import { normalizePartyName } from "./arrival";
 
@@ -25,8 +25,10 @@ export interface EventFormValues {
   startsAtLocal: string;
   endsAtLocal: string;
   dressCode: string;
-  /** comma-separated tags */
-  audience: string;
+  /** "everyone" = no restriction; "tags" = only guests carrying one of `audience` */
+  audienceMode: AudienceMode;
+  /** selected guest tags (lower-case) when audienceMode is "tags" */
+  audience: string[];
   /** "" = none, otherwise minutes */
   reminderMinutesBefore: string;
   published: boolean;
@@ -44,7 +46,8 @@ export const EMPTY_EVENT_FORM: EventFormValues = {
   startsAtLocal: "",
   endsAtLocal: "",
   dressCode: "",
-  audience: "",
+  audienceMode: "everyone",
+  audience: [],
   reminderMinutesBefore: "60",
   published: true,
   notify: false,
@@ -62,7 +65,8 @@ export function eventToFormValues(e: WeddingEvent, timeZone: string): EventFormV
     startsAtLocal: utcIsoToZonedLocal(e.startsAt, timeZone),
     endsAtLocal: utcIsoToZonedLocal(e.endsAt, timeZone),
     dressCode: e.dressCode ?? "",
-    audience: e.audience.join(", "),
+    audienceMode: e.audience.length ? "tags" : "everyone",
+    audience: normalizeTags(e.audience),
     reminderMinutesBefore: e.reminderMinutesBefore == null ? "" : String(e.reminderMinutesBefore),
     published: e.published,
     notify: false,
@@ -72,6 +76,11 @@ export function eventToFormValues(e: WeddingEvent, timeZone: string): EventFormV
 /** "family, Friends ,, vip" → ["family", "friends", "vip"] (trimmed, lower-cased, de-duplicated). */
 export function parseTags(input: string): string[] {
   return [...new Set(input.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+}
+
+/** Trim, lower-case and de-duplicate a list of tags (order kept). */
+export function normalizeTags(tags: readonly string[]): string[] {
+  return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
 const blankToNull = (s: string) => (s.trim() === "" ? null : s.trim());
@@ -96,6 +105,8 @@ export function buildEventPayload(
   }
   const mapUrl = blankToNull(v.mapUrl);
   if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Map link must start with http(s)://";
+  const audience = audienceFromForm(v.audienceMode, v.audience);
+  if (!audience) errors.audience = AUDIENCE_REQUIRED;
   if (Object.keys(errors).length > 0) return { payload: null, errors };
 
   const payload: EventPayload = {
@@ -109,11 +120,101 @@ export function buildEventPayload(
     startsAt: startsAt!,
     endsAt,
     dressCode: blankToNull(v.dressCode),
-    audience: parseTags(v.audience),
+    audience: audience!,
     reminderMinutesBefore: v.reminderMinutesBefore === "" ? null : Number(v.reminderMinutesBefore),
     published: v.published,
   };
   if (v.notify) payload.notify = true;
+  return { payload, errors };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Audience (who an event / notification is for): "everyone" or guests carrying one of the chosen tags.
+
+export type AudienceMode = "everyone" | "tags";
+
+export const AUDIENCE_REQUIRED = "Choose at least one tag, or Everyone";
+
+/** Form state → API `audience` ([] = everyone). null when "tags" is chosen but none are ticked. */
+export function audienceFromForm(mode: AudienceMode, tags: readonly string[]): string[] | null {
+  if (mode === "everyone") return [];
+  const list = normalizeTags(tags);
+  return list.length ? list : null;
+}
+
+/** What the audience pickers offer: every tag on a guest, how many guests carry it, and who it reaches. */
+export interface AudienceOptions {
+  /** Guests (role "guest") in total — what "Everyone" reaches. */
+  total: number;
+  /** Tags found on guests, alphabetical, with the number of guests (role "guest") carrying each. */
+  tags: { tag: string; guests: number }[];
+  /** Distinct tag combinations among guests and how many guests have each (to count overlapping tags once). */
+  groups: { tags: string[]; count: number }[];
+}
+
+export const EMPTY_AUDIENCE_OPTIONS: AudienceOptions = { total: 0, tags: [], groups: [] };
+
+/** Builds the picker options from the guest list. Admins are left out of the counts (they always get every push). */
+export function buildAudienceOptions(guests: readonly Pick<GuestRecord, "role" | "tags">[]): AudienceOptions {
+  const perTag = new Map<string, number>();
+  const groups = new Map<string, { tags: string[]; count: number }>();
+  const allTags = new Set<string>();
+  let total = 0;
+  for (const g of guests) {
+    const tags = normalizeTags(g.tags).sort();
+    for (const t of tags) allTags.add(t);
+    if (g.role === "admin") continue;
+    total++;
+    for (const t of tags) perTag.set(t, (perTag.get(t) ?? 0) + 1);
+    const key = tags.join(",");
+    const grp = groups.get(key) ?? { tags, count: 0 };
+    grp.count++;
+    groups.set(key, grp);
+  }
+  return {
+    total,
+    tags: [...allTags].sort().map((tag) => ({ tag, guests: perTag.get(tag) ?? 0 })),
+    groups: [...groups.values()].filter((grp) => grp.tags.length > 0),
+  };
+}
+
+/** Number of guests an audience reaches ([] = everyone); a guest with several chosen tags counts once. */
+export function audienceReach(options: AudienceOptions, audience: readonly string[]): number {
+  if (audience.length === 0) return options.total;
+  const chosen = new Set(normalizeTags(audience));
+  return options.groups.reduce((n, grp) => (grp.tags.some((t) => chosen.has(t)) ? n + grp.count : n), 0);
+}
+
+export const guestCount = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
+
+export interface NotifyFormValues {
+  title: string;
+  body: string;
+  url: string;
+  audienceMode: AudienceMode;
+  audience: string[];
+}
+
+export const EMPTY_NOTIFY_FORM: NotifyFormValues = { title: "", body: "", url: "", audienceMode: "everyone", audience: [] };
+
+export interface NotifyPayload {
+  title: string;
+  body: string;
+  url?: string;
+  /** Guest tags; omitted = everyone. */
+  audience?: string[];
+}
+
+export function buildNotifyPayload(v: NotifyFormValues): { payload: NotifyPayload | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  if (!v.title.trim()) errors.title = "Title is required";
+  if (!v.body.trim()) errors.body = "Message is required";
+  const audience = audienceFromForm(v.audienceMode, v.audience);
+  if (!audience) errors.audience = AUDIENCE_REQUIRED;
+  if (Object.keys(errors).length > 0) return { payload: null, errors };
+  const payload: NotifyPayload = { title: v.title.trim(), body: v.body.trim() };
+  if (v.url.trim()) payload.url = v.url.trim();
+  if (audience!.length) payload.audience = audience!;
   return { payload, errors };
 }
 

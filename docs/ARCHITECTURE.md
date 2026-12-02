@@ -86,7 +86,7 @@ logged in and 403 for non-admins.
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
 | `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
 | `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
-| `POST /api/admin/notify` | admin | `{ title, body, url? }` → `{ notification: BroadcastNotification }` |
+| `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
@@ -104,7 +104,9 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
   party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
-- **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
+- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all.
+  Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
+  created by tagging guests (Guests tab or CSV import).
   Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
   not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
 - **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
