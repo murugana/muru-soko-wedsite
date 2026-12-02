@@ -16,6 +16,7 @@ import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
+import { listPartyRooms } from "@/server/party-rooms";
 import { listAllEvents, listGuests, listHotels, listNotifications } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -31,7 +32,7 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, ui, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
+  const [site, ui, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens, partyRooms] = await Promise.all([
     getSite(),
     getUi(),
     listAllEvents(),
@@ -42,6 +43,7 @@ export default async function AdminPage() {
     countDevices(admin.id),
     countAllDevices(),
     listApiTokens(),
+    listPartyRooms(),
   ]);
 
   // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
@@ -101,6 +103,7 @@ export default async function AdminPage() {
                     hotelNames={hotels.map((h) => h.name)}
                     timeZone={site.timezone}
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
+                    partyRooms={partyRooms}
                   />
                   <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">

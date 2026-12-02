@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
-import { arrivalLine, missingArrivalParties, partyLabel } from "@/lib/arrival";
+import { arrivalLine, missingArrivalParties, partyKey, partyLabel } from "@/lib/arrival";
 import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type PartyGroup } from "@/lib/guest-groups";
-import type { GuestRecord } from "@/lib/types";
+import type { GuestRecord, PartyRoom } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
+import { PartyRooms } from "./PartyRooms";
 
 const devicesLabel = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
@@ -21,12 +22,15 @@ export function GuestList({
   onEdit,
   onRemoved,
   reminderDefaults,
+  partyRooms = {},
 }: {
   guests: GuestRecord[];
   timeZone?: string;
   onEdit?: (g: GuestRecord) => void;
   onRemoved?: (g: GuestRecord) => void;
   reminderDefaults?: ReminderDefaults;
+  /** Every party's rooms by party key (party rooms); shown and edited in the "By party" view. */
+  partyRooms?: Record<string, PartyRoom[]>;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +164,7 @@ export function GuestList({
         <ul className="grid gap-4" aria-label="Parties">
           {groups.length === 0 ? <li className="card p-5 text-ink-soft italic">{filtered ? "No parties match." : "No guests yet."}</li> : null}
           {groups.map((p) => (
-            <PartyCard key={p.key} party={p} onEdit={onEdit} />
+            <PartyCard key={p.key} party={p} onEdit={onEdit} rooms={(p.partyName && partyRooms[partyKey(p.partyName)!]) || []} />
           ))}
         </ul>
       )}
@@ -168,12 +172,12 @@ export function GuestList({
   );
 }
 
-/** One party in the "By party" view: members, size vs. members on the list, extra beds, arrival, notifications. */
-function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: GuestRecord) => void }) {
+/** One party in the "By party" view: members, size vs. members on the list, extra beds, rooms, arrival, notifications. */
+function PartyCard({ party: p, onEdit, rooms }: { party: PartyGroup; onEdit?: (g: GuestRecord) => void; rooms: PartyRoom[] }) {
   const title = p.partyName ?? `${p.members[0].firstName} ${p.members[0].lastName}`;
   const n = p.members.length;
   return (
-    <li className="card p-4 sm:p-5" data-testid="party-group" data-party={p.partyName ?? ""} data-arrival={p.arrival.status}>
+    <li className="card p-4 sm:p-5" data-testid="party-group" data-party={p.partyName ?? ""} data-arrival={p.arrival.status} data-rooms={rooms.length}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xl">
           {title}
@@ -201,6 +205,7 @@ function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: Guest
           </li>
         ))}
       </ul>
+      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} /> : null}
       <p className={`mt-2 text-sm ${p.arrival.status === "missing" ? "text-ink-soft italic" : "text-ink-soft"}`} data-testid="party-arrival">
         {p.arrival.text}
       </p>

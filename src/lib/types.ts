@@ -267,6 +267,70 @@ export interface GuestUpsertResponse {
   error?: string;
 }
 
+/**
+ * One room of a party (table `party_rooms`). A party (guests sharing a party name, ignoring case / extra spaces) can
+ * have several rooms; with none, guests see their own room fields (`Accommodation`) as before.
+ */
+export interface PartyRoom {
+  /** null = not assigned yet ("Room to be assigned"). */
+  roomNumber: string | null;
+  /** Who's in it, free text: "Ram, Priya + 2 kids", "Parents: Raghavan & Lakshmi". */
+  occupants: string | null;
+  /** Number of people in the room. */
+  people: number | null;
+  extraBed: boolean;
+  /** Only when different from the party's hotel. */
+  hotelName: string | null;
+  /** YYYY-MM-DD, only when different from the party's dates. */
+  checkIn: string | null;
+  checkOut: string | null;
+  notes: string | null;
+}
+
+/** The fields of a room, in the order of the procedure / admin editor. */
+export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes"] as const;
+export type PartyRoomField = (typeof PARTY_ROOM_FIELDS)[number];
+
+/** One room in POST /api/admin/parties/rooms: omitted fields are empty (`extraBed` false) — the list is replaced. */
+export type PartyRoomInput = { [K in PartyRoomField]?: PartyRoom[K] | null };
+
+/** One party in POST /api/admin/parties/rooms: `rooms` is the party's complete new list (`[]` removes every room). */
+export interface PartyRoomsInput {
+  /** An existing party's name (any capitalisation / spacing). */
+  partyName: string;
+  rooms: PartyRoomInput[];
+}
+
+/** What happens to one room position (room 1, room 2, …) of a party. */
+export interface PartyRoomChange {
+  /** 0-based position in the party's list. */
+  index: number;
+  action: "add" | "update" | "remove" | "unchanged";
+  from: PartyRoom | null;
+  to: PartyRoom | null;
+  /** Fields that change (update only). */
+  changes?: Partial<Record<PartyRoomField, { from: unknown; to: unknown }>>;
+}
+
+export interface PartyRoomsResult {
+  /** Position in the request's `parties` array. */
+  index: number;
+  action: "update" | "unchanged" | "error";
+  /** The party as found: its spelling (most common among members), key and members on the guest list. */
+  party: { name: string; key: string; members: { id: string; firstName: string; lastName: string }[] } | null;
+  rooms: PartyRoomChange[];
+  /** Problems by field ("partyName", "rooms.1.people", "_" = the row). */
+  errors?: Record<string, string>;
+}
+
+export interface PartyRoomsResponse {
+  dryRun: boolean;
+  results: PartyRoomsResult[];
+  summary: { updated: number; unchanged: number; errors: number; roomsAdded: number; roomsUpdated: number; roomsRemoved: number };
+  /** Set when nothing was saved because a party has errors (HTTP 400). */
+  error?: string;
+}
+
 /** An admin API token as listed in /admin (the secret itself is only returned once, on creation). */
 export interface ApiTokenRecord {
   id: string;

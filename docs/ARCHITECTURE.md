@@ -84,6 +84,8 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }`; `409` login key taken (runs the upsert procedure, create only) |
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` (runs the upsert procedure with `id`; `409` login key taken) |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
+| `GET /api/admin/parties/rooms` | admin / token | → `{ rooms: { [partyKey]: PartyRoom[] } }` (read fresh) |
+| `POST /api/admin/parties/rooms` | admin / token | **The party rooms procedure.** `{ parties: PartyRoomsInput[] (1–200), dryRun?: boolean }` → `PartyRoomsResponse`; `200`, or `400` (nothing saved) when a party has errors and it wasn't a dry run. See **Party rooms** below |
 | `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
@@ -158,6 +160,49 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   run, mapped back to table rows by `index` (errors land on their cell); "Save N guests" re-sends the previewed
   parameters without `dryRun`, and only when the preview had no errors; any edit drops the preview. No API change.
 
+### Party rooms
+
+A party (guests sharing a party name, ignoring case / extra spaces) can have **several rooms** — "son + family + 2
+parents" = two rooms. Rooms belong to the party, not to a guest: table `party_rooms` (drizzle/0009, hand-written,
+idempotent) keyed by `party_key` = `partyKey(partyName)` (`src/lib/arrival.ts`), with `sort`, `room_number` (null = "to
+be assigned"), `occupants` (free text: "Ram, Priya + 2 kids"), `people`, `extra_bed`, and — only when different from the
+party's — `hotel_name` (display text, not linked to `hotels`), `check_in`, `check_out`, plus `notes`. A party with **no**
+rows keeps showing its members' own room fields (`guests.room_number` / `roommates` / `extra_bed`), so existing data is
+unchanged; accommodation notes like "3 adults, 2 rooms" are never parsed. Rows of a party whose name later changes are
+no longer shown (re-send them under the new name).
+
+One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
+session or API token), used by the admin "By party" editor and scripts alike:
+
+```jsonc
+// POST /api/admin/parties/rooms
+{ "dryRun": true, "parties": [
+  { "partyName": "The Sharma family", "rooms": [
+    { "roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true },
+    { "occupants": "Parents: Raghavan & Lakshmi", "people": 2, "checkIn": "2026-12-07" } ] } ] }
+// → 200
+{ "dryRun": true,
+  "results": [ { "index": 0, "action": "update",
+    "party": { "name": "The Sharma family", "key": "the sharma family", "members": [{ "id": "…", "firstName": "Ram", "lastName": "Sharma" }, …] },
+    "rooms": [ { "index": 0, "action": "add", "from": null, "to": { "roomNumber": "214", … } },
+               { "index": 1, "action": "add", "from": null, "to": { "roomNumber": null, … } } ] } ],
+  "summary": { "updated": 1, "unchanged": 0, "errors": 0, "roomsAdded": 2, "roomsUpdated": 0, "roomsRemoved": 0 } }
+```
+
+- `rooms` is the party's **complete new list** (in display order); `[]` removes every room (the party falls back to the
+  members' own rooms). Room fields: `roomNumber` (≤20), `occupants` (≤200), `people` (1–50), `extraBed`, `hotelName`,
+  `checkIn`/`checkOut` (`YYYY-MM-DD`, check-out ≥ check-in), `notes` (≤500); all optional, omitted = empty; unknown fields
+  are an error (`rooms.<i>.<field>`). Up to 20 rooms per party, 200 parties per request.
+- `partyName` must be an existing party (some guest has it, any capitalisation) — otherwise an error, so typos never
+  create orphan rooms; a party may appear once per request.
+- Results compare room by position (`add` / `update` with `changes` / `remove` / `unchanged`); the party's `action` is
+  `update`, `unchanged` or `error`. dryRun / all-or-nothing exactly like the guest upsert (one transaction; no write and no
+  `data_versions` bump on a dry run; any error → `400`, nothing saved).
+- Reads: `getPartyRooms(partyName)` (cache policy `partyRooms`, per party) for /accommodation and `listPartyRooms()`
+  (`allPartyRooms`) for /admin; both depend on the `party_rooms` stamp (trigger in drizzle/0009, `TRACKED_TABLES`).
+- Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
+  the guest's own room number, else the only room whose occupants name the guest's first name).
+
 ### Admin API tokens
 
 For programmatic callers (scripts, Claude via HTTP) that must prove admin rights without a browser session. Created
@@ -226,7 +271,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   which also matches the arrival line, e.g. "own way" or a flight number); a **By party** view (one card per party —
   guests without a party name are their own one-person cards, marked "(no party name)" — with members, "N on the list ·
   party size S" flagged "size differs" when they disagree (informative only), extra beds, the party's arrival and how many
-  members have notifications on; a party is shown when any member matches the filters). The guest form's party field
+  members have notifications on, and its **rooms** with an "Edit rooms" / "Add rooms" editor — see **Party rooms**; a
+  party is shown when any member matches the filters). The guest form's party field
   suggests existing parties ("The Sharma family (2)") and says "Joins …" / "Will join …" (different capitalisation →
   saved with the existing spelling) or "New party" so typos stand out.
 - **Arrival reminder**: recipients are the guests of parties that aren't done — admins are treated like everyone else
@@ -234,6 +280,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
   **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
   inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest.
+- **Rooms** on /accommodation: when the guest's party has party rooms, the card lists all of them ("Your party's
+  rooms", copy in `content/ui.json` → `accommodation`) instead of the guest's own Room / Sharing with / Extra bed lines.
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
@@ -258,4 +306,5 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).
 - Server data is read through a version-checked in-memory cache (`src/server/cache.ts`): each entry records the
   `data_versions` stamps (Postgres triggers bump them on any write, including direct SQL) and a max age per policy.
-  One small query per request validates entries. A new deployment starts with empty caches.
+  One small query per request validates entries. A new deployment starts with empty caches. Tracked tables: `events`,
+  `guests`, `hotels`, `notifications`, `party_rooms`, `push_subscriptions`.

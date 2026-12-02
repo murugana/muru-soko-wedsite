@@ -1,9 +1,11 @@
 import { ContentPageView, loadPage, pageMetadata } from "@/components/ContentPage";
 import { OrnamentRule } from "@/components/ornaments";
-import { partyLabel } from "@/lib/arrival";
-import { getSite } from "@/lib/content";
+import { partyLabel, peopleLabel } from "@/lib/arrival";
+import { getSite, getUi } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
+import { fill, ownRoomIndex } from "@/lib/party-rooms";
 import { requireGuest } from "@/lib/session";
+import { getPartyRooms } from "@/server/party-rooms";
 
 export const generateMetadata = () => pageMetadata("accommodation");
 
@@ -16,14 +18,18 @@ function formatDate(d: string | null): string | null {
 }
 
 export default async function AccommodationPage() {
-  const [page, site, guest] = await Promise.all([loadPage("accommodation"), getSite(), requireGuest()]);
+  const [page, site, ui, guest] = await Promise.all([loadPage("accommodation"), getSite(), getUi(), requireGuest()]);
   const a = guest.accommodation;
+  // Several rooms for the party (party rooms); none → the guest's own room fields, as before.
+  const rooms = await getPartyRooms(guest.partyName);
+  const own = ownRoomIndex(rooms, guest);
+  const copy = ui.accommodation;
   const checkOut = formatDate(a.checkOut);
   const rows: [string, string | null][] = [
     ["Party", partyLabel(guest.partyName, guest.partySize)],
-    ["Room", a.roomNumber],
-    ["Sharing with", a.roommates],
-    ["Extra bed", a.extraBed ? "Yes" : null],
+    ["Room", rooms.length ? null : a.roomNumber],
+    ["Sharing with", rooms.length ? null : a.roommates],
+    ["Extra bed", !rooms.length && a.extraBed ? "Yes" : null],
     ["Check-in", formatDate(a.checkIn)],
     ["Check-out", checkOut && site.checkOutTime ? `${checkOut}, ${site.checkOutTime}` : checkOut],
   ];
@@ -31,15 +37,54 @@ export default async function AccommodationPage() {
   const info = a.hotel ?? null;
   const mapLink = info ? hotelMapLink(info) : null;
 
+  const roomList = rooms.length ? (
+    <section data-testid="party-rooms" aria-labelledby="party-rooms-title" className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-left">
+      <h3 id="party-rooms-title" className="label text-center">
+        {copy.roomsTitle}
+      </h3>
+      <ul className="mt-4 grid gap-3">
+        {rooms.map((r, i) => {
+          const isOwn = i === own;
+          const details = [r.people ? peopleLabel(r.people) : null, r.extraBed ? copy.extraBed : null].filter(Boolean).join(" · ");
+          const otherHotel = r.hotelName && r.hotelName.toLowerCase() !== (hotel ?? "").toLowerCase() ? r.hotelName : null;
+          const dates = [
+            r.checkIn && r.checkIn !== a.checkIn ? formatDate(r.checkIn) : null,
+            r.checkOut && r.checkOut !== a.checkOut ? formatDate(r.checkOut) : null,
+          ];
+          return (
+            <li
+              key={i}
+              data-testid="party-room"
+              data-room-number={r.roomNumber ?? ""}
+              data-own={isOwn ? "true" : undefined}
+              aria-current={isOwn ? "true" : undefined}
+              className={`border px-4 py-3 ${isOwn ? "border-[var(--line)] bg-[rgba(255,250,240,0.6)]" : "border-[var(--line-soft)]"}`}
+            >
+              <p className="flex flex-wrap items-center justify-between gap-2 text-lg">
+                <span className={r.roomNumber ? "tabular-nums" : "italic"}>{r.roomNumber ? fill(copy.room, { number: r.roomNumber }) : copy.roomUnassigned}</span>
+                {isOwn ? <span className="chip">{copy.yourRoom}</span> : null}
+              </p>
+              {r.occupants ? <p>{r.occupants}</p> : null}
+              {details ? <p className="text-ink-soft">{details}</p> : null}
+              {otherHotel ? <p className="text-ink-soft">{otherHotel}</p> : null}
+              {dates[0] || dates[1] ? <p className="text-ink-soft">{[dates[0], dates[1]].map((d) => d ?? "…").join(" – ")}</p> : null}
+              {r.notes ? <p className="text-ink-soft italic">{r.notes}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ) : null;
+
   const details = (
     <section data-testid="accommodation-details" aria-labelledby="stay-title" className="card card-framed px-6 py-9 text-center sm:px-12">
       <p className="eyebrow">Your stay</p>
-      {hotel ? (
+      {hotel || rooms.length ? (
         <>
           <h2 id="stay-title" className="mt-3 text-3xl font-normal">
-            {hotel}
+            {hotel ?? copy.noHotel}
           </h2>
-          {a.stayingOnProperty ? (
+          {!hotel ? null : a.stayingOnProperty ? (
             <p className="mt-1 text-ink-soft italic">At the wedding resort — everything is a short walk away.</p>
           ) : (
             <p className="mt-1 text-ink-soft italic">Shuttles will take you to and from each event.</p>
@@ -70,6 +115,7 @@ export default async function AccommodationPage() {
                 </div>
               ))}
           </dl>
+          {roomList}
           {a.notes ? <p className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-ink-soft italic">{a.notes}</p> : null}
         </>
       ) : (

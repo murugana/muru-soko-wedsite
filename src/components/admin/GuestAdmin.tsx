@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, type GuestFormValues } from "@/lib/admin-forms";
 import { partyHint, partyOptions, type PartyOption } from "@/lib/guest-groups";
-import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse } from "@/lib/types";
+import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom } from "@/lib/types";
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
 
@@ -34,12 +34,15 @@ export function GuestManager({
   hotelNames = [],
   timeZone = "Asia/Kolkata",
   reminderDefaults,
+  partyRooms,
 }: {
   guests: GuestRecord[];
   hotelNames?: string[];
   timeZone?: string;
   /** Default title / message of "Remind missing guests" (content/ui.json). */
   reminderDefaults?: ReminderDefaults;
+  /** Every party's rooms by party key ("By party" view). */
+  partyRooms?: Record<string, PartyRoom[]>;
 }) {
   // null = the form adds a new guest; otherwise it edits this one.
   const [editing, setEditing] = useState<GuestRecord | null>(null);
@@ -49,6 +52,7 @@ export function GuestManager({
         guests={guests}
         timeZone={timeZone}
         reminderDefaults={reminderDefaults}
+        partyRooms={partyRooms}
         onEdit={(g) => {
           setEditing(g);
           document.getElementById("guest-form-section")?.scrollIntoView?.();

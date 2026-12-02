@@ -80,6 +80,39 @@ export const guests = pgTable(
   (t) => [uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4)],
 );
 
+/**
+ * Rooms of a party (household): a party can have several rooms (e.g. the son's family in one, the parents in another).
+ * Rooms belong to the party, not to a guest: `party_key` is the party name ignoring case and extra spaces (`partyKey()`
+ * in src/lib/arrival.ts), the same key that groups guests into parties. A party without rows here falls back to its
+ * members' own room fields (guests.room_number, roommates, extra_bed). Written only by the party rooms procedure
+ * (POST /api/admin/parties/rooms), which replaces a party's whole list. `sort` = order shown (0-based).
+ * Hand-written migration: drizzle/0009_party_rooms.sql (data_versions trigger included).
+ */
+export const partyRooms = pgTable(
+  "party_rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partyKey: text("party_key").notNull(),
+    sort: integer("sort").notNull().default(0),
+    /** null = not assigned yet ("Room to be assigned"). */
+    roomNumber: text("room_number"),
+    /** Who's in it, free text: "Ram, Priya + 2 kids". */
+    occupants: text("occupants"),
+    /** Number of people in the room. */
+    people: integer("people"),
+    extraBed: boolean("extra_bed").notNull().default(false),
+    /** Only when different from the party's hotel (free text, display only). */
+    hotelName: text("hotel_name"),
+    checkIn: date("check_in", { mode: "string" }),
+    checkOut: date("check_out", { mode: "string" }),
+    notes: text("notes"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("party_rooms_party_key_idx").on(t.partyKey, t.sort)],
+);
+export type PartyRoomRow = typeof partyRooms.$inferSelect;
+
 export const events = pgTable(
   "events",
   {

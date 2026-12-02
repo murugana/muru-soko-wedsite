@@ -38,5 +38,13 @@
     "partyDoneSelf": "{name} told us your party will make its own way. If you're flying in, add your own flight below.",
     "reminderTitle": "When do you land?",
     "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way."
+  },
+  "accommodation": {
+    "roomsTitle": "Your party's rooms",
+    "room": "Room {number}",
+    "roomUnassigned": "Room to be assigned",
+    "yourRoom": "Your room",
+    "extraBed": "Extra bed",
+    "noHotel": "Your rooms"
   }
 }

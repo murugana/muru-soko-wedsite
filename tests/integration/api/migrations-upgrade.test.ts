@@ -105,6 +105,36 @@ describe("0007_arrival_self_and_recipients on existing data", () => {
   });
 });
 
+describe("0009_party_rooms on existing data", () => {
+  it("adds an empty party_rooms table with a data_versions trigger, leaves guests' own rooms alone, and is idempotent", async () => {
+    const before = migrations.filter((f) => f < "0009");
+    const db = new PGlite();
+    for (const f of before) await apply(db, f);
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,room_number,party_name,party_size,accommodation_notes)
+      values ('a','A','a','1111','1111','101','The A family',5,'3 adults, 2 rooms')`);
+    const file = migrations.find((f) => f.startsWith("0009"))!;
+    await apply(db, file);
+    await apply(db, file); // safe to run twice
+    expect(await rows(db, "select room_number, party_name, party_size, accommodation_notes from guests")).toEqual([
+      { room_number: "101", party_name: "The A family", party_size: 5, accommodation_notes: "3 adults, 2 rooms" },
+    ]);
+    expect(await rows(db, "select * from party_rooms")).toEqual([]);
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'party_rooms'"))[0].version);
+    const v0 = await version();
+    await db.exec(`insert into party_rooms (party_key, room_number, people) values ('the a family', '101', 3), ('the a family', null, 2)`);
+    const v1 = await version();
+    expect(v1).toBeGreaterThan(v0);
+    // One bump per statement (statement-level trigger), also for updates, deletes and truncate.
+    expect(v1).toBe(v0 + 1);
+    await db.exec(`update party_rooms set extra_bed = true; delete from party_rooms where room_number is null; truncate party_rooms`);
+    expect(await version()).toBe(v1 + 3);
+    expect(await rows(db, "select tgname from pg_trigger where tgname like 'party_rooms%' order by tgname")).toEqual([
+      { tgname: "party_rooms_bump_data_version" },
+      { tgname: "party_rooms_truncate_bump_data_version" },
+    ]);
+  });
+});
+
 describe("0005_party_and_arrival on existing data", () => {
   it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
     const db = await dbAt("0004");
