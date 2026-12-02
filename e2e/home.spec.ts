@@ -123,6 +123,14 @@ test.describe("home", () => {
     await expect(muhurtham.getByRole("link", { name: /^Add to calendar/ })).toHaveAttribute("href", "/calendar/muhurtham");
   });
 
+  test("the greeting uses only the first word of the first name (no middle name or initial)", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ firstName: "Aparna J" });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    await expect(page.getByText("Vanakkam, Aparna", { exact: true })).toBeVisible();
+    await expect(page.getByText("Vanakkam, Aparna J")).toHaveCount(0);
+  });
+
   test("calendar download works for one event and for all", async ({ page }) => {
     const one = await page.request.get("/calendar/muhurtham");
     expect(one.status()).toBe(200);

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { greetingName } from "@/lib/names";
 import { ArrivalBanner } from "@/components/ArrivalBanner";
 import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
@@ -56,7 +57,7 @@ export default async function HomePage() {
             </>
           )}
         </p>
-        <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: guest.firstName })}</p>
+        <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: greetingName(guest.firstName) })}</p>
       </section>
 
       {/* Seattle ↔ Chennai artwork band */}
