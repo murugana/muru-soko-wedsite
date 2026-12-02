@@ -86,8 +86,10 @@ test.describe("admin events (UI)", () => {
 
     // Unpublish → disappears for the guest, stays (as Draft) for the admin.
     await page.getByRole("button", { name: `Edit ${title2}` }).click();
-    await page.getByTestId("admin-event-form").getByLabel("Published").uncheck();
-    await page.getByTestId("admin-event-form").getByRole("button", { name: "Save changes" }).click();
+    const unpublishForm = page.getByTestId("admin-event-form");
+    await expect(unpublishForm).toHaveAttribute("aria-label", `Edit ${title2}`);
+    await unpublishForm.getByLabel("Published").uncheck();
+    await unpublishForm.getByRole("button", { name: "Save changes" }).click();
     await expect(page.locator("li", { hasText: title2 }).getByText("Draft")).toBeVisible();
     await gp.reload();
     await expect(gp.locator('[data-testid="event-card"]', { hasText: title2 })).toHaveCount(0);

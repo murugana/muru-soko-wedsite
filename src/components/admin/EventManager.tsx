@@ -74,7 +74,8 @@ export function EventManager({ events, timeZone }: { events: WeddingEvent[]; tim
             <div className="flex shrink-0 gap-2">
               <button type="button" className="btn btn-outline btn-sm" onClick={() => {
                   setEditing(e);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  // No explicit behavior: follow the CSS scroll-behavior (smooth, but instant with prefers-reduced-motion).
+                  window.scrollTo({ top: 0 });
                 }} aria-label={`Edit ${e.title}`}>
                 Edit
               </button>

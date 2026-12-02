@@ -34,6 +34,11 @@ export default defineConfig({
     screenshot: "only-on-failure",
     timezoneId: "America/Los_Angeles",
     locale: "en-US",
+    // globals.css sets `html { scroll-behavior: smooth }` (off under prefers-reduced-motion). WebKit honours it for
+    // Playwright's own scroll-into-view and focus scrolling, so the page is still moving when the click lands:
+    // mousedown and mouseup hit different elements, no `click` fires, and e.g. "Create event" silently does
+    // nothing (CI, iphone on WebKit). Reduced motion makes every scroll instant; the site already supports it.
+    reducedMotion: "reduce",
   },
   projects: [
     {
