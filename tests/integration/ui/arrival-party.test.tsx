@@ -103,9 +103,12 @@ describe("ArrivalBanner", () => {
 
 describe("admin guests: party fields", () => {
   it("GuestForm posts party name, size and extra bed", async () => {
-    fetchMock.mockResolvedValue(json({ guest: {} }, 201));
+    fetchMock.mockResolvedValue(
+      json({ dryRun: false, results: [{ index: 0, action: "create", guestId: "g1", login: null }], summary: { created: 1, updated: 0, unchanged: 0, errors: 0 } }),
+    );
     const user = userEvent.setup();
     render(<GuestForm />);
+    await waitFor(() => expect(screen.getByTestId("admin-guest-form")).toHaveAttribute("data-hydrated", "true"));
     await user.type(screen.getByLabelText("First name"), "Asha");
     await user.type(screen.getByLabelText("Last name"), "Raman");
     await user.type(screen.getByLabelText(/^Phone/), "+91 98400 12345");
@@ -114,10 +117,10 @@ describe("admin guests: party fields", () => {
     await user.click(screen.getByLabelText("Extra bed"));
     await user.click(screen.getByRole("button", { name: "Add guest" }));
     await screen.findByRole("status");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).guests[0]).toMatchObject({
       partyName: "The Raman family",
       partySize: 3,
-      accommodation: { extraBed: true },
+      extraBed: true,
     });
   });
 

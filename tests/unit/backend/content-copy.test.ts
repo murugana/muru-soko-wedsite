@@ -7,7 +7,7 @@ const FORBIDDEN = ["Fortune ECR", "Kolam"];
 function files(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
-    return e.isDirectory() ? files(p) : /\.(json|md|csv)$/.test(e.name) ? [p] : [];
+    return e.isDirectory() ? files(p) : /\.(json|md|csv|tsv)$/.test(e.name) ? [p] : [];
   });
 }
 

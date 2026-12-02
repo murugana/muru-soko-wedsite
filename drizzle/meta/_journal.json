@@ -43,6 +43,13 @@
       "when": 1796200155796,
       "tag": "0005_party_and_arrival",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796208531935,
+      "tag": "0006_api_tokens",
+      "breakpoints": true
     }
   ]
 }

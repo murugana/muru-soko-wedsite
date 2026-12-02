@@ -18,7 +18,7 @@ import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { GET as eventsRoute } from "@/app/api/events/route";
 import { PATCH as patchEvent } from "@/app/api/admin/events/[id]/route";
-import { POST as importGuests } from "@/app/api/admin/guests/import/route";
+import { POST as upsertGuests } from "@/app/api/admin/guests/upsert/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { GET as calendar } from "@/app/calendar/[slug]/route";
 import type { WeddingEvent } from "@/lib/types";
@@ -52,12 +52,11 @@ describe("invite-only events (seeded Mehendi)", () => {
     await seedEventsIfEmpty(await getDb());
     setPushSender(sender);
     admin = await loginAs("Admin");
-    const csv = [
-      "firstName,lastName,phone,role,tags",
-      'Mira,Invited,+15550004321,guest,"family, Mehendi"',
-      "Ulla,Uninvited,+15550008765,guest,friends",
-    ].join("\n");
-    const imported = await importGuests(req("POST", "/api/admin/guests/import", { cookie: admin, body: { csv } }));
+    const guests = [
+      { firstName: "Mira", lastName: "Invited", phone: "+15550004321", tags: ["family", "Mehendi"] },
+      { firstName: "Ulla", lastName: "Uninvited", phone: "+15550008765", tags: ["friends"] },
+    ];
+    const imported = await upsertGuests(req("POST", "/api/admin/guests/upsert", { cookie: admin, body: { guests } }));
     expect(imported.status).toBe(200);
     invited = await loginAs("Invited", "4321");
     uninvited = await loginAs("Uninvited", "8765");

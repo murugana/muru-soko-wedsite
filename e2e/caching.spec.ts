@@ -1,4 +1,4 @@
-import { expect, loginViaApi, test, toCsv } from "./support/fixtures";
+import { expect, loginViaApi, test, toUpsertGuests } from "./support/fixtures";
 
 const STATIC_PAGES = ["/travel", "/packing", "/activities", "/gifts", "/transport"];
 
@@ -62,8 +62,8 @@ test.describe("static content pages + login gate", () => {
     await page.reload(); // second read is served from the data cache
     await expect(page.getByTestId("accommodation-details")).toContainText("101");
 
-    // Admin changes the room (CSV import upserts the same guest).
-    const r = await admin.post("/api/admin/guests/import", { data: { csv: toCsv([{ ...g, roomNumber: "742" }]) } });
+    // Admin changes the room (the upsert procedure updates the same guest).
+    const r = await admin.post("/api/admin/guests/upsert", { data: { guests: toUpsertGuests([{ ...g, roomNumber: "742" }]) } });
     expect(r.ok()).toBe(true);
     await page.reload();
     await expect(page.getByTestId("accommodation-details")).toContainText("742");

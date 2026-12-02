@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
 import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName } from "@/lib/arrival";
-import { digitsOnly } from "./normalize";
+import { digitsOnly, normalizeLastName } from "./normalize";
 
 const isoDateTime = z
   .string()
@@ -106,7 +106,7 @@ const accommodationSchema = z
 const partyName = z.string().max(200, "Party name is too long").nullable().transform(normalizePartyName).optional();
 export const MAX_PARTY_SIZE = 50;
 const partySize = z
-  .number({ message: "Number of people must be a whole number" })
+  .number({ message: "Number of people (partySize) must be a whole number" })
   .int("Number of people must be a whole number")
   .min(1, "Number of people must be at least 1")
   .max(MAX_PARTY_SIZE, `Number of people must be at most ${MAX_PARTY_SIZE}`)
@@ -237,4 +237,86 @@ export const pushSubscribeSchema = z.object({
 
 export const pushUnsubscribeSchema = z.object({ endpoint: z.string().min(1).max(2000) });
 
-export const importSchema = z.object({ csv: z.string().min(1, "CSV is empty").max(2_000_000) });
+// ---------------------------------------------------------------------------------------------
+// Guest upsert procedure (POST /api/admin/guests/upsert). One flat object per guest; every field is a named
+// parameter. Omitted = unchanged (default for a new guest); null = clear. Unknown fields are rejected.
+
+/** Text field that may be cleared: trimmed, blank/null → null; omitted stays undefined. */
+const clearableText = (max: number, label: string) =>
+  z
+    .string({ message: `${label} must be text or null` })
+    .trim()
+    .max(max, `${label} is too long`)
+    .nullable()
+    .transform((v) => (v ? v : null))
+    .optional();
+const clearableBool = (label: string) =>
+  z.boolean({ message: `${label} must be true or false (yes / no)` }).nullable().optional();
+const clearableDate = (label: string) =>
+  z
+    .string({ message: `${label} must be a date like 2026-12-08` })
+    .trim()
+    .nullable()
+    .transform((v) => (v ? v : null))
+    .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), `${label} must be a date like 2026-12-08`)
+    .optional();
+
+export const MAX_UPSERT_GUESTS = 500;
+
+export const guestUpsertItemSchema = z
+  .object({
+    id: z
+      .string({ message: "id must be a guest id" })
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "id must be a guest id")
+      .optional(),
+    firstName: z.string({ message: "First name must be text" }).trim().min(1, "First name can't be empty").max(100, "First name is too long").optional(),
+    lastName: z
+      .string({ message: "Last name must be text" })
+      .trim()
+      .min(1, "Last name can't be empty")
+      .max(100, "Last name is too long")
+      .refine((v) => normalizeLastName(v) !== "", "Last name must contain letters")
+      .optional(),
+    phone: z
+      .string({ message: "Phone must be text" })
+      .trim()
+      .max(40, "Phone is too long")
+      .refine((p) => digitsOnly(p).length >= 4, "Phone must contain at least 4 digits")
+      .optional(),
+    role: z.enum(["guest", "admin"], { message: 'Role must be "guest" or "admin"' }).optional(),
+    tags: z
+      .array(z.string({ message: "Each tag must be text" }).trim().min(1, "Tags can't be empty").max(50, "A tag is too long"), {
+        message: "Tags must be a list of words",
+      })
+      .max(50, "Too many tags")
+      .nullable()
+      .transform((tags) => [...new Set((tags ?? []).map((t) => t.toLowerCase()))])
+      .optional(),
+    hotelName: clearableText(200, "Hotel"),
+    stayingOnProperty: clearableBool("stayingOnProperty"),
+    roomNumber: clearableText(100, "Room number"),
+    roommates: clearableText(2000, "Roommates"),
+    checkIn: clearableDate("Check-in"),
+    checkOut: clearableDate("Check-out"),
+    notes: clearableText(2000, "Notes"),
+    partyName,
+    partySize,
+    extraBed: clearableBool("extraBed"),
+  })
+  .strict();
+export type GuestUpsertItem = z.infer<typeof guestUpsertItemSchema>;
+
+export const guestUpsertBodySchema = z
+  .object({
+    guests: z
+      .array(z.unknown(), { message: "guests must be a list of guest objects" })
+      .min(1, "Send at least one guest")
+      .max(MAX_UPSERT_GUESTS, `At most ${MAX_UPSERT_GUESTS} guests per request`),
+    dryRun: z.boolean({ message: "dryRun must be true or false" }).optional(),
+  })
+  .strict();
+
+/** Admin API token creation. */
+export const apiTokenCreateSchema = z.object({
+  name: z.string({ message: "Name is required" }).trim().min(1, "Name is required").max(100, "Name is too long"),
+});

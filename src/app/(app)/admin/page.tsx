@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { EventManager } from "@/components/admin/EventManager";
-import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
+import { ApiTokens } from "@/components/admin/ApiTokens";
+import { GuestBulk, GuestManager } from "@/components/admin/GuestAdmin";
 import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
@@ -13,30 +14,32 @@ import { getSite } from "@/lib/content";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
+import { listApiTokens } from "@/server/api-tokens";
 import { listAllEvents, listGuests, listHotels, listNotifications } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
 
-async function csvHeader(): Promise<string> {
+/** The documented example for "Add or update many guests" (header row + sample rows, TAB-separated). */
+async function sampleRows(): Promise<string> {
   try {
-    const raw = await fs.readFile(path.join(process.cwd(), "content/seed/guests.sample.csv"), "utf8");
-    return raw.split(/\r?\n/)[0];
+    return (await fs.readFile(path.join(process.cwd(), "content/seed/guests.sample.tsv"), "utf8")).trim();
   } catch {
-    return "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
+    return "";
   }
 }
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, events, guests, hotels, notifications, header, myDevices, totalDevices] = await Promise.all([
+  const [site, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
     getSite(),
     listAllEvents(),
     listGuests(),
     listHotels(),
     listNotifications(50),
-    csvHeader(),
+    sampleRows(),
     countDevices(admin.id),
     countAllDevices(),
+    listApiTokens(),
   ]);
 
   // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
@@ -91,18 +94,12 @@ export default async function AdminPage() {
               label: "Guests",
               content: (
                 <div className="grid gap-10">
-                  <GuestList guests={guests} timeZone={site.timezone} />
-                  <section className="card p-5 sm:p-8" aria-labelledby="add-guest-title">
-                    <h2 id="add-guest-title" className="mb-5 text-2xl">
-                      Add a guest
+                  <GuestManager guests={guests} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} />
+                  <section className="card p-5 sm:p-8" aria-labelledby="bulk-title">
+                    <h2 id="bulk-title" className="mb-5 text-2xl">
+                      Add or update many guests
                     </h2>
-                    <GuestForm hotelNames={hotels.map((h) => h.name)} />
-                  </section>
-                  <section className="card p-5 sm:p-8" aria-labelledby="import-title">
-                    <h2 id="import-title" className="mb-5 text-2xl">
-                      Import from CSV
-                    </h2>
-                    <GuestImport sampleHeader={header} />
+                    <GuestBulk example={example} />
                   </section>
                 </div>
               ),
@@ -112,12 +109,20 @@ export default async function AdminPage() {
               id: "test",
               label: "Test",
               content: (
-                <TestTools
-                  myDevices={myDevices}
-                  totalDevices={totalDevices}
-                  schedule={reminderSchedule(events)}
-                  timeZone={site.timezone}
-                />
+                <div className="grid gap-10">
+                  <TestTools
+                    myDevices={myDevices}
+                    totalDevices={totalDevices}
+                    schedule={reminderSchedule(events)}
+                    timeZone={site.timezone}
+                  />
+                  <section className="card p-5 sm:p-8" aria-labelledby="api-access-title">
+                    <h2 id="api-access-title" className="mb-5 text-2xl">
+                      API access
+                    </h2>
+                    <ApiTokens tokens={tokens} timeZone={site.timezone} />
+                  </section>
+                </div>
               ),
             },
           ]}

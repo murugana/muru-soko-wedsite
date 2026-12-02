@@ -26,11 +26,12 @@ content/
                          packing, activities, gifts, transport
   seed/events.json       initial events, loaded into the DB by `npm run db:seed` (afterwards events are
                          managed in the admin UI / DB — the site never reads this file at runtime)
-  seed/guests.sample.csv guest import format (same format the admin CSV import accepts)
+  seed/guests.sample.tsv documented example for "Add or update many guests" (header row = the upsert parameter names)
 public/images/           artwork & photos
 ```
 
-Real guest lists (names + phones) are **not** committed; admins import them via the admin UI (CSV paste).
+Real guest lists (names + phones) are **not** committed; admins enter them in the admin UI (Guests tab) or call the
+guest upsert procedure over HTTP (see **Guest upsert procedure** below).
 
 ## Ownership (avoid editing another area's files)
 
@@ -59,7 +60,8 @@ Pages call these directly for fast server rendering. Client components mutate vi
 ## HTTP API
 
 All JSON. Errors: `{ error: string, issues?: Record<string,string> }`. Admin routes return 401 when not
-logged in and 403 for non-admins.
+logged in and 403 for non-admins. Every `/api/admin/*` route (except token management) also accepts
+`Authorization: Bearer <admin API token>` instead of the session cookie — see **Admin API tokens**.
 
 | Method & path | Auth | Body → Response |
 | --- | --- | --- |
@@ -78,19 +80,78 @@ logged in and 403 for non-admins.
 | `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`) |
 | `DELETE /api/admin/events/:id` | admin | → `204` |
 | `GET /api/admin/guests` | admin | → `{ guests: GuestRecord[] }` |
-| `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }` |
-| `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` |
+| `POST /api/admin/guests/upsert` | admin / token | **The guest procedure.** `{ guests: GuestUpsertInput[] (1–500), dryRun?: boolean }` → `GuestUpsertResponse`; `200`, or `400` (nothing saved) when a row has errors and it wasn't a dry run. See below |
+| `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }`; `409` login key taken (runs the upsert procedure, create only) |
+| `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` (runs the upsert procedure with `id`; `409` login key taken) |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
 | `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
 | `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
-| `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
+| `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
+| `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
+| `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
 | `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
 ("state change → phone"). Clients also refetch on focus/visibility so open screens stay current.
+
+### Guest upsert procedure
+
+One well-defined procedure creates and updates guests — used identically by the admin Guests tab (single form and
+"Add or update many guests"), scripts and Claude via HTTP. Core: `upsertGuests()` in `src/server/guest-upsert.ts`;
+parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertItemSchema` (`src/server/validation.ts`).
+
+```jsonc
+// POST /api/admin/guests/upsert
+{ "dryRun": true, "guests": [
+  { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "tags": ["family"],
+    "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214" },
+  { "lastName": "Guest", "phone": "0000", "roomNumber": null }
+] }
+// → 200
+{ "dryRun": true,
+  "results": [
+    { "index": 0, "action": "create", "login": { "lastName": "Raman", "phoneLast4": "2345" },
+      "hotel": { "name": "Fortune Beach Resort, ECR Chennai", "status": "existing" },
+      "changes": { "firstName": { "from": null, "to": "Asha" }, "roomNumber": { "from": null, "to": "214" }, … } },
+    { "index": 1, "action": "update", "guestId": "…", "login": { "lastName": "Guest", "phoneLast4": "0000" },
+      "changes": { "roomNumber": { "from": "101", "to": null } } } ],
+  "summary": { "created": 1, "updated": 1, "unchanged": 0, "errors": 0 } }
+```
+
+- **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
+  (`guest`/`admin`), `tags` (string[]), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
+  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, and optional `id`.
+- **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
+  guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
+  login key bumps `token_version` (signs the guest out) and must not collide with another guest.
+- **Fields**: omitted = unchanged (a new guest gets the default: role guest, no tags, `false`, empty); `null` = clear.
+  `firstName` is required for a new guest. Tags are lower-cased and de-duplicated.
+- **Results**: `action` = `create` | `update` | `unchanged` | `error`; `changes` lists only fields that really change
+  (`from` → `to`); `errors` maps field → message (`_` = the row). Rows of one request that share a login key (or
+  target the same guest) → `error` on the later row.
+- **Hotels**: matched case-insensitively by the `link_guest_hotel` trigger; `hotel.status` says `existing` or `new`
+  (a new name creates a bare hotel on save — never in a dry run).
+- **dryRun / all-or-nothing**: planning and writing run in one transaction. `dryRun: true` writes nothing (no guests,
+  no hotels, no `data_versions` bump). Without it, if any row has an error nothing is written and the response is
+  `400` with the same per-row results plus `error`. So a preview that passed is exactly what gets applied.
+
+### Admin API tokens
+
+For programmatic callers (scripts, Claude via HTTP) that must prove admin rights without a browser session. Created
+in **/admin → Test → API access** (`ApiTokens`), table `api_tokens` (drizzle/0006): `guest_id` (→ guests, cascade),
+`name`, `token_hash` (SHA-256 hex; the secret is never stored), `prefix` (first 12 characters, for display),
+`created_at`, `last_used_at`, `revoked_at`. Tokens look like `mst_` + 43 base64url characters (256 random bits).
+
+- `requireAdmin(req)` (`src/server/auth.ts`) accepts `Authorization: Bearer <token>`: the hash is looked up (and
+  compared in constant time); valid only if not revoked **and** the linked guest still exists with role `admin` at
+  request time (demoting the admin → `403` immediately; deleting them deletes their tokens). `last_used_at` is updated.
+  Unknown / malformed / revoked → `401`, recorded in `login_attempts` (bucket `(api-token)`) so failed bearer attempts
+  share the login rate limit (10 failures / 15 min / IP → `429`). Never cached (no `data_versions` trigger needed).
+- Only admin routes accept bearer tokens (`requireGuest` never does), so a token can't act as a guest session.
+  Token management (`/api/admin/tokens*`) requires the browser session: a token can't list or mint tokens.
 
 ### Push payload
 
@@ -106,7 +167,7 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
 - **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all.
   Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
-  created by tagging guests (Guests tab or CSV import).
+  created by tagging guests (Guests tab or the upsert procedure).
   Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
   not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
 - **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
@@ -121,11 +182,12 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 - **Hotels**: table `hotels` (name, address, Google Maps link, latitude/longitude, phone). A guest links to a hotel by
   name: `guests.hotel_name` is a foreign key to `hotels.name` (ON UPDATE CASCADE, ON DELETE SET NULL). A Postgres
   trigger (`link_guest_hotel`, drizzle/0003) trims the name, matches an existing hotel case-insensitively, or creates
-  a bare hotel row, so the CSV import, the admin form and direct edits in the Supabase dashboard all link the same way.
+  a bare hotel row, so the upsert procedure (admin forms, bulk entry, API) and direct edits in the Supabase dashboard all
+  link the same way.
   The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
   filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
-- **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, CSV columns
-  `partyName,partySize,extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
+- **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, upsert parameters
+  `partyName`, `partySize`, `extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
   (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built). Members of a party share its name (compared ignoring
   case and extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has arrival details the party is
   done. While it isn't, the home page shows a banner linking to `/travel#arrival` (admins too, for their own party).

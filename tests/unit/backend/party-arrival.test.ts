@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGuestCsv } from "@/server/guests";
-import { arrivalSchema, guestCreateSchema, guestPatchSchema } from "@/server/validation";
-
-const OLD_HEADER = "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
-const NEW_HEADER = `${OLD_HEADER},partyName,partySize,extraBed`;
+import { arrivalSchema, guestCreateSchema, guestPatchSchema, guestUpsertItemSchema } from "@/server/validation";
 
 describe("arrivalSchema", () => {
   it("normalises the flight number and the time to UTC", () => {
@@ -54,29 +50,21 @@ describe("guest schemas: party fields", () => {
   });
 });
 
-describe("parseGuestCsv: party columns", () => {
-  it("reads partyName, partySize and extraBed", () => {
-    const csv = `${NEW_HEADER}\nAsha,Raman,+919840012345,,,,no,,,,,,"  The Raman  family",3,yes\nBen,Lee,+12065550100,,,,no,,,,,,,,`;
-    const { rows, errors } = parseGuestCsv(csv);
-    expect(errors).toEqual([]);
-    expect(rows[0].values).toMatchObject({ partyName: "The Raman family", partySize: 3, extraBed: true });
-    expect(rows[1].values).toMatchObject({ partyName: null, partySize: null, extraBed: false });
+describe("guestUpsertItemSchema: party fields", () => {
+  const base = { firstName: "A", lastName: "B", phone: "1234" };
+
+  it("normalises the party name and keeps omitted fields omitted", () => {
+    const g = guestUpsertItemSchema.parse({ ...base, partyName: "  The Raman  family", partySize: 3, extraBed: true });
+    expect(g).toMatchObject({ partyName: "The Raman family", partySize: 3, extraBed: true });
+    const omitted = guestUpsertItemSchema.parse(base);
+    expect(omitted).not.toHaveProperty("partyName");
+    expect(omitted).not.toHaveProperty("partySize");
+    expect(omitted).not.toHaveProperty("extraBed");
+    expect(guestUpsertItemSchema.parse({ ...base, partyName: null, partySize: null, extraBed: null })).toMatchObject({ partyName: null, partySize: null, extraBed: null });
   });
 
-  it("still accepts an old CSV without the new columns and leaves those fields out", () => {
-    const { rows, errors } = parseGuestCsv(`${OLD_HEADER}\nAsha,Raman,+919840012345,,family,Taj,no,1,,2026-12-08,2026-12-11,`);
-    expect(errors).toEqual([]);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].values).not.toHaveProperty("partyName");
-    expect(rows[0].values).not.toHaveProperty("partySize");
-    expect(rows[0].values).not.toHaveProperty("extraBed");
-  });
-
-  it("reports bad party sizes and extra-bed values per row", () => {
-    const csv = `${NEW_HEADER}\nA,One,1111,,,,no,,,,,,P,0,no\nB,Two,2222,,,,no,,,,,,P,two,maybe`;
-    const { rows, errors } = parseGuestCsv(csv);
-    expect(rows).toHaveLength(0);
-    expect(errors[0]).toMatch(/Row 2 .*partySize must be a whole number from 1 to 50/);
-    expect(errors[1]).toMatch(/Row 3 .*partySize.*extraBed must be true or false/);
+  it("rejects bad party sizes and extra-bed values", () => {
+    for (const partySize of [0, 2.5, 51, "two"]) expect(guestUpsertItemSchema.safeParse({ ...base, partySize }).success, String(partySize)).toBe(false);
+    expect(guestUpsertItemSchema.safeParse({ ...base, extraBed: "maybe" }).success).toBe(false);
   });
 });

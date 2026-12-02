@@ -6,8 +6,8 @@ no Postgres, no real push service.
 | Layer | Command | What it covers | Time |
 | --- | --- | --- | --- |
 | Types | `npm run typecheck` (`tsc --noEmit`) | the whole repo incl. tests and e2e | ~10 s |
-| Unit | `npm run test:unit` | `tests/unit/frontend/**` (jsdom: helpers, components, `public/sw.js`) and `tests/unit/backend/**` (node: JWT/cookies, rate limit, CSV, audience, push sender, reminders) | ~10 s |
-| Integration | `npm run test:integration` | `tests/integration/api/**`: route handlers called directly against an in-memory PGlite (auth, admin events/guests/import/notify, push subscribe, cron reminders, `/calendar/:slug`); `tests/integration/ui/**`: login + admin forms against a fake API | ~25 s |
+| Unit | `npm run test:unit` | `tests/unit/frontend/**` (jsdom: helpers, components, `public/sw.js`) and `tests/unit/backend/**` (node: JWT/cookies, rate limit, guest upsert schema, API token helpers, audience, push sender, reminders); frontend also covers the spreadsheet (TSV) parser | ~10 s |
+| Integration | `npm run test:integration` | `tests/integration/api/**`: route handlers called directly against an in-memory PGlite (auth, admin events/guests/notify, the guest upsert procedure incl. dry run writes nothing / all-or-nothing / token_version, admin API tokens, push subscribe, cron reminders, `/calendar/:slug`); `tests/integration/ui/**`: login + admin forms against a fake API | ~25 s |
 | E2E | `npm run test:e2e` (`playwright test --trace off`) | real production build in real browsers on three device projects | ~3 min |
 
 `npm test` (= `vitest run`) runs unit + integration together. Run one file with `npx vitest run tests/unit/frontend/sw.test.ts`.
@@ -17,7 +17,7 @@ no Postgres, no real push service.
 ```bash
 npm run test:e2e                                  # build + run all projects (iphone, android, desktop)
 npx playwright test --project android             # one device
-npx playwright test e2e/admin.spec.ts -g "CSV"    # one spec / test
+npx playwright test e2e/admin.spec.ts -g "bulk"   # one spec / test
 E2E_SKIP_BUILD=1 npx playwright test              # reuse the existing .next build (must have been built by a previous e2e run)
 PW_WEBKIT=1 npx playwright test --project iphone  # real WebKit (needs `npx playwright install webkit`)
 npx playwright test --trace on                    # record traces when debugging (view with `npx playwright show-trace`)
@@ -33,8 +33,8 @@ How it works (`playwright.config.ts`, `e2e/start-server.mjs`):
   `channel: "chromium"` (new headless) because the old headless shell reports `Notification.permission` as
   `"denied"` even after `grantPermissions()`.
 - **Isolation** (`e2e/support/fixtures.ts`): every test context sends its own `x-forwarded-for`, so failed logins and the
-  rate-limit test never lock out other tests. Tests that need particular guest data import a uniquely named guest via
-  the admin CSV API (`makeGuest`), and every event a test creates has a unique audience tag (and is deleted
+  rate-limit test never lock out other tests. Tests that need particular guest data create a uniquely named guest via
+  the guest upsert procedure (`makeGuest` / `upsertGuests`), and every event a test creates has a unique audience tag (and is deleted
   afterwards), so the seeded `Guest` account always sees exactly the six seeded events.
 - **Time**: the featured event and "past" dimming are computed on the server, so `setNow(iso)` sets both
   `page.clock` (browser: countdown) and an `ms_test_now` cookie that the home page honours **only** when the server
@@ -54,7 +54,7 @@ Specs (`e2e/*.spec.ts`, all run on all three projects unless a test is device-sp
 | `auth` | redirect to /login, wrong digits, client validation, case-insensitive last name, persistent cookie (reload + new context from `storageState`), logout, 429 rate limit |
 | `home` | featured event + countdown under pinned time (Dec 9 → Mehendi beats Beach Games; Dec 10 → Muhurtham; Happening now; tick-over; after the wedding), day grouping, IST + Seattle times, `.ics` downloads, transport info rules (on/off-property guest), lazy photos |
 | `menu` | open/close (button, Esc, focus return), every content page renders its markdown, Admin link only for admins, accommodation details per guest |
-| `admin` | guest → redirected / 403, admin creates (IST → UTC → guest sees it), edits with notify, unpublishes, deletes; audience tags; broadcast → guest inbox; CSV import create/update/errors → imported guest logs in |
+| `admin` | guest → redirected / 403, admin creates (IST → UTC → guest sees it), edits with notify, unpublishes, deletes; audience tags; broadcast → guest inbox; bulk paste (hotel name with a comma) → preview → save → guest logs in and sees the hotel; Edit a guest's room → guest sees it; API token created in /admin → Bearer dry run + apply → revoked → 401 |
 | `push` | SW registration, iOS Add-to-Home-Screen hint, enable flow, blocked state, subscribe API, SW push → notification, real encrypted delivery + 410 cleanup |
 | `copy` | couple-requested copy: travel (MAA, official e-Visa link, no Seattle routing), packing, activities (Team US, Frisbee, Soccer, Yard games, no Kolam), no "Fortune ECR" anywhere (also guarded by `tests/unit/backend/content-copy.test.ts`) |
 | `cron` | 401 without/with wrong bearer, due reminder sent once to the audience's inbox, not resent |

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { GuestForm, GuestImport, GuestList } from "@/components/admin/GuestAdmin";
+import { GuestForm, GuestList } from "@/components/admin/GuestAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { buildAudienceOptions } from "@/lib/admin-forms";
 import type { GuestRecord } from "@/lib/types";
@@ -144,44 +144,46 @@ describe("NotifyForm audience", () => {
   });
 });
 
-describe("GuestImport", () => {
-  it("posts the CSV and shows created/updated/errors", async () => {
+describe("GuestForm", () => {
+  it("adds a guest through the upsert procedure (one guest, filled-in fields only)", async () => {
     fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ created: 2, updated: 1, errors: ["Row 4: phone missing"] }), { status: 200 }),
+      new Response(JSON.stringify({ dryRun: false, results: [{ index: 0, action: "create", guestId: "g9", login: { lastName: "Raman", phoneLast4: "2345" } }], summary: { created: 1, updated: 0, unchanged: 0, errors: 0 } }), { status: 200 }),
     );
     const user = userEvent.setup();
-    render(<GuestImport sampleHeader="firstName,lastName,phone" />);
-    const csv = "firstName,lastName,phone\nAsha,Raman,+919840012345";
-    await user.type(screen.getByLabelText("Paste CSV"), csv);
-    await user.click(screen.getByRole("button", { name: "Import guests" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("2 created · 1 updated · 1 error");
-    expect(screen.getByText("Row 4: phone missing")).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ csv });
-  });
-});
-
-describe("GuestForm", () => {
-  it("posts a GuestInput", async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ guest: {} }), { status: 201 }));
-    const user = userEvent.setup();
     render(<GuestForm />);
+    await waitFor(() => expect(screen.getByTestId("admin-guest-form")).toHaveAttribute("data-hydrated", "true"));
     await user.type(screen.getByLabelText("First name"), "Asha");
     await user.type(screen.getByLabelText("Last name"), "Raman");
     await user.type(screen.getByLabelText(/^Phone/), "+91 98400 12345");
     await user.type(screen.getByLabelText(/^Tags/), "family");
-    await user.type(screen.getByLabelText("Hotel"), "Nearby Hotel");
+    await user.type(screen.getByLabelText("Hotel"), "Nearby Hotel, ECR");
     await user.click(screen.getByLabelText("Staying at the resort"));
     await user.click(screen.getByRole("button", { name: "Add guest" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Added Asha Raman.");
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body).toMatchObject({
-      firstName: "Asha",
-      lastName: "Raman",
-      phone: "+91 98400 12345",
-      role: "guest",
-      tags: ["family"],
-      accommodation: { hotelName: "Nearby Hotel", stayingOnProperty: false },
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/admin/guests/upsert");
+    expect(JSON.parse(init.body)).toEqual({
+      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", tags: ["family"], hotelName: "Nearby Hotel, ECR" }],
     });
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it("shows the procedure's field errors", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ dryRun: false, error: "Nothing was saved: 1 guest has errors", results: [{ index: 0, action: "error", login: null, errors: { phone: "Another guest has the same last name and phone ending" } }], summary: { created: 0, updated: 0, unchanged: 0, errors: 1 } }),
+        { status: 400 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(<GuestForm />);
+    await waitFor(() => expect(screen.getByTestId("admin-guest-form")).toHaveAttribute("data-hydrated", "true"));
+    await user.type(screen.getByLabelText("First name"), "Asha");
+    await user.type(screen.getByLabelText("Last name"), "Raman");
+    await user.type(screen.getByLabelText(/^Phone/), "12345");
+    await user.click(screen.getByRole("button", { name: "Add guest" }));
+    expect(await screen.findByText("Another guest has the same last name and phone ending")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Nothing was saved");
   });
 });
 
