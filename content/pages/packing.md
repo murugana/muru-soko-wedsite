@@ -22,4 +22,4 @@ order: 3
 - Universal power adapter (India uses Type C / D / M sockets, 230V)
 - Light layers – evenings by the sea can be breezy
 - Mosquito repellent
-- Comfortable sandals you can slip off easily (shoes come off at the mandapam)
+- Comfortable sandals or flats for the celebrations
