@@ -91,7 +91,7 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
 1. Prepare a CSV in the format of [`content/seed/guests.sample.csv`](../content/seed/guests.sample.csv):
 
    ```
-   firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes
+   firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed
    ```
 
    - `phone`: any format; guests log in with the **last 4 digits**. `lastName` matching ignores case,
@@ -100,6 +100,11 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
    - `tags`: e.g. `family` or `"family, bride-side"` (quote fields that contain commas). Events with an
      audience are only shown/pushed to guests with a matching tag (empty audience = everyone).
    - `stayingOnProperty`: `true`/`false` (also yes/no). Dates: `YYYY-MM-DD`.
+   - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
+     matter). Once one member enters their flight on the Getting There page, the whole party counts as done.
+   - `partySize`: number of people in the party (1–50, empty = not set). `extraBed`: `true`/`false` (empty = no).
+   - The last three columns are optional: older CSVs without them still import, and then leave those fields of
+     existing guests unchanged.
    - Export from Google Sheets/Excel with **File → Download → CSV**.
 2. Log in as an admin → **Admin → Guests → Import CSV** → paste the CSV → Import.
 3. Rows are **upserted** by (last name, last 4 digits): existing guests are updated, new ones created.

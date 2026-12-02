@@ -36,6 +36,13 @@
       "when": 1796198501265,
       "tag": "0004_venue_and_mehendi",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796200155796,
+      "tag": "0005_party_and_arrival",
+      "breakpoints": true
     }
   ]
 }

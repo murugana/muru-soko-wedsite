@@ -10,7 +10,7 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | --- | --- | --- | --- |
 | `/login` | `src/app/login/page.tsx` | anonymous (logged-in → `/`) | `LoginView` + `LoginForm` → `POST /api/auth/login`, then `router.replace("/")` |
 | `/` | `src/app/(app)/page.tsx` | guest | Hero, featured event + countdown, enable-notifications card, schedule grouped by IST day, photos |
-| `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md` |
+| `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md`; `/travel` adds the `ArrivalForm` client island (flight + landing time → `/api/me/arrival`) |
 | `/accommodation` | `src/app/(app)/accommodation/page.tsx` | guest | Guest's own hotel/room/roommates/dates/notes, then markdown |
 | `/transport` | `src/app/(app)/transport/page.tsx` | guest | Markdown (GFM table) + coordinator card (tel / WhatsApp) |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
@@ -63,6 +63,10 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `menu-panel` | Slide-in `role="dialog"` (only in the DOM while open; portalled to `<body>`) | |
 | `enable-notifications` | Home page card and `/notifications` | `data-state`: `loading` / `unsupported` / `ios-needs-install` / `default` / `working` / `enabled` / `blocked` / `error` |
 | `accommodation-details` | `/accommodation` | |
+| `arrival-details` | `/travel` arrival card (`#arrival`); its form has `data-hydrated="true"` once loaded — wait for it before typing | `data-state`: `loading` / `ready` / `error` |
+| `arrival-party-done` | Inside `arrival-details` when another party member already entered the arrival | |
+| `arrival-banner` | Home page, while the guest's party has no arrival details | |
+| `guest-arrival` | `/admin` Guests tab, one per guest row | `data-filled` |
 | `admin-event-form` | `/admin` Events tab (always shown: "New event", or "Edit …" after clicking Edit) | |
 | `admin-notify-form` | `/admin` Notify tab (hidden until the tab is selected — click `role=tab` "Notify" or load `/admin#notify`) | |
 | `admin-guest-import` | `/admin` Guests tab (click tab "Guests" or `/admin#guests`) | |

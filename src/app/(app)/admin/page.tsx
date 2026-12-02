@@ -87,7 +87,7 @@ export default async function AdminPage() {
               label: "Guests",
               content: (
                 <div className="grid gap-10">
-                  <GuestList guests={guests} />
+                  <GuestList guests={guests} timeZone={site.timezone} />
                   <section className="card p-5 sm:p-8" aria-labelledby="add-guest-title">
                     <h2 id="add-guest-title" className="mb-5 text-2xl">
                       Add a guest

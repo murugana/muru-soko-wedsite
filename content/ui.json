@@ -19,5 +19,14 @@
   "transportNote": "Shuttle service is available for this event.",
   "notificationsIntro": "Schedule changes, reminders and little notes from us.",
   "emptySchedule": "The schedule will appear here soon.",
-  "footerNote": "With love & gratitude"
+  "footerNote": "With love & gratitude",
+  "arrival": {
+    "title": "Your arrival",
+    "intro": "Tell us your flight into Chennai (MAA) and when it lands, so we can meet you at the airport. One entry per party is enough.",
+    "partyDone": "{name} has already added your party's arrival: {flight}. If you're flying separately, add your own flight below.",
+    "saved": "Thank you! Your arrival details are saved.",
+    "bannerTitle": "When do you land?",
+    "bannerBody": "Please add your flight details so we can arrange your pickup from Chennai airport.",
+    "bannerCta": "Add flight details"
+  }
 }

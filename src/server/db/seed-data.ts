@@ -10,11 +10,12 @@ type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** The always-present test accounts (log in with last name + "0000"). */
 export const TEST_ACCOUNTS = [
-  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const },
-  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const },
+  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2 },
+  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1 },
 ];
 
-/** Insert the test accounts if missing; make sure they keep their role. Other fields are left alone.
+/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size where
+ *  still empty (existing rows from before those columns existed). Other fields — and admin edits — are left alone.
  *  Skipped when DISABLE_TEST_ACCOUNTS=true. */
 export async function ensureTestAccounts(db: AnyDb): Promise<void> {
   await ensureVenueHotel(db);
@@ -30,6 +31,8 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
         phone: a.phone,
         phoneLast4: phoneLast4(a.phone)!,
         role: a.role,
+        partyName: a.partyName,
+        partySize: a.partySize,
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
         checkIn: "2026-12-08",
@@ -38,7 +41,11 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
       })
       .onConflictDoUpdate({
         target: [schema.guests.lastNameNormalized, schema.guests.phoneLast4],
-        set: { role: a.role },
+        set: {
+          role: a.role,
+          partyName: sql`coalesce(${schema.guests.partyName}, excluded.party_name)`,
+          partySize: sql`coalesce(${schema.guests.partySize}, excluded.party_size)`,
+        },
       });
   }
 }

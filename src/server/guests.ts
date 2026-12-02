@@ -9,7 +9,8 @@ import { HttpError } from "./http";
 import { normalizeLastName, parseTags, phoneLast4 } from "./normalize";
 import { parseCsvObjects } from "./csv";
 import { isUuid } from "./events";
-import type { GuestCreateInput, GuestPatchInput } from "./validation";
+import { MAX_PARTY_SIZE, type GuestCreateInput, type GuestPatchInput } from "./validation";
+import { normalizePartyName } from "@/lib/arrival";
 
 type GuestInsert = typeof guests.$inferInsert;
 
@@ -79,6 +80,9 @@ export async function createGuest(input: GuestCreateInput): Promise<GuestRecord>
         phone: input.phone,
         role: input.role,
         tags: input.tags,
+        partyName: input.partyName ?? null,
+        partySize: input.partySize ?? null,
+        extraBed: a.extraBed ?? false,
         hotelName: a.hotelName ?? null,
         stayingOnProperty: a.stayingOnProperty ?? false,
         roomNumber: a.roomNumber ?? null,
@@ -104,6 +108,8 @@ export async function updateGuest(id: string, patch: GuestPatchInput): Promise<G
   if (patch.phone !== undefined) set.phone = patch.phone;
   if (patch.role !== undefined) set.role = patch.role;
   if (patch.tags !== undefined) set.tags = patch.tags;
+  if (patch.partyName !== undefined) set.partyName = patch.partyName;
+  if (patch.partySize !== undefined) set.partySize = patch.partySize;
   const a = patch.accommodation;
   if (a) {
     if (a.hotelName !== undefined) set.hotelName = a.hotelName;
@@ -112,6 +118,7 @@ export async function updateGuest(id: string, patch: GuestPatchInput): Promise<G
     if (a.roommates !== undefined) set.roommates = a.roommates;
     if (a.checkIn !== undefined) set.checkIn = a.checkIn;
     if (a.checkOut !== undefined) set.checkOut = a.checkOut;
+    if (a.extraBed !== undefined) set.extraBed = a.extraBed;
     if (a.notes !== undefined) set.accommodationNotes = a.notes;
   }
   if (patch.lastName !== undefined || patch.phone !== undefined) {
@@ -151,10 +158,16 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ParsedGuestRow {
   line: number;
-  values: Omit<GuestInsert, "id" | "createdAt" | "lastLoginAt" | "tokenVersion"> & { roleGiven: boolean };
+  values: Omit<GuestInsert, "id" | "createdAt" | "lastLoginAt" | "tokenVersion" | "arrivalFlight" | "arrivalAt" | "arrivalUpdatedAt"> & {
+    roleGiven: boolean;
+  };
 }
 
-/** Parse + validate import CSV (format of content/seed/guests.sample.csv). Pure — no DB access. */
+/**
+ * Parse + validate import CSV (format of content/seed/guests.sample.csv). Pure — no DB access.
+ * The columns partyName, partySize and extraBed were added later: older CSVs without them still import, and then
+ * leave those fields of existing guests unchanged.
+ */
 export function parseGuestCsv(csv: string): { rows: ParsedGuestRow[]; errors: string[] } {
   const { headers, rows } = parseCsvObjects(csv);
   const errors: string[] = [];
@@ -181,6 +194,13 @@ export function parseGuestCsv(csv: string): { rows: ParsedGuestRow[]; errors: st
     const checkOut = v.checkout || null;
     if (checkIn && !YMD.test(checkIn)) problems.push("checkIn must be YYYY-MM-DD");
     if (checkOut && !YMD.test(checkOut)) problems.push("checkOut must be YYYY-MM-DD");
+    const sizeRaw = (v.partysize ?? "").trim();
+    const partySize = sizeRaw ? Number(sizeRaw) : null;
+    if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MAX_PARTY_SIZE))
+      problems.push(`partySize must be a whole number from 1 to ${MAX_PARTY_SIZE}`);
+    if ((v.partyname ?? "").length > 200) problems.push("partyName is too long");
+    const bedRaw = (v.extrabed ?? "").toLowerCase();
+    if (!TRUE_VALUES.has(bedRaw) && !FALSE_VALUES.has(bedRaw)) problems.push("extraBed must be true or false");
     if (problems.length) {
       errors.push(`Row ${line}${lastName ? ` (${firstName} ${lastName})` : ""}: ${problems.join("; ")}`);
       continue;
@@ -203,6 +223,9 @@ export function parseGuestCsv(csv: string): { rows: ParsedGuestRow[]; errors: st
         checkIn,
         checkOut,
         accommodationNotes: v.accommodationnotes || v.notes || null,
+        ...(headers.includes("partyname") ? { partyName: normalizePartyName(v.partyname) } : {}),
+        ...(headers.includes("partysize") ? { partySize } : {}),
+        ...(headers.includes("extrabed") ? { extraBed: TRUE_VALUES.has(bedRaw) } : {}),
       },
     });
   }

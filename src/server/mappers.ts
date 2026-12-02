@@ -1,5 +1,5 @@
 /** Row → API type mappers. */
-import type { BroadcastNotification, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
+import type { Arrival, BroadcastNotification, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
 import type { EventRow, GuestRow, HotelRow, NotificationRow } from "./db/schema";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -23,6 +23,8 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     lastName: g.lastName,
     role: g.role,
     tags: g.tags ?? [],
+    partyName: g.partyName,
+    partySize: g.partySize,
     accommodation: {
       hotelName: g.hotelName,
       hotel: hotel ? toHotel(hotel) : null,
@@ -31,9 +33,17 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
       roommates: g.roommates,
       checkIn: g.checkIn,
       checkOut: g.checkOut,
+      extraBed: g.extraBed,
       notes: g.accommodationNotes,
     },
+    arrival: toArrival(g),
   };
+}
+
+/** The guest's own arrival details, or null when not (fully) entered. */
+export function toArrival(g: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arrivalUpdatedAt">): Arrival | null {
+  if (!g.arrivalFlight || !g.arrivalAt) return null;
+  return { flightNumber: g.arrivalFlight, arrivalAt: g.arrivalAt.toISOString(), updatedAt: iso(g.arrivalUpdatedAt) };
 }
 
 export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRow | null = null): GuestRecord {

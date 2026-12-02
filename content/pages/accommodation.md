@@ -6,10 +6,9 @@ order: 2
 
 ## Checking in
 
-Check-in is from **2:00 PM**, check-out by **12:00 PM** *(placeholder)*. Please carry your passport –
-international guests will need to fill a short C-Form at the front desk.
-
-Mention **"Muru & Soko wedding"** at reception and they'll have your room ready.
+Check-in is from **2:00 PM**, check-out by **11:00 AM**. Every guest needs their **original government
+photo ID** at check-in for verification – **international guests, please bring your passport** (you'll also
+fill a short C-Form at the front desk).
 
 ## Good to know
 

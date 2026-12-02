@@ -15,7 +15,7 @@ through Dubai, Doha, Frankfurt, London or Singapore. *(Placeholder – add recom
 ## From the airport
 
 The resort is roughly **60–90 minutes** south of the airport along the scenic East Coast Road (ECR).
-We'll arrange shuttles on arrival days – share your flight details with the transport coordinator.
+We'll arrange shuttles on arrival days – please add your flight details at the bottom of this page.
 
 ## By land
 

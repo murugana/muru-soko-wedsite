@@ -1,6 +1,7 @@
 /** Pure helpers for the admin forms: form state ⇄ API payloads (incl. IST ⇄ UTC conversion). */
 import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
+import { normalizePartyName } from "./arrival";
 
 export const REMINDER_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "No reminder" },
@@ -122,12 +123,16 @@ export interface GuestFormValues {
   phone: string;
   role: Role;
   tags: string;
+  partyName: string;
+  /** Number of people in the party ("" = not set). */
+  partySize: string;
   hotelName: string;
   stayingOnProperty: boolean;
   roomNumber: string;
   roommates: string;
   checkIn: string;
   checkOut: string;
+  extraBed: boolean;
   notes: string;
 }
 
@@ -137,12 +142,15 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   phone: "",
   role: "guest",
   tags: "",
+  partyName: "",
+  partySize: "",
   hotelName: "",
   stayingOnProperty: true,
   roomNumber: "",
   roommates: "",
   checkIn: "",
   checkOut: "",
+  extraBed: false,
   notes: "",
 };
 
@@ -151,6 +159,10 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
   if (!v.firstName.trim()) errors.firstName = "First name is required";
   if (!v.lastName.trim()) errors.lastName = "Last name is required";
   if (v.phone.replace(/\D/g, "").length < 4) errors.phone = "Phone needs at least 4 digits";
+  const sizeRaw = v.partySize.trim();
+  const partySize = sizeRaw ? Number(sizeRaw) : null;
+  if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > 50))
+    errors.partySize = "Number of people must be a whole number from 1 to 50";
   if (Object.keys(errors).length > 0) return { payload: null, errors };
   return {
     payload: {
@@ -159,6 +171,8 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       phone: v.phone.trim(),
       role: v.role,
       tags: parseTags(v.tags),
+      partyName: normalizePartyName(v.partyName),
+      partySize,
       accommodation: {
         hotelName: blankToNull(v.hotelName),
         stayingOnProperty: v.stayingOnProperty,
@@ -166,6 +180,7 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
         roommates: blankToNull(v.roommates),
         checkIn: blankToNull(v.checkIn),
         checkOut: blankToNull(v.checkOut),
+        extraBed: v.extraBed,
         notes: blankToNull(v.notes),
       },
     },
