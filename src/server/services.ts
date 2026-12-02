@@ -5,10 +5,11 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { cache as perRequest } from "react";
-import type { BroadcastNotification, GuestProfile, GuestRecord, WeddingEvent } from "@/lib/types";
+import type { BroadcastNotification, GuestProfile, GuestRecord, HotelRecord, WeddingEvent } from "@/lib/types";
 import { SESSION_COOKIE, getGuestFromCookieValue } from "./auth";
 import { getEventByIdDb, getEventBySlugDb, listAllEventsDb, listEventsForGuestDb } from "./events";
 import { listGuestsDb } from "./guests";
+import { listHotelsDb } from "./hotels";
 import { listAllNotifications, listNotificationsForGuest } from "./notifications";
 import { cached } from "./cache";
 
@@ -44,6 +45,10 @@ export async function getEventById(id: string): Promise<WeddingEvent | null> {
 /** All guests (admin). */
 export async function listGuests(): Promise<GuestRecord[]> {
   return cached("allGuests", "all", () => listGuestsDb());
+}
+
+export async function listHotels(): Promise<HotelRecord[]> {
+  return cached("allHotels", "all", () => listHotelsDb());
 }
 
 /**

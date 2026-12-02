@@ -6,6 +6,7 @@ import {
   bigint,
   boolean,
   date,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -14,8 +15,31 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+/**
+ * Hotels guests stay at. Guests link to a hotel by its name (guests.hotel_name → hotels.name), so renaming a hotel
+ * updates its guests automatically, and a guest saved with an unknown hotel name creates a bare hotel row
+ * (trigger in drizzle/0003_*.sql; names match case-insensitively).
+ */
+export const hotels = pgTable(
+  "hotels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    address: text("address"),
+    /** Google Maps link shown to guests. */
+    mapUrl: text("map_url"),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    phone: text("phone"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("hotels_name_key").on(t.name), uniqueIndex("hotels_name_lower_key").on(sql`lower(${t.name})`)],
+);
 
 export const guests = pgTable(
   "guests",
@@ -28,7 +52,7 @@ export const guests = pgTable(
     phoneLast4: text("phone_last4").notNull(),
     role: text("role", { enum: ["guest", "admin"] }).notNull().default("guest"),
     tags: text("tags").array().notNull().default([]),
-    hotelName: text("hotel_name"),
+    hotelName: text("hotel_name").references(() => hotels.name, { onDelete: "set null", onUpdate: "cascade" }),
     stayingOnProperty: boolean("staying_on_property").notNull().default(false),
     roomNumber: text("room_number"),
     roommates: text("roommates"),
@@ -123,6 +147,7 @@ export const appMeta = pgTable("app_meta", {
 });
 
 export type GuestRow = typeof guests.$inferSelect;
+export type HotelRow = typeof hotels.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

@@ -1,5 +1,5 @@
 /** Pure helpers for the admin forms: form state ⇄ API payloads (incl. IST ⇄ UTC conversion). */
-import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type Role, type WeddingEvent } from "./types";
+import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 
 export const REMINDER_OPTIONS: { value: string; label: string }[] = [
@@ -182,4 +182,64 @@ export async function apiErrorMessage(res: Response, fallback = "Something went 
   } catch {
     return `${fallback} (${res.status})`;
   }
+}
+
+export interface HotelFormValues {
+  name: string;
+  address: string;
+  mapUrl: string;
+  latitude: string;
+  longitude: string;
+  phone: string;
+}
+
+export const EMPTY_HOTEL_FORM: HotelFormValues = { name: "", address: "", mapUrl: "", latitude: "", longitude: "", phone: "" };
+
+export function hotelToForm(h: Hotel): HotelFormValues {
+  return {
+    name: h.name,
+    address: h.address ?? "",
+    mapUrl: h.mapUrl ?? "",
+    latitude: h.latitude == null ? "" : String(h.latitude),
+    longitude: h.longitude == null ? "" : String(h.longitude),
+    phone: h.phone ?? "",
+  };
+}
+
+/** Accepts "12.79" or a pasted "12.79, 80.24" pair (Google Maps "copy coordinates") in the latitude box. */
+export function buildHotelPayload(v: HotelFormValues): { payload: HotelInput | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  let latRaw = v.latitude.trim();
+  let lngRaw = v.longitude.trim();
+  const pair = latRaw.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (pair && !lngRaw) [latRaw, lngRaw] = [pair[1], pair[2]];
+  const num = (raw: string, key: "latitude" | "longitude", label: string, max: number): number | null => {
+    if (!raw) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || Math.abs(n) > max) {
+      errors[key] = `${label} must be a number between -${max} and ${max}`;
+      return null;
+    }
+    return n;
+  };
+  const latitude = num(latRaw, "latitude", "Latitude", 90);
+  const longitude = num(lngRaw, "longitude", "Longitude", 180);
+  if (!errors.latitude && !errors.longitude && (latitude === null) !== (longitude === null)) {
+    errors.longitude = "Enter both latitude and longitude, or neither";
+  }
+  if (!v.name.trim()) errors.name = "Name is required";
+  const mapUrl = v.mapUrl.trim();
+  if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Paste the full link, starting with https://";
+  if (Object.keys(errors).length > 0) return { payload: null, errors };
+  return {
+    payload: {
+      name: v.name.trim(),
+      address: blankToNull(v.address),
+      mapUrl: blankToNull(mapUrl),
+      latitude,
+      longitude,
+      phone: blankToNull(v.phone),
+    },
+    errors,
+  };
 }

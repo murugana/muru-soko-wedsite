@@ -4,6 +4,7 @@ import type { GuestRecord, Role } from "@/lib/types";
 import { getDb } from "./db";
 import { guests, pushSubscriptions, type GuestRow } from "./db/schema";
 import { toGuestRecord } from "./mappers";
+import { getHotelByName, hotelsByName } from "./hotels";
 import { HttpError } from "./http";
 import { normalizeLastName, parseTags, phoneLast4 } from "./normalize";
 import { parseCsvObjects } from "./csv";
@@ -20,7 +21,8 @@ export async function listGuestsDb(): Promise<GuestRecord[]> {
     .from(pushSubscriptions)
     .groupBy(pushSubscriptions.guestId);
   const byGuest = new Map(counts.map((c) => [c.guestId, Number(c.n)]));
-  return rows.map((r) => toGuestRecord(r, byGuest.get(r.id) ?? 0));
+  const hotelMap = await hotelsByName();
+  return rows.map((r) => toGuestRecord(r, byGuest.get(r.id) ?? 0, (r.hotelName && hotelMap.get(r.hotelName)) || null));
 }
 
 async function countSubs(guestId: string): Promise<number> {
@@ -86,7 +88,7 @@ export async function createGuest(input: GuestCreateInput): Promise<GuestRecord>
         accommodationNotes: a.notes ?? null,
       })
       .returning();
-    return toGuestRecord(row, 0);
+    return toGuestRecord(row, 0, await getHotelByName(row.hotelName));
   } catch (err) {
     if ((err as { code?: string })?.code === "23505") throw DUPLICATE();
     throw err;
@@ -122,11 +124,11 @@ export async function updateGuest(id: string, patch: GuestPatchInput): Promise<G
       set.tokenVersion = existing.tokenVersion + 1;
     }
   }
-  if (Object.keys(set).length === 0) return toGuestRecord(existing, await countSubs(id));
+  if (Object.keys(set).length === 0) return toGuestRecord(existing, await countSubs(id), await getHotelByName(existing.hotelName));
   const db = await getDb();
   try {
     const [row] = await db.update(guests).set(set).where(eq(guests.id, id)).returning();
-    return row ? toGuestRecord(row, await countSubs(id)) : null;
+    return row ? toGuestRecord(row, await countSubs(id), await getHotelByName(row.hotelName)) : null;
   } catch (err) {
     if ((err as { code?: string })?.code === "23505") throw DUPLICATE();
     throw err;

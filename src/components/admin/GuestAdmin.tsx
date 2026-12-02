@@ -5,7 +5,7 @@ import { useState } from "react";
 import { apiErrorMessage, buildGuestPayload, EMPTY_GUEST_FORM, type GuestFormValues } from "@/lib/admin-forms";
 import type { GuestRecord } from "@/lib/types";
 
-export function GuestForm() {
+export function GuestForm({ hotelNames = [] }: { hotelNames?: string[] }) {
   const router = useRouter();
   const [v, setV] = useState<GuestFormValues>(EMPTY_GUEST_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -66,7 +66,12 @@ export function GuestForm() {
           </select>
         </label>
         {text("tags", "Tags (comma separated)")}
-        {text("hotelName", "Hotel")}
+        {text("hotelName", "Hotel", { list: "guest-hotel-names", autoComplete: "off" })}
+        <datalist id="guest-hotel-names">
+          {hotelNames.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
         {text("roomNumber", "Room number")}
         {text("roommates", "Roommates")}
         {text("checkIn", "Check-in", { type: "date" })}

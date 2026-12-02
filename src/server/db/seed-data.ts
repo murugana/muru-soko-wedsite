@@ -2,6 +2,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import seedEventsJson from "../../../content/seed/events.json";
+import siteJson from "../../../content/site.json";
 import * as schema from "./schema";
 import { normalizeLastName, phoneLast4, slugify } from "../normalize";
 
@@ -16,6 +17,7 @@ export const TEST_ACCOUNTS = [
 /** Insert the test accounts if missing; make sure they keep their role. Other fields are left alone.
  *  Skipped when DISABLE_TEST_ACCOUNTS=true. */
 export async function ensureTestAccounts(db: AnyDb): Promise<void> {
+  await ensureVenueHotel(db);
   // Opt-out for production once real admins exist (then delete the test accounts in the admin UI).
   if (process.env.DISABLE_TEST_ACCOUNTS === "true") return;
   for (const a of TEST_ACCOUNTS) {
@@ -39,6 +41,30 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
         set: { role: a.role },
       });
   }
+}
+
+/**
+ * Make sure the wedding resort exists as a hotel (name = venue.shortName in content/site.json), filling in its address,
+ * map link and phone from site.json only where they are still empty — edits made in the admin UI win.
+ */
+export async function ensureVenueHotel(db: AnyDb): Promise<void> {
+  const v = siteJson.venue as { shortName: string; address?: string; mapUrl?: string; phone?: string };
+  // Any spelling/case of the name counts as the venue (hotel names are unique ignoring case).
+  const match = sql`lower(${schema.hotels.name}) = lower(${v.shortName})`;
+  const [existing] = await db.select().from(schema.hotels).where(match).limit(1);
+  if (!existing) {
+    await db
+      .insert(schema.hotels)
+      .values({ name: v.shortName, address: v.address ?? null, mapUrl: v.mapUrl ?? null, phone: v.phone ?? null })
+      .onConflictDoNothing();
+    return;
+  }
+  const fill = {
+    ...(existing.address ? {} : { address: v.address ?? null }),
+    ...(existing.mapUrl ? {} : { mapUrl: v.mapUrl ?? null }),
+    ...(existing.phone ? {} : { phone: v.phone ?? null }),
+  };
+  if (Object.keys(fill).length) await db.update(schema.hotels).set(fill).where(eq(schema.hotels.id, existing.id));
 }
 
 interface SeedEvent {

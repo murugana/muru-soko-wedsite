@@ -1,10 +1,22 @@
 /** Row → API type mappers. */
-import type { BroadcastNotification, GuestProfile, GuestRecord, WeddingEvent } from "@/lib/types";
-import type { EventRow, GuestRow, NotificationRow } from "./db/schema";
+import type { BroadcastNotification, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
+import type { EventRow, GuestRow, HotelRow, NotificationRow } from "./db/schema";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
-export function toGuestProfile(g: GuestRow): GuestProfile {
+export function toHotel(h: HotelRow): Hotel {
+  return {
+    id: h.id,
+    name: h.name,
+    address: h.address,
+    mapUrl: h.mapUrl,
+    latitude: h.latitude,
+    longitude: h.longitude,
+    phone: h.phone,
+  };
+}
+
+export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): GuestProfile {
   return {
     id: g.id,
     firstName: g.firstName,
@@ -13,6 +25,7 @@ export function toGuestProfile(g: GuestRow): GuestProfile {
     tags: g.tags ?? [],
     accommodation: {
       hotelName: g.hotelName,
+      hotel: hotel ? toHotel(hotel) : null,
       stayingOnProperty: g.stayingOnProperty,
       roomNumber: g.roomNumber,
       roommates: g.roommates,
@@ -23,9 +36,9 @@ export function toGuestProfile(g: GuestRow): GuestProfile {
   };
 }
 
-export function toGuestRecord(g: GuestRow, pushSubscriptions = 0): GuestRecord {
+export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRow | null = null): GuestRecord {
   return {
-    ...toGuestProfile(g),
+    ...toGuestProfile(g, hotel),
     phone: g.phone,
     createdAt: g.createdAt.toISOString(),
     lastLoginAt: iso(g.lastLoginAt),

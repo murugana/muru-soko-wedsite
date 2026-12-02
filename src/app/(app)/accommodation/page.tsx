@@ -1,6 +1,7 @@
 import { ContentPageView, loadPage, pageMetadata } from "@/components/ContentPage";
 import { OrnamentRule } from "@/components/ornaments";
 import { getSite } from "@/lib/content";
+import { hotelMapLink } from "@/lib/hotels";
 import { requireGuest } from "@/lib/session";
 
 export const generateMetadata = () => pageMetadata("accommodation");
@@ -23,6 +24,8 @@ export default async function AccommodationPage() {
     ["Check-out", formatDate(a.checkOut)],
   ];
   const hotel = a.hotelName ?? (a.stayingOnProperty ? site.venue.shortName : null);
+  const info = a.hotel ?? null;
+  const mapLink = info ? hotelMapLink(info) : null;
 
   const details = (
     <section data-testid="accommodation-details" aria-labelledby="stay-title" className="card card-framed px-6 py-9 text-center sm:px-12">
@@ -37,6 +40,21 @@ export default async function AccommodationPage() {
           ) : (
             <p className="mt-1 text-ink-soft italic">Shuttles will take you to and from each event.</p>
           )}
+          {info && (info.address || info.phone || mapLink) ? (
+            <address data-testid="hotel-details" className="mt-4 grid gap-1 text-ink-soft not-italic">
+              {info.address ? <span>{info.address}</span> : null}
+              {info.phone ? (
+                <a className="link tabular-nums" href={`tel:${info.phone.replace(/[^\d+]/g, "")}`}>
+                  {info.phone}
+                </a>
+              ) : null}
+              {mapLink ? (
+                <a className="link" href={mapLink} target="_blank" rel="noopener noreferrer">
+                  Open in Google Maps
+                </a>
+              ) : null}
+            </address>
+          ) : null}
           <OrnamentRule motif="dot" className="my-6" width="max-w-[8rem]" />
           <dl className="mx-auto grid max-w-sm gap-x-6 gap-y-3 text-left sm:grid-cols-[auto_1fr]">
             {rows

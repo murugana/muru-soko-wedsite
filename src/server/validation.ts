@@ -120,6 +120,42 @@ export const guestPatchSchema = z.object({
 });
 export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
 
+const optUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .nullish()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || /^https?:\/\//i.test(v), "Must be an http(s) URL");
+const coordinate = (min: number, max: number, label: string) =>
+  z
+    .number({ message: `${label} must be a number` })
+    .min(min, `${label} must be between ${min} and ${max}`)
+    .max(max, `${label} must be between ${min} and ${max}`)
+    .nullish()
+    .transform((v) => v ?? null);
+
+const hotelFields = {
+  name: z.string().trim().min(1, "Name is required").max(200),
+  address: optText,
+  mapUrl: optUrl,
+  latitude: coordinate(-90, 90, "Latitude"),
+  longitude: coordinate(-180, 180, "Longitude"),
+  phone: z.string().trim().max(40).nullish().transform((v) => (v ? v : null)),
+};
+const bothOrNeither = (h: { latitude?: number | null; longitude?: number | null }) =>
+  (h.latitude == null) === (h.longitude == null);
+const coordinatesMessage = { message: "Enter both latitude and longitude, or neither", path: ["longitude"] };
+
+export const hotelCreateSchema = z.object(hotelFields).refine(bothOrNeither, coordinatesMessage);
+export type HotelCreateInput = z.infer<typeof hotelCreateSchema>;
+
+export const hotelPatchSchema = z
+  .object(hotelFields)
+  .partial()
+  .refine((h) => h.latitude === undefined || h.longitude === undefined || bothOrNeither(h), coordinatesMessage);
+export type HotelPatchInput = z.infer<typeof hotelPatchSchema>;
+
 export const loginSchema = z.object({
   lastName: z.string().trim().min(1, "Please enter your last name").max(100),
   phoneLast4: z

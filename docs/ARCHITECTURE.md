@@ -79,6 +79,10 @@ logged in and 403 for non-admins.
 | `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }` |
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
+| `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
+| `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
+| `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
+| `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
 | `POST /api/admin/guests/import` | admin | `{ csv: string }` (format of `content/seed/guests.sample.csv`, upsert on lastName+phone) → `{ created, updated, errors: string[] }` |
 | `POST /api/admin/notify` | admin | `{ title, body, url? }` → `{ notification: BroadcastNotification }` |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
@@ -104,6 +108,12 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   If the featured event is in progress, show "Happening now".
 - **Transport link**: show inline transport info/link on an event when
   `!guest.accommodation.stayingOnProperty || !event.onProperty`.
+- **Hotels**: table `hotels` (name, address, Google Maps link, latitude/longitude, phone). A guest links to a hotel by
+  name: `guests.hotel_name` is a foreign key to `hotels.name` (ON UPDATE CASCADE, ON DELETE SET NULL). A Postgres
+  trigger (`link_guest_hotel`, drizzle/0003) trims the name, matches an existing hotel case-insensitively, or creates
+  a bare hotel row, so the CSV import, the admin form and direct edits in the Supabase dashboard all link the same way.
+  The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
+  filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
 ## Environment variables

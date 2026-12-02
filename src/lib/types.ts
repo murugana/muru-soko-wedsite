@@ -54,8 +54,31 @@ export type EventInput = Omit<
   "id" | "reminderSentAt" | "createdAt" | "updatedAt" | "slug"
 > & { slug?: string };
 
+/** A hotel guests stay at (admin-managed, table `hotels`). */
+export interface Hotel {
+  id: string;
+  name: string;
+  address: string | null;
+  /** Google Maps link. */
+  mapUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  phone: string | null;
+}
+
+/** Admin view of a hotel. */
+export interface HotelRecord extends Hotel {
+  /** Number of guests linked to this hotel. */
+  guests: number;
+}
+
+export type HotelInput = Omit<Hotel, "id">;
+
 export interface Accommodation {
+  /** Links the guest to a hotel by name (unknown names create a bare hotel). */
   hotelName: string | null;
+  /** Details of that hotel (read-only here; edit them in the admin Hotels tab). */
+  hotel?: Hotel | null;
   /** True if staying at the wedding resort itself. */
   stayingOnProperty: boolean;
   roomNumber: string | null;
@@ -89,7 +112,7 @@ export type GuestInput = {
   phone: string;
   role?: Role;
   tags?: string[];
-  accommodation?: Partial<Accommodation>;
+  accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
 export interface BroadcastNotification {

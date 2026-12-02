@@ -105,6 +105,25 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
 3. Rows are **upserted** by (last name, last 4 digits): existing guests are updated, new ones created.
    The result shows `created`, `updated` and per-row errors. Re-importing the same file is safe.
 
+4. `hotelName` links the guest to a hotel in the **Hotels** tab (case doesn't matter). A name that doesn't exist yet
+   creates that hotel; fill in its address, Google Maps link and coordinates in **Admin → Hotels**.
+
+### Importing from a script
+
+The same import is an API. Log in once as an admin to get the session cookie, then POST the CSV as JSON:
+
+```bash
+curl -c cookies.txt -H 'content-type: application/json' -d '{"lastName":"Admin","phoneLast4":"0000"}' https://muru-soko-wedsite.vercel.app/api/auth/login
+```
+
+```bash
+jq -Rs '{csv: .}' guests.csv | curl -b cookies.txt -H 'content-type: application/json' --data-binary @- https://muru-soko-wedsite.vercel.app/api/admin/guests/import
+```
+
+The response is `{ "created": n, "updated": n, "errors": [...] }`. Don't insert rows straight into the `guests` table
+(e.g. a Supabase dashboard CSV upload): the login columns `last_name_normalized` and `phone_last4` are computed by
+the app, and guests without them can't sign in.
+
 Real guest lists are never committed to the repo.
 
 ## 7. Push notifications on phones

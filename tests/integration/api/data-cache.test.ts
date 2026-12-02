@@ -16,7 +16,7 @@ describe("data_versions triggers", () => {
 
   it("exist for every tracked table", async () => {
     const v = await readVersions();
-    expect(Object.keys(v).sort()).toEqual(["events", "guests", "notifications", "push_subscriptions"]);
+    expect(Object.keys(v).sort()).toEqual(["events", "guests", "hotels", "notifications", "push_subscriptions"]);
   });
 
   it("bump on app writes, raw SQL writes (e.g. the Supabase dashboard), deletes and truncates — only for that table", async () => {
