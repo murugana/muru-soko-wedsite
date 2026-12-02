@@ -198,12 +198,16 @@ describe("admin EventManager", () => {
   });
 
   it("loads an event into the form for editing", async () => {
-    vi.stubGlobal("scrollTo", vi.fn());
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
     const user = userEvent.setup();
     render(<EventManager events={[existing]} timeZone={IST} />);
     expect(screen.getByRole("button", { name: "Create event" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Edit Muhurtham" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Muhurtham");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    // Scrolls up to the form without forcing `behavior: "smooth"`, so the CSS scroll-behavior decides
+    // (smooth, but instant for prefers-reduced-motion).
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
   });
 });

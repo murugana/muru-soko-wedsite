@@ -81,7 +81,8 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
                   className="btn btn-outline btn-sm"
                   onClick={() => {
                     setEditing(h);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    // No explicit behavior: follow the CSS scroll-behavior (smooth, but instant with prefers-reduced-motion).
+                    window.scrollTo({ top: 0 });
                   }}
                   aria-label={`Edit ${h.name}`}
                 >
