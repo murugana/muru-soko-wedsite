@@ -69,7 +69,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
-| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together) |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
@@ -233,7 +233,21 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   (reminded only when their own party is missing; no admin copy). The inbox entry carries
   `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
   **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
-  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest.
+  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest. `arrival-update`
+  entries use the same mechanism, addressed to the admins.
+- **Arrival updates to admins** (`notifyAdminsOfArrivalChange`, `src/server/arrival-notify.ts`; text `arrivalNotice` in
+  `src/lib/arrival-summary.ts`, templates `content/ui.json` `arrival.adminNotice*`): after a guest's PUT
+  `/api/me/arrival` saves, the route compares the guest's own answer before/after (flight + landing instant, "own way",
+  or nothing). If it changed — first flight, changed flight, "own way" (also from the home banner), or cleared (incl.
+  **undoing "own way"**, which is announced as "Cleared their arrival details") — every admin gets a push
+  (`tag: arrival-update-<guestId>`, url `/admin#guests`) and an inbox entry `kind: "arrival-update"` whose
+  `recipient_guest_ids` are the admins **at send time** (so guests never see it; a later-promoted admin doesn't see older
+  ones). E.g. title "Arrival: Priya Sharma (The Sharma family, party of 4)", body "EK 544, Tue 8 Dec 3:35 AM IST" /
+  "Changed to EK 546, … (was EK 544, …)" / "Will make their own way to the venue" / "Cleared their arrival details". A
+  save that changes nothing notifies nobody; with no admins nothing is recorded (an empty recipient list would mean
+  everyone). Admin edits through the guest upsert procedure never notify. Push errors are caught and logged (the entry is
+  still recorded with `recipients: 0`) and the route catches any other failure, so the guest's save never fails.
+  Admin → Notify history lists them as "Arrival update".
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 

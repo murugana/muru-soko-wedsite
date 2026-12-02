@@ -23,7 +23,7 @@
   "arrival": {
     "title": "Your arrival",
     "intro": "Tell us your flight into Chennai (MAA) and when it lands, so we can meet you at the airport. One entry per party is enough.",
-    "partyDone": "{name} has already added your party's arrival: {flight}. If you're flying separately, add your own flight below.",
+    "partyDone": "{name} has already added your party's arrival: {flight}.",
     "saved": "Thank you! Your arrival details are saved.",
     "bannerImportant": "Important",
     "bannerTitle": "When do you land?",
@@ -32,11 +32,23 @@
     "bannerSelfCta": "We'll get there ourselves",
     "bannerSelfDone": "Thank you! We've noted that you'll make your own way. You can change this on the {page}.",
     "bannerSelfDoneLink": "Getting There page",
-    "selfArranged": "You told us you'll make your own way to the venue, so no flight details are needed. Flying in after all? Add your flight below.",
+    "selfArranged": "You told us you'll make your own way to the venue, so no flight details are needed. Flying in after all? Tap Edit to add your flight.",
     "selfArrangedUndo": "Undo",
     "selfArrangedUndone": "Got it. Please add your flight details below.",
-    "partyDoneSelf": "{name} told us your party will make its own way. If you're flying in, add your own flight below.",
+    "partyDoneSelf": "{name} told us your party will make its own way to the venue.",
     "reminderTitle": "When do you land?",
-    "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way."
+    "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way.",
+    "summaryBy": "Added by {name} · {when}",
+    "summaryByNoDate": "Added by {name}",
+    "summaryEdit": "Edit",
+    "summaryAddOwn": "Flying separately? Add your flight",
+    "summaryCancel": "Cancel",
+    "adminNoticeTitle": "Arrival: {guest}",
+    "adminNoticePartyOf": "party of {size}",
+    "adminNoticeFlight": "{flight}, {when}",
+    "adminNoticeFlightChanged": "Changed to {flight}, {when} (was {previous})",
+    "adminNoticeSelf": "Will make their own way to the venue",
+    "adminNoticeCleared": "Cleared their arrival details",
+    "adminNoticePreviousSelf": "making their own way"
   }
 }

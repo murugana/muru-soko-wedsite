@@ -17,6 +17,11 @@ const COPY = {
   selfArranged: "You told us you'll make your own way.",
   selfArrangedUndo: "Undo",
   selfArrangedUndone: "Got it. Please add your flight.",
+  summaryBy: "Added by {name} · {when}",
+  summaryByNoDate: "Added by {name}",
+  summaryEdit: "Edit",
+  summaryAddOwn: "Flying separately? Add your flight",
+  summaryCancel: "Cancel",
 };
 const TZ = "Asia/Kolkata";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -52,12 +57,14 @@ describe("ArrivalForm", () => {
     await user.type(screen.getByLabelText(/^Arrival date/), "2026-12-08");
     await user.type(screen.getByLabelText(/^Landing time/), "03:35");
     await user.click(screen.getByRole("button", { name: "Save arrival details" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved!");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved!"));
     const [url, init] = fetchMock.mock.calls[1];
     expect(url).toBe("/api/me/arrival");
     expect(init.method).toBe("PUT");
     expect(JSON.parse(init.body)).toEqual({ flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z" });
-    expect(screen.getByLabelText(/^Flight number/)).toHaveValue("EK 544");
+    // Saved → the read-only summary replaces the form.
+    expect(screen.getByTestId("arrival-summary-flight")).toHaveTextContent("EK 544 · Tue, Dec 8, 3:35 AM IST");
+    expect(screen.queryByRole("form", { name: "Arrival details" })).toBeNull();
   });
 
   it("prefills saved details and says when another party member already added them", async () => {
@@ -76,6 +83,11 @@ describe("ArrivalForm", () => {
     expect(await screen.findByTestId("arrival-party-done")).toHaveTextContent(
       "Ravi Ram has already added your party's arrival: QR 528 · Tue, Dec 8, 1:40 AM IST.",
     );
+    // The guest can still add their own flight (flying separately): the form opens blank.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Flying separately? Add your flight" }));
+    expect(screen.getByLabelText(/^Flight number/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Flight number/)).toHaveFocus();
   });
 
   it("shows server-side field errors", async () => {

@@ -10,7 +10,7 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | --- | --- | --- | --- |
 | `/login` | `src/app/login/page.tsx` | anonymous (logged-in → `/`) | `LoginView` + `LoginForm` → `POST /api/auth/login`, then `router.replace("/")` |
 | `/` | `src/app/(app)/page.tsx` | guest | "Important" arrival banner at the very top (only while the party has no arrival answer), hero, featured event + countdown, enable-notifications card, schedule grouped by IST day, photos |
-| `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md`; `/travel` adds the `ArrivalForm` client island (flight + landing time → `/api/me/arrival`) |
+| `/travel`, `/packing`, `/activities` | `src/app/(app)/<slug>/page.tsx` | guest | Markdown from `content/pages/<slug>.md`; `/travel` adds the `ArrivalForm` client island (flight + landing time → `/api/me/arrival`; once the party has an answer it shows a read-only summary with Edit / Undo instead of the form) |
 | `/accommodation` | `src/app/(app)/accommodation/page.tsx` | guest | Guest's own hotel/room/roommates/dates/notes, then markdown |
 | `/transport` | `src/app/(app)/transport/page.tsx` | guest | Markdown (GFM table) + coordinator card (tel / WhatsApp) |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
@@ -52,6 +52,10 @@ section titles, login intro, transport note, story photos + captions). Loaded by
   `pasteIntoRows(rows, text, { row, field })` (a TAB-separated block fills the grid from that cell — or by column
   name when it starts with a header row — adding rows; a single value returns null so the browser pastes it)
 
+- `arrival-summary.ts` — `arrivalSummary(data, tz, copy)` (the /travel summary: own flight / own way / answered by a
+  party member, byline "Added by {name} · {when}"), `formatSavedAt`; admin notification text `arrivalNotice`,
+  `arrivalStateOf` / `sameArrivalState`, `noticeGuestLabel`, `formatNoticeTime` ("Tue 8 Dec 3:35 AM IST")
+
 ## Components (`src/components`)
 
 `SiteChrome` (header, footer, page header), `SiteDates` (header date range from `ms_dates`; `SyncSiteDates` on the
@@ -59,7 +63,13 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestTable` ("Add guests (table)": spreadsheet-like grid, one row per guest / one column per upsert parameter with header help, sticky header + first-name column, scrolls inside its own box; Add row / Duplicate / Remove, Enter moves down a column, a spreadsheet block pasted into any cell fills the grid, "Load existing guests" for bulk edits; "Preview changes" = dry run → per-row status chip + changed cells ("was: …") + "new hotel" / "new party" badges + errors on the exact cell; "Save N guests" only after a clean preview, any edit drops the preview), `ApiTokens`). `ArrivalBanner` (home) is a client island and the **first element in `<main>`**, above the hero: a full-width attention strip (`.notice-banner` in globals.css: pale-gold paper, rose leading rule, rose "! Important" badge `.notice-badge`), `section role="region"` named "Important" + title, copy `content/ui.json` `arrival.bannerImportant` / `bannerTitle` / `bannerBody` / `bannerCta` / `bannerSelfCta` / `bannerSelfDone`. Two ≥44px actions side by side (stacked full-width below `sm`, 640px): "Add flight details" link (`/travel#arrival`) + "We'll get there ourselves" (PUT `{ selfArranged: true }`, brief confirmation in the same strip (`role="status"`), then gone). Fades in (`anim-fade`, off under reduced motion). All guest writes go through `POST /api/admin/guests/upsert`.
+`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestTable` ("Add guests (table)": spreadsheet-like grid, one row per guest / one column per upsert parameter with header help, sticky header + first-name column, scrolls inside its own box; Add row / Duplicate / Remove, Enter moves down a column, a spreadsheet block pasted into any cell fills the grid, "Load existing guests" for bulk edits; "Preview changes" = dry run → per-row status chip + changed cells ("was: …") + "new hotel" / "new party" badges + errors on the exact cell; "Save N guests" only after a clean preview, any edit drops the preview), `ApiTokens`). `ArrivalForm` (/travel): with nothing entered, the empty form. Once the party has an answer, a settled read-only
+summary (`arrival-summary`, below a fine rule): the guest's own flight ("EK 544 · Tue, Dec 8, 3:35 AM IST" + "Added by
+Priya Sharma · Wed, Dec 2, 10:15 AM IST") with **Edit** (→ the form pre-filled, focus on Flight number; **Cancel** returns
+without saving, focus back on Edit; **Save** returns to the updated summary and focuses it); "own way" with **Edit** (blank
+flight form) and **Undo** (→ empty form, focus on Flight number); another member's answer with "Flying separately? Add
+your flight". Confirmations go to an always-present `role="status"` live region (`arrival-status`); errors are
+`role="alert"`. Copy: `content/ui.json` `arrival.summary*`. `ArrivalBanner` (home) is a client island and the **first element in `<main>`**, above the hero: a full-width attention strip (`.notice-banner` in globals.css: pale-gold paper, rose leading rule, rose "! Important" badge `.notice-badge`), `section role="region"` named "Important" + title, copy `content/ui.json` `arrival.bannerImportant` / `bannerTitle` / `bannerBody` / `bannerCta` / `bannerSelfCta` / `bannerSelfDone`. Two ≥44px actions side by side (stacked full-width below `sm`, 640px): "Add flight details" link (`/travel#arrival`) + "We'll get there ourselves" (PUT `{ selfArranged: true }`, brief confirmation in the same strip (`role="status"`), then gone). Fades in (`anim-fade`, off under reduced motion). All guest writes go through `POST /api/admin/guests/upsert`.
 
 ## Test hooks
 
@@ -75,8 +85,10 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `enable-notifications` | Home page card and `/notifications` | `data-state`: `loading` / `unsupported` / `ios-needs-install` / `default` / `working` / `enabled` / `blocked` / `error` |
 | `accommodation-details` | `/accommodation` | |
 | `arrival-details` | `/travel` arrival card (`#arrival`); its form has `data-hydrated="true"` once loaded — wait for it before typing | `data-state`: `loading` / `ready` / `error` |
-| `arrival-party-done` | Inside `arrival-details` when another party member already answered (flight or "own way") | |
-| `arrival-self-arranged` | Inside `arrival-details` while the guest said they'll make their own way (button "Undo") | |
+| `arrival-summary` | Inside `arrival-details` once the party has an answer (replaces the form until Edit); group "Saved arrival details"; button "Edit" (or "Flying separately? Add your flight"), "Undo" for own way; children `arrival-summary-flight`, `arrival-summary-by` | `data-kind`: `flight` / `self`; `data-by`: `you` / `party`; `data-hydrated` |
+| `arrival-status` | Live region (`role="status"`) in `arrival-details`: "saved" / "undone" confirmations | |
+| `arrival-party-done` | Inside `arrival-summary` when another party member already answered (flight or "own way") | |
+| `arrival-self-arranged` | Inside `arrival-summary` while the guest said they'll make their own way (buttons "Edit", "Undo") | |
 | `arrival-banner` | Home page, first child of `main#main` (above the hero) while the guest's party has no arrival answer; region "Important When do you land?"; actions in `arrival-banner-actions`: "Add flight details" (link) / "We'll get there ourselves" | `data-hydrated="true"` once live |
 | `arrival-banner-done` | Brief confirmation (`role="status"`) that replaces the banner, in the same top spot, after "We'll get there ourselves" | |
 | `guest-arrival` | `/admin` Guests tab, one per guest row (list `aria-label="Guest list"`) | `data-filled`, `data-arrival`: `flight` / `self` / `missing` |

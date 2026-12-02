@@ -60,7 +60,7 @@ describe("partyArrivalFor", () => {
   it("uses the guest's own details first", () => {
     const own = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-01T00:00:00Z");
     const r = partyArrivalFor(m("a", "Sharma", own), []);
-    expect(r).toEqual({ partyName: "Sharma", filled: true, filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: own, selfArranged: false } });
+    expect(r).toEqual({ partyName: "Sharma", filled: true, filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: own, selfArranged: false, updatedAt: "2026-11-01T00:00:00Z" } });
   });
 
   it("counts another member of the same party (ignoring case/spaces), latest update wins", () => {
@@ -86,7 +86,7 @@ describe("partyArrivalFor", () => {
     expect(partyArrivalFor(m("a", "Sharma", null, true), [])).toEqual({
       partyName: "Sharma",
       filled: true,
-      filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: null, selfArranged: true },
+      filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: null, selfArranged: true, updatedAt: null },
     });
     const viaOwnWay = partyArrivalFor(m("a", "sharma"), [m("b", "Sharma", null, true), m("c", "Other")]);
     expect(viaOwnWay.filled).toBe(true);

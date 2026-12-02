@@ -45,12 +45,14 @@ test.describe("party, accommodation and arrival details", () => {
     await form.getByLabel(/^Arrival date/).fill("2026-12-08");
     await form.getByLabel(/^Landing time/).fill("03:35");
     await form.getByRole("button", { name: "Save arrival details" }).click();
-    await expect(form.getByRole("status")).toHaveText("Thank you! Your arrival details are saved.");
-    await expect(form.getByLabel(/^Flight number/)).toHaveValue("EK 544");
+    await expect(card.getByRole("status")).toHaveText("Thank you! Your arrival details are saved.");
+    await expect(card.getByTestId("arrival-summary-flight")).toHaveText("EK 544 · Tue, Dec 8, 3:35 AM IST");
 
-    // Saved details come back after a reload (the static page loads them from the API).
+    // Saved details come back after a reload (the static page loads them from the API) — as the summary.
     await page.reload();
-    await expect(page.getByTestId("arrival-details").getByRole("form", { name: "Arrival details" })).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("arrival-summary")).toHaveAttribute("data-hydrated", "true");
+    await expect(page.getByTestId("arrival-summary-flight")).toHaveText("EK 544 · Tue, Dec 8, 3:35 AM IST");
+    await page.getByTestId("arrival-summary").getByRole("button", { name: "Edit" }).click();
     await expect(page.getByLabel(/^Flight number/)).toHaveValue("EK 544");
     await expect(page.getByLabel(/^Landing time/)).toHaveValue("03:35");
 

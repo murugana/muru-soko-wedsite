@@ -47,7 +47,7 @@ export default async function AdminPage() {
   // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
   const audienceOptions = buildAudienceOptions(guests);
 
-  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update", "arrival-reminder": "Arrival reminder" } as const;
+  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update", "arrival-reminder": "Arrival reminder", "arrival-update": "Arrival update" } as const;
 
   return (
     <>

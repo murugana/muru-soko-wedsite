@@ -1,13 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  arrivalToFormValues,
-  buildArrivalPayload,
-  formatArrival,
-  type ArrivalFormErrors,
-  type ArrivalFormValues,
-} from "@/lib/arrival";
+import { useEffect, useRef, useState } from "react";
+import { arrivalToFormValues, buildArrivalPayload, type ArrivalFormErrors, type ArrivalFormValues } from "@/lib/arrival";
+import { arrivalSummary } from "@/lib/arrival-summary";
 import type { ArrivalResponse } from "@/lib/types";
 
 export interface ArrivalCopy {
@@ -22,24 +17,39 @@ export interface ArrivalCopy {
   selfArranged: string;
   selfArrangedUndo: string;
   selfArrangedUndone: string;
+  /** Summary byline "Added by {name} · {when}" / "Added by {name}", and its buttons. */
+  summaryBy: string;
+  summaryByNoDate: string;
+  summaryEdit: string;
+  summaryAddOwn: string;
+  summaryCancel: string;
 }
 
 type Load = { kind: "loading" } | { kind: "ready"; data: ArrivalResponse } | { kind: "error" };
-
-const fill = (t: string, vars: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+type FocusTarget = "summary" | "edit" | "flight" | null;
+const EMPTY: ArrivalFormValues = { flightNumber: "", date: "", time: "" };
 
 /**
  * Guest's own flight + landing time at Chennai (on the static /travel page): loads and saves through
  * GET/PUT /api/me/arrival, so the page itself stays pre-built. Times are entered and shown in IST.
+ *
+ * Once the party has an arrival answer it's shown as a settled, read-only summary (flight, landing time, who added it
+ * and when) with "Edit" (→ the form, pre-filled; "Cancel" goes back without saving) — or "Undo" for "own way". With
+ * nothing entered yet the empty form is shown. Confirmations go to a polite live region.
  */
 export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: string }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [v, setV] = useState<ArrivalFormValues>({ flightNumber: "", date: "", time: "" });
+  const [v, setV] = useState<ArrivalFormValues>(EMPTY);
   const [errors, setErrors] = useState<ArrivalFormErrors>({});
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [focus, setFocus] = useState<FocusTarget>(null);
   // Until hydrated, a submit would fall back to a native GET.
   const [hydrated, setHydrated] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const flightRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setHydrated(true);
@@ -58,7 +68,35 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     };
   }, [timeZone]);
 
+  // Move focus once the view has switched (summary ↔ form).
+  useEffect(() => {
+    if (!focus) return;
+    const el = focus === "summary" ? summaryRef.current : focus === "edit" ? editRef.current : flightRef.current;
+    el?.focus();
+    setFocus(null);
+  }, [focus]);
+
+  const data = load.kind === "ready" ? load.data : null;
+  const summary = data ? arrivalSummary(data, timeZone, copy) : null;
+  const showSummary = !!summary && !editing;
+
   const set = <K extends keyof ArrivalFormValues>(k: K, val: string) => setV((s) => ({ ...s, [k]: val }));
+
+  function startEditing() {
+    setMsg(null);
+    setErrors({});
+    // Editing the guest's own flight starts from it; otherwise (own way, or another member answered) from blank.
+    setV(arrivalToFormValues(data?.arrival ?? null, timeZone));
+    setEditing(true);
+    setFocus("flight");
+  }
+
+  function cancelEditing() {
+    setMsg(null);
+    setErrors({});
+    setEditing(false);
+    setFocus("edit");
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,7 +120,9 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
       const data = (await res.json()) as ArrivalResponse;
       setLoad({ kind: "ready", data });
       setV(arrivalToFormValues(data.arrival, timeZone));
+      setEditing(false);
       setMsg({ kind: "ok", text: copy.saved });
+      setFocus("summary");
     } catch {
       setMsg({ kind: "error", text: "We couldn't reach the server. Please check your connection and try again." });
     } finally {
@@ -101,8 +141,12 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
         body: JSON.stringify({ selfArranged: false }),
       });
       if (!res.ok) return setMsg({ kind: "error", text: res.status === 401 ? "Please log in again." : "Something went wrong. Please try again." });
-      setLoad({ kind: "ready", data: (await res.json()) as ArrivalResponse });
+      const data = (await res.json()) as ArrivalResponse;
+      setLoad({ kind: "ready", data });
+      setV(arrivalToFormValues(data.arrival, timeZone));
+      setEditing(false);
       setMsg({ kind: "ok", text: copy.selfArrangedUndone });
+      setFocus("flight");
     } catch {
       setMsg({ kind: "error", text: "We couldn't reach the server. Please check your connection and try again." });
     } finally {
@@ -110,15 +154,16 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     }
   }
 
-  const data = load.kind === "ready" ? load.data : null;
-  const selfArranged = !!data?.selfArranged && !data.arrival;
-  // Another party member already answered for the party (the guest can still add their own flight).
-  const byOther = data && !data.arrival && !selfArranged ? data.party.filledBy : null;
-
-  const field = (k: keyof ArrivalFormValues, label: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+  const field = (
+    k: keyof ArrivalFormValues,
+    label: string,
+    props: React.InputHTMLAttributes<HTMLInputElement>,
+    ref?: React.Ref<HTMLInputElement>,
+  ) => (
     <label className="field">
       <span>{label}</span>
       <input
+        ref={ref}
         className="input"
         name={k}
         value={v[k]}
@@ -141,19 +186,51 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
         {copy.title}
       </h2>
       <p className="mt-2 text-ink-soft italic">{copy.intro}</p>
-      {byOther ? (
-        <p className="mt-4 text-ocean-deep" data-testid="arrival-party-done">
-          {byOther.arrival
-            ? fill(copy.partyDone, { name: `${byOther.firstName} ${byOther.lastName}`, flight: formatArrival(byOther.arrival, timeZone) })
-            : fill(copy.partyDoneSelf, { name: `${byOther.firstName} ${byOther.lastName}` })}
-        </p>
-      ) : null}
-      {selfArranged ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="arrival-self-arranged">
-          <p className="text-ocean-deep">{copy.selfArranged}</p>
-          <button type="button" className="btn btn-outline btn-sm" disabled={!hydrated || saving} onClick={undoSelfArranged}>
-            {copy.selfArrangedUndo}
-          </button>
+      {showSummary && summary ? (
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          role="group"
+          aria-label="Saved arrival details"
+          data-testid="arrival-summary"
+          data-kind={summary.kind}
+          data-by={summary.by}
+          data-hydrated={hydrated ? "true" : undefined}
+          className="mt-6 border-t border-[var(--line-soft)] pt-5 outline-none"
+        >
+          {summary.by === "party" ? (
+            <p className="text-ocean-deep" data-testid="arrival-party-done">
+              {summary.text}
+            </p>
+          ) : summary.kind === "self" ? (
+            <p className="text-ocean-deep" data-testid="arrival-self-arranged">
+              {summary.text}
+            </p>
+          ) : (
+            <p className="text-2xl" data-testid="arrival-summary-flight">
+              {summary.text}
+            </p>
+          )}
+          {summary.byline ? (
+            <p className="mt-1 text-sm text-ink-soft" data-testid="arrival-summary-by">
+              {summary.byline}
+            </p>
+          ) : null}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button ref={editRef} type="button" className="btn btn-outline btn-sm" disabled={!hydrated || saving} onClick={startEditing}>
+              {summary.by === "party" ? copy.summaryAddOwn : copy.summaryEdit}
+            </button>
+            {summary.by === "you" && summary.kind === "self" ? (
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!hydrated || saving} onClick={undoSelfArranged}>
+                {copy.selfArrangedUndo}
+              </button>
+            ) : null}
+          </div>
+          {msg?.kind === "error" ? (
+            <p role="alert" className="error-text mt-3">
+              {msg.text}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {load.kind === "error" ? (
@@ -161,30 +238,46 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
           We couldn&apos;t load your arrival details. Please refresh the page.
         </p>
       ) : null}
-      <form
-        onSubmit={onSubmit}
-        method="post"
-        noValidate
-        className="mt-6 grid gap-5"
-        aria-label="Arrival details"
-        data-hydrated={hydrated && load.kind !== "loading" ? "true" : undefined}
-      >
-        <div className="grid gap-5 sm:grid-cols-3">
-          {field("flightNumber", "Flight number", { type: "text", autoCapitalize: "characters", autoComplete: "off", spellCheck: false, placeholder: "EK 544" })}
-          {field("date", "Arrival date", { type: "date" })}
-          {field("time", "Landing time (IST)", { type: "time" })}
-        </div>
-        {msg ? (
-          <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
-            {msg.text}
-          </p>
-        ) : null}
-        <div>
-          <button type="submit" className="btn btn-gold" disabled={!hydrated || saving || load.kind !== "ready"}>
-            {saving ? "Saving…" : "Save arrival details"}
-          </button>
-        </div>
-      </form>
+      {showSummary ? null : (
+        <form
+          onSubmit={onSubmit}
+          method="post"
+          noValidate
+          className="mt-6 grid gap-5"
+          aria-label="Arrival details"
+          data-hydrated={hydrated && load.kind !== "loading" ? "true" : undefined}
+        >
+          <div className="grid gap-5 sm:grid-cols-3">
+            {field(
+              "flightNumber",
+              "Flight number",
+              { type: "text", autoCapitalize: "characters", autoComplete: "off", spellCheck: false, placeholder: "EK 544" },
+              flightRef,
+            )}
+            {field("date", "Arrival date", { type: "date" })}
+            {field("time", "Landing time (IST)", { type: "time" })}
+          </div>
+          {msg?.kind === "error" ? (
+            <p role="alert" className="error-text">
+              {msg.text}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" className="btn btn-gold" disabled={!hydrated || saving || load.kind !== "ready"}>
+              {saving ? "Saving…" : "Save arrival details"}
+            </button>
+            {editing && summary ? (
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={cancelEditing}>
+                {copy.summaryCancel}
+              </button>
+            ) : null}
+          </div>
+        </form>
+      )}
+      {/* Always in the DOM so screen readers announce confirmations (saved / undone) when the view switches. */}
+      <p role="status" aria-live="polite" data-testid="arrival-status" className={msg?.kind === "ok" ? "mt-4 text-ocean-deep" : "sr-only"}>
+        {msg?.kind === "ok" ? msg.text : ""}
+      </p>
     </section>
   );
 }

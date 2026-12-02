@@ -66,6 +66,21 @@ export interface UiCopy {
     /** Default title / message of the admin's "Remind missing guests" notification. */
     reminderTitle: string;
     reminderBody: string;
+    /** /travel summary once arrival details are entered: "Added by {name} · {when}" (or without {when}), its buttons. */
+    summaryBy: string;
+    summaryByNoDate: string;
+    summaryEdit: string;
+    /** Button when another party member answered: open the form to add the guest's own flight. */
+    summaryAddOwn: string;
+    summaryCancel: string;
+    /** Admins' "arrival-update" notification (see ArrivalNoticeCopy in src/lib/arrival-summary.ts). */
+    adminNoticeTitle: string;
+    adminNoticePartyOf: string;
+    adminNoticeFlight: string;
+    adminNoticeFlightChanged: string;
+    adminNoticeSelf: string;
+    adminNoticeCleared: string;
+    adminNoticePreviousSelf: string;
   };
 }
 
