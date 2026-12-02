@@ -23,25 +23,17 @@ export function isPast(event: Pick<WeddingEvent, "startsAt" | "endsAt">, now: In
 }
 
 /**
- * Featured "next event" (ARCHITECTURE.md → Domain rules):
- * among upcoming events (end in the future), take those starting on the same calendar day
- * (in `timeZone`, default Asia/Kolkata) as the soonest one; pick the lowest CATEGORY_PRIORITY,
- * then the earliest startsAt. Unpublished events are ignored. Returns null when nothing is upcoming.
+ * Featured "next event" (ARCHITECTURE.md → Domain rules): the soonest upcoming event — the one with the earliest
+ * startsAt among events whose end is still in the future, so an event in progress ("Happening now") comes before
+ * the next one. CATEGORY_PRIORITY only breaks ties between events starting at the same moment.
+ * Unpublished events are ignored. Returns null when nothing is upcoming.
  */
-export function pickFeaturedEvent<E extends WeddingEvent>(
-  events: readonly E[],
-  now: Instant,
-  timeZone = "Asia/Kolkata",
-): E | null {
+export function pickFeaturedEvent<E extends WeddingEvent>(events: readonly E[], now: Instant): E | null {
   const t = ms(now);
   const upcoming = events.filter((e) => e.published !== false && eventEndMs(e) > t);
   if (upcoming.length === 0) return null;
-  const soonest = upcoming.reduce((a, b) => (ms(b.startsAt) < ms(a.startsAt) ? b : a));
-  const day = dayKey(soonest.startsAt, timeZone);
-  const sameDay = upcoming.filter((e) => dayKey(e.startsAt, timeZone) === day);
-  return [...sameDay].sort(
-    (a, b) =>
-      CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category] || ms(a.startsAt) - ms(b.startsAt),
+  return [...upcoming].sort(
+    (a, b) => ms(a.startsAt) - ms(b.startsAt) || CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category],
   )[0];
 }
 

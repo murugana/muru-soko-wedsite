@@ -17,18 +17,26 @@ test.describe("home", () => {
     await loginViaApi(page, "Guest");
   });
 
-  test("Dec 9 17:30 IST: the Welcome Mixer is featured (a social event beats the games on the same day)", async ({ page, setNow }) => {
-    await setNow("2026-12-09T17:30:00+05:30");
+  test("Dec 9 13:30 IST: Games & Activities are up next, with a countdown", async ({ page, setNow }) => {
+    await setNow("2026-12-09T13:30:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
-    await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
-    await expect(featured).toContainText("7:00 PM IST");
-    await expect(featured).toContainText("Seattle 5:30 AM Wed");
+    await expect(featured).toHaveAttribute("data-event-slug", "beach-games");
+    await expect(featured).toContainText("3:00 PM IST");
+    await expect(featured).toContainText("Seattle 1:30 AM Wed");
     const cd = featured.getByTestId("countdown");
     await expect(cd).toHaveAttribute("data-state", "counting");
     await expect(cd.locator('[data-unit="days"]')).toHaveText("0");
     await expect(cd.locator('[data-unit="hours"]')).toHaveText("01");
     await expect(cd.locator('[data-unit="minutes"]')).toHaveText("30");
+  });
+
+  test("Dec 9 18:30 IST: after the games, the Welcome Mixer is up next", async ({ page, setNow }) => {
+    await setNow("2026-12-09T18:30:00+05:30");
+    await page.goto("/");
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
+    await expect(featured.getByTestId("countdown").locator('[data-unit="minutes"]')).toHaveText("30");
   });
 
   test("Dec 10 05:00 IST: Muhurtham is featured", async ({ page, setNow }) => {
@@ -42,13 +50,13 @@ test.describe("home", () => {
     await expect(cd.locator('[data-unit="minutes"]')).toHaveText("30");
   });
 
-  test("today (Dec 1): the Welcome Mixer (Dec 9) is featured with a multi-day countdown", async ({ page, setNow }) => {
+  test("today (Dec 1): the first event, Games & Activities (Dec 9), is featured with a multi-day countdown", async ({ page, setNow }) => {
     await setNow("2026-12-01T12:00:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
-    await expect(featured).toHaveAttribute("data-event-slug", "welcome-mixer");
+    await expect(featured).toHaveAttribute("data-event-slug", "beach-games");
     await expect(featured.locator('[data-unit="days"]')).toHaveText("8");
-    await expect(featured.locator('[data-unit="hours"]')).toHaveText("07");
+    await expect(featured.locator('[data-unit="hours"]')).toHaveText("03");
   });
 
   test("during an event the featured card says Happening now", async ({ page, setNow }) => {

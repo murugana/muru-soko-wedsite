@@ -194,9 +194,9 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 - **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
   invite-only event (non-empty audience) the guest can see — Mehendi invitees get "December 8 – 10, 2026", everyone
   else the couple's own `dates.display`. Open events don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
-- **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
-  those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
-  `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
+- **Featured "next event" hero**: the soonest event among upcoming events (`endsAt ?? startsAt+2h` in the
+  future), i.e. earliest `startsAt` — an event in progress stays featured until it ends. `CATEGORY_PRIORITY`
+  only breaks exact start-time ties. Countdown targets its `startsAt`.
   If the featured event is in progress, show "Happening now".
 - **Transport link**: show inline transport info/link on an event when
   `!guest.accommodation.stayingOnProperty || !event.onProperty`.

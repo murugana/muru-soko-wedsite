@@ -22,7 +22,7 @@ const ART_MASK =
 export default async function HomePage() {
   const guest = await requireGuest();
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
-  const featured = pickFeaturedEvent(events, now, site.timezone);
+  const featured = pickFeaturedEvent(events, now);
   const days = groupEventsByDay(events, site.timezone);
   // This guest's dates (Dec 8 – 10 for Mehendi invitees, else the wedding dates); also kept in sync for the header.
   const [dates, party] = await Promise.all([datesDisplayFor(events), getPartyArrival(guest)]);
