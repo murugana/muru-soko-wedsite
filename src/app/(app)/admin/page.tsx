@@ -4,7 +4,8 @@ import path from "node:path";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { EventManager } from "@/components/admin/EventManager";
 import { ApiTokens } from "@/components/admin/ApiTokens";
-import { GuestBulk, GuestManager } from "@/components/admin/GuestAdmin";
+import { GuestManager } from "@/components/admin/GuestAdmin";
+import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
@@ -19,7 +20,7 @@ import { listAllEvents, listGuests, listHotels, listNotifications } from "@/serv
 
 export const metadata: Metadata = { title: "Admin" };
 
-/** The documented example for "Add or update many guests" (header row + sample rows, TAB-separated). */
+/** The documented sample sheet for "Add guests (table)" (header row + sample rows, TAB-separated). */
 async function sampleRows(): Promise<string> {
   try {
     return (await fs.readFile(path.join(process.cwd(), "content/seed/guests.sample.tsv"), "utf8")).trim();
@@ -101,11 +102,11 @@ export default async function AdminPage() {
                     timeZone={site.timezone}
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
                   />
-                  <section className="card p-5 sm:p-8" aria-labelledby="bulk-title">
+                  <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">
-                      Add or update many guests
+                      Add guests (table)
                     </h2>
-                    <GuestBulk example={example} />
+                    <GuestTable guests={guests} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} example={example} />
                   </section>
                 </div>
               ),

@@ -15,7 +15,7 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | `/transport` | `src/app/(app)/transport/page.tsx` | guest | Markdown (GFM table) + coordinator card (tel / WhatsApp) |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
 | `/notifications` | `src/app/(app)/notifications/page.tsx` | guest | Enable control + inbox (`listNotifications(50, guest)`) |
-| `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests / Hotels / Test (`#events`, `#notify`, `#guests`, `#hotels`, `#test` hash selects a tab). Guests: list with Edit/Remove, add/edit form, "Add or update many guests". Test: test tools + "API access" (admin API tokens) |
+| `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests / Hotels / Test (`#events`, `#notify`, `#guests`, `#hotels`, `#test` hash selects a tab). Guests: list with Edit/Remove, add/edit form, "Add guests (table)". Test: test tools + "API access" (admin API tokens) |
 | `/calendar/:slug` | `src/app/calendar/[slug]/route.ts` | guest (else 302 `/login`) | `.ics` download for one event; `/calendar/all` = every visible event |
 | `/offline` | `src/app/offline/page.tsx` | public, static | Precached by the service worker as the offline fallback |
 | `/manifest.webmanifest` | `src/app/manifest.ts` | public | PWA manifest |
@@ -45,7 +45,12 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 - `push.ts` — `urlBase64ToUint8Array`, `isIos`, `isStandalone`, `detectPushSupport`
 - `guest-tsv.ts` — `parseGuestTsv(text)`: rows pasted from a spreadsheet (TAB-separated, header row = `GUEST_UPSERT_FIELDS`,
   case-insensitive, unknown headers rejected; empty cell = unchanged, `-` = clear; tags split on `;`/`,`; yes/no booleans)
-  → upsert parameters; `splitTsv`, `GUEST_TSV_HEADER`, `displayValue`
+  → upsert parameters; `splitTsv`, `cellValue(field, raw)`, `headerField(h)`, `GUEST_TSV_HEADER`, `displayValue`
+- `guest-table.ts` — the admin guest table's rows (one string cell per upsert parameter, columns `TABLE_FIELDS` = the
+  TSV header order): `rowToUpsert` / `rowsToUpsert` (new row: filled cells only, `-` clears; row loaded from a guest:
+  `id` + changed cells, emptied cell clears), `guestToRow(guest, tz)` (landing time in IST), `normalizeCell`,
+  `pasteIntoRows(rows, text, { row, field })` (a TAB-separated block fills the grid from that cell — or by column
+  name when it starts with a header row — adding rows; a single value returns null so the browser pastes it)
 
 ## Components (`src/components`)
 
@@ -54,7 +59,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestBulk` (paste → `UpsertPreview` dry-run table, "new party" badge → save), `ApiTokens`). `ArrivalBanner` (home) is a client island and the **first element in `<main>`**, above the hero: a full-width attention strip (`.notice-banner` in globals.css: pale-gold paper, rose leading rule, rose "! Important" badge `.notice-badge`), `section role="region"` named "Important" + title, copy `content/ui.json` `arrival.bannerImportant` / `bannerTitle` / `bannerBody` / `bannerCta` / `bannerSelfCta` / `bannerSelfDone`. Two ≥44px actions side by side (stacked full-width below `sm`, 640px): "Add flight details" link (`/travel#arrival`) + "We'll get there ourselves" (PUT `{ selfArranged: true }`, brief confirmation in the same strip (`role="status"`), then gone). Fades in (`anim-fade`, off under reduced motion). All guest writes go through `POST /api/admin/guests/upsert`.
+`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestTable` ("Add guests (table)": spreadsheet-like grid, one row per guest / one column per upsert parameter with header help, sticky header + first-name column, scrolls inside its own box; Add row / Duplicate / Remove, Enter moves down a column, a spreadsheet block pasted into any cell fills the grid, "Load existing guests" for bulk edits; "Preview changes" = dry run → per-row status chip + changed cells ("was: …") + "new hotel" / "new party" badges + errors on the exact cell; "Save N guests" only after a clean preview, any edit drops the preview), `ApiTokens`). `ArrivalBanner` (home) is a client island and the **first element in `<main>`**, above the hero: a full-width attention strip (`.notice-banner` in globals.css: pale-gold paper, rose leading rule, rose "! Important" badge `.notice-badge`), `section role="region"` named "Important" + title, copy `content/ui.json` `arrival.bannerImportant` / `bannerTitle` / `bannerBody` / `bannerCta` / `bannerSelfCta` / `bannerSelfDone`. Two ≥44px actions side by side (stacked full-width below `sm`, 640px): "Add flight details" link (`/travel#arrival`) + "We'll get there ourselves" (PUT `{ selfArranged: true }`, brief confirmation in the same strip (`role="status"`), then gone). Fades in (`anim-fade`, off under reduced motion). All guest writes go through `POST /api/admin/guests/upsert`.
 
 ## Test hooks
 
@@ -80,13 +85,13 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `arrival-reminder` | `/admin` Guests tab, "Remind missing guests" (disabled at 0); confirm form `arrival-reminder-confirm` (reach line `arrival-reminder-reach` with `data-guests`/`data-parties`, names `arrival-reminder-recipients` under "Who gets it", "Reminder title", "Reminder message", "Send to N guests", "Cancel") | `data-hydrated` |
 | `party-group` | `/admin` Guests tab, "By party" view: one card per party (`party-size` with `data-mismatch`, `party-arrival`, `party-devices`) | `data-party`, `data-arrival` |
 | `party-hint` | Guest form, under "Party name": joins an existing party or starts a new one | `data-kind`: `existing` / `new` |
-| `party-new` | Bulk preview badge on a `partyName` cell that starts a new party | |
+| `party-new` | Guest table preview badge on a `partyName` cell that starts a new party (also `hotel-new` on a hotel that will be created) | |
 | `city-pair` | Seattle ↔ Chennai motif (`CityPair`: login card, site footer, `/offline`) | parts marked `data-part`: `needle`, `wave-left`, `heart`, `wave-right`, `gopuram` |
 | `admin-event-form` | `/admin` Events tab (always shown: "New event", or "Edit …" after clicking Edit) | |
 | `admin-notify-form` | `/admin` Notify tab (hidden until the tab is selected — click `role=tab` "Notify" or load `/admin#notify`) | |
 | `admin-guest-form` | `/admin` Guests tab: add / edit form (`aria-label` "Add guest" or "Edit <first> <last>") | `data-hydrated="true"` once live |
-| `admin-guest-bulk` | `/admin` Guests tab: "Add or update many guests" (click tab "Guests" or `/admin#guests`) | `data-hydrated` |
-| `guest-preview` | Preview table in `admin-guest-bulk`; rows `guest-preview-row` (`data-action`: `create` / `update` / `unchanged` / `error`), cells `data-field="<param>"` + `data-changed="true"` when the value changes; `guest-preview-errors` row under a row with errors; summary `guest-preview-summary` | |
+| `admin-guest-table` | `/admin` Guests tab: "Add guests (table)" form (click tab "Guests" or `/admin#guests`); cells are labelled "Row N · <column>" (e.g. "Row 2 · Last name", "Row 1 · Lands (IST)") | `data-hydrated="true"` once live |
+| `guest-table` | The grid in `admin-guest-table`; rows `guest-table-row` (`data-status`: `none` (no preview) / `create` / `update` / `unchanged` / `error`, `data-guest-id` for loaded guests) with status chip `guest-row-status`; cells `td[data-field="<param>"]` + `data-changed="true"` / `data-error="true"` after a preview; summary `guest-preview-summary`; error list `guest-table-errors` (buttons focus the cell) | |
 | `admin-api-tokens` | `/admin` Test tab, "API access"; new secret in `api-token-secret` (shown once); rows `api-token-row` (`data-revoked`) | |
 
 Accessible names worth using: login fields "Last name" and "Last 4 digits of your phone", button "Enter";
@@ -96,8 +101,8 @@ menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends 
 notify form "Title", "Message", "Link (optional)", group "Send to", submit "Send to all guests" (Everyone) / "Send to selected guests" (tags);
 event form group "Audience". Both pickers: radios "Everyone (N guests)" / "Only guests with these tags", one checkbox per tag
 named "<tag> (N guest[s])", "Find a tag" filter (8+ tags), reach line `data-testid="notify|event-audience-reach"`; guest rows "Edit <first> <last>" / "Remove <first> <last>", guest form submit
-"Add guest" / "Save changes", "+ Add instead"; bulk "Paste rows from a spreadsheet", "Copy header row", "Preview changes",
-"Save N guest(s)"; API access "Token name", "Create token", "Revoke <name>".
+"Add guest" / "Save changes", "+ Add instead"; guest table "Add row", "Load existing guests", "Copy header row", link "Download sample", per row "Duplicate row N" / "Remove row N",
+"Preview changes", "Save N guest(s)"; API access "Token name", "Create token", "Revoke <name>".
 
 The login submit button is disabled until hydration (prevents a native GET submit) — wait for it to be enabled.
 
@@ -117,5 +122,5 @@ The login submit button is disabled until hydration (prevents a native GET submi
 - `tests/unit/frontend/**` — helpers (featured-event priority & IST-day edge cases, time zones, ics, admin payloads,
   push detection) and components (Countdown with fake timers, LoginForm, Menu, EnableNotifications, RefreshOnFocus).
 - `tests/integration/ui/**` — login flow against a fake API, admin EventForm/EventManager payloads (IST → UTC, PATCH vs POST, delete),
-  NotifyForm, GuestForm (via the upsert procedure), GuestList, GuestManager edit flow, GuestBulk paste → preview → save, ApiTokens.
+  NotifyForm, GuestForm (via the upsert procedure), GuestList, GuestManager edit flow, GuestTable (type / paste a block → preview with cell errors → save gated on a clean preview, keyboard, duplicate/remove, load existing), ApiTokens.
 - `next/navigation` is mocked via `nav-mock.ts` in each folder.

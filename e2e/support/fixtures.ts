@@ -7,7 +7,7 @@
  * - events created by tests carry a unique audience tag, so the shared seeded `Guest` account always sees exactly
  *   the six seeded events.
  */
-import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { E2E_ENV } from "./env";
 
 export { expect };
@@ -91,7 +91,7 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
   }));
 }
 
-/** Specs as rows copied from a spreadsheet (TAB-separated, header row first), for the admin bulk form. */
+/** Specs as rows copied from a spreadsheet (TAB-separated, header row first), for pasting into the admin guest table. */
 export function toTsv(rows: GuestSpec[]): string {
   const objs = toUpsertGuests(rows);
   const fields = Object.keys(objs[0]);
@@ -247,6 +247,19 @@ export const test = base.extend<Fixtures>({
     });
   },
 });
+
+/**
+ * Paste `text` into a cell of the admin guest table the way a spreadsheet's clipboard arrives (a `paste` event
+ * carrying text/plain) — headless browsers can't read the real clipboard reliably.
+ */
+export async function pasteInto(target: Locator, text: string): Promise<void> {
+  await target.focus();
+  await target.evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", t);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
 
 /** Collect console errors + uncaught page errors. */
 export function trackErrors(page: Page): string[] {

@@ -26,7 +26,7 @@ content/
                          packing, activities, gifts, transport
   seed/events.json       initial events, loaded into the DB by `npm run db:seed` (afterwards events are
                          managed in the admin UI / DB — the site never reads this file at runtime)
-  seed/guests.sample.tsv documented example for "Add or update many guests" (header row = the upsert parameter names)
+  seed/guests.sample.tsv documented sample sheet for "Add guests (table)" (header row = the upsert parameter names)
 public/images/           artwork & photos
 ```
 
@@ -101,7 +101,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 ### Guest upsert procedure
 
 One well-defined procedure creates and updates guests — used identically by the admin Guests tab (single form and
-"Add or update many guests"), scripts and Claude via HTTP. Core: `upsertGuests()` in `src/server/guest-upsert.ts`;
+"Add guests (table)"), scripts and Claude via HTTP. Core: `upsertGuests()` in `src/server/guest-upsert.ts`;
 parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertItemSchema` (`src/server/validation.ts`).
 
 ```jsonc
@@ -136,7 +136,7 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   members, as the admin picker shows it): "the  SHARMA family" is saved as "The Sharma family". Guests whose party name
   the same request changes don't count, so renaming every member of a party in one request keeps the new spelling.
   Each result with a party name reports `party: { name, status: "existing" | "new", members }` (other guests already
-  in it) — "new" flags typos in the bulk preview.
+  in it) — "new" flags typos in the guest table preview.
 - **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
@@ -150,6 +150,13 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 - **dryRun / all-or-nothing**: planning and writing run in one transaction. `dryRun: true` writes nothing (no guests,
   no hotels, no `data_versions` bump). Without it, if any row has an error nothing is written and the response is
   `400` with the same per-row results plus `error`. So a preview that passed is exactly what gets applied.
+- **Admin guest table** ("Add guests (table)", `GuestTable` + `src/lib/guest-table.ts`): a client-side grid that builds
+  the same parameters — one row per guest, one cell per parameter (columns in the TSV header order). Blank rows are
+  skipped; a new row sends only its filled cells (`-` clears, yes/no cells are checkboxes, landing time is a
+  `datetime-local` read as IST); a row from "Load existing guests" sends `id` + the cells that differ from the loaded
+  values. A TAB-separated block pasted into a cell fills the grid (`guest-tsv.ts` parsing). "Preview changes" = dry
+  run, mapped back to table rows by `index` (errors land on their cell); "Save N guests" re-sends the previewed
+  parameters without `dryRun`, and only when the preview had no errors; any edit drops the preview. No API change.
 
 ### Admin API tokens
 

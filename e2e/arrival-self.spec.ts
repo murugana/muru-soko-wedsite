@@ -143,7 +143,7 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
 
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
-    const form = page.getByRole("form", { name: "Add guest" });
+    const form = page.getByRole("form", { name: "Add guest", exact: true });
     await expect(form).toHaveAttribute("data-hydrated", "true");
     const last = first.lastName + "k";
     await form.getByLabel("First name").fill("Kala");
