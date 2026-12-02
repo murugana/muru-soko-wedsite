@@ -217,6 +217,19 @@ editing an event with "notify guests" ticked pushes an update to everyone who ca
 reminders go to the same people. Phones that uninstalled the app or revoked
 permission are cleaned up automatically.
 
+**Past notifications** are all kept. Guests scroll back through everything they were sent on /notifications
+("Show older", 30 at a time). In **Admin → Notify → Notifications**, *All notifications* lists every notification ever
+sent (kind, text, time in IST, who it was addressed to, how many guests' phones got it), filterable by kind and by guest
+(type a name — the list then shows exactly what that guest sees in their inbox); *My notifications* is your own inbox.
+Scripts/Claude can read the same with an API token:
+
+```bash
+curl -sS -H "Authorization: Bearer $TOKEN" "https://muru-soko-wedsite.vercel.app/api/admin/notifications?kind=arrival-reminder"
+# → { "notifications": [ { "id", "kind", "title", "body", "url", "sentAt", "recipients", "audience",
+#       "recipientGuestIds", "recipientNames", … } ], "nextCursor": "…" | null, "guest": null }
+# next page: …&before=<nextCursor>; one guest's inbox: ?guestId=<guest id> (ids from GET /api/admin/guests)
+```
+
 ## 8. Local development
 
 ```bash

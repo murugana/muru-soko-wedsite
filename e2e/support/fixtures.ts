@@ -118,6 +118,28 @@ export async function apiClient(baseURL: string, testInfo: TestInfo, lastName: s
   return ctx;
 }
 
+/**
+ * Paged notification lists (the /notifications inbox, admin → Notify → Notifications) show 30 at a time, and other
+ * tests keep adding notifications to the shared database (the admins' inbox gets every one). Click "Show older" until
+ * at least `min` elements match `target`, or nothing older is left (bounded).
+ */
+export async function showOlderUntil(
+  page: Page,
+  target: Locator,
+  opts: { min?: number; list?: string; button?: string; maxPages?: number } = {},
+): Promise<void> {
+  const { min = 1, list = "inbox-list", button = "inbox-show-older", maxPages = 15 } = opts;
+  for (let i = 0; i < maxPages; i++) {
+    if ((await target.count()) >= min) return;
+    const btn = page.getByTestId(button);
+    if ((await btn.count()) === 0) return;
+    const before = await page.getByTestId(list).getAttribute("data-count");
+    await expect(btn).toBeEnabled();
+    await btn.click();
+    await expect(page.getByTestId(list)).not.toHaveAttribute("data-count", before ?? "");
+  }
+}
+
 /** Log the browser context in via the API (shares the context's cookie jar). */
 export async function loginViaApi(page: Page, lastName: string, last4 = "0000"): Promise<void> {
   const res = await page.request.post("/api/auth/login", { data: { lastName, phoneLast4: last4 } });

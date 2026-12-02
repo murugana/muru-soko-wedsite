@@ -370,6 +370,34 @@ export interface BroadcastNotification {
   recipients: number;
 }
 
+export type NotificationKind = BroadcastNotification["kind"];
+
+/**
+ * One page of notifications, newest first (`GET /api/me/notifications`). `nextCursor` is passed back as `before` to
+ * get the next (older) page; null = nothing older.
+ */
+export interface NotificationPage {
+  notifications: BroadcastNotification[];
+  nextCursor: string | null;
+}
+
+/** Admin view of a stored notification: who it was addressed to by id (and name). */
+export interface AdminNotification extends BroadcastNotification {
+  /** Addressed to exactly these guests (arrival reminder → the missing guests; arrival update → the admins). Empty =
+   *  everyone in `audience`. */
+  recipientGuestIds: string[];
+  /** Names of `recipientGuestIds`, same order ("First Last"; "(removed guest)" for a guest that no longer exists). */
+  recipientNames: string[];
+}
+
+/** `GET /api/admin/notifications` — every stored notification, or exactly the ones a guest can see (`guest`). */
+export interface AdminNotificationPage {
+  notifications: AdminNotification[];
+  nextCursor: string | null;
+  /** The guest filter, when `guestId` was given. */
+  guest: { id: string; firstName: string; lastName: string; role: Role } | null;
+}
+
 /** A party that hasn't added arrival details (no member has a flight or is making their own way). */
 export interface MissingArrivalParty {
   /** null = a guest without a party name (a party of one). */

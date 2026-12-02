@@ -1,7 +1,8 @@
 /** Recording + sending notifications (broadcast / event-update / reminder / arrival-reminder). */
-import { desc, sql } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { missingArrivalParties } from "@/lib/arrival";
-import type { ArrivalReminderResponse, BroadcastNotification, GuestProfile, MissingArrivalParty, PushPayload, WeddingEvent } from "@/lib/types";
+import type { ArrivalReminderResponse, BroadcastNotification, GuestProfile, MissingArrivalParty, NotificationKind, PushPayload, WeddingEvent } from "@/lib/types";
+import { encodeCursor, type NotificationCursor } from "@/lib/notification-feed";
 import { listPartyMembersDb } from "./arrival";
 import { getDb } from "./db";
 import { notifications } from "./db/schema";
@@ -148,6 +149,69 @@ export async function listNotificationsForGuest(guest: GuestProfile, limit = 50)
     .filter((r) => notificationVisibleTo({ kind: r.kind, audience: r.audience ?? [], recipientGuestIds: r.recipientGuestIds ?? [] }, guest))
     .slice(0, limit)
     .map(toNotification);
+}
+
+/** A notification plus its recipient list (what the paged reader returns; guests get it without the list). */
+export type StoredNotification = BroadcastNotification & { recipientGuestIds: string[] };
+
+export interface StoredNotificationPage {
+  notifications: StoredNotification[];
+  nextCursor: string | null;
+}
+
+/** Who is reading: a guest's inbox (visibility rules apply) — or nobody (admin "All notifications": every row). */
+export type NotificationViewer = Pick<GuestProfile, "id" | "role" | "invitations">;
+
+/**
+ * One page of stored notifications, newest first (`sent_at` desc, id desc), strictly older than `before`.
+ *
+ * With a `viewer`, only what that guest's inbox shows: the recipient list is filtered in SQL, the audience by
+ * `notificationVisibleTo` (the inbox rule, the single source of truth). As the audience can't be filtered in SQL,
+ * rows are read in batches (keyset, never OFFSET) until the page is full or the table is exhausted — a bounded number
+ * of queries per page, never one per row. Reads `limit + 1` matches to know whether an older page exists.
+ */
+export async function pageNotificationsDb(opts: {
+  viewer?: NotificationViewer | null;
+  kind?: NotificationKind | null;
+  before?: NotificationCursor | null;
+  limit: number;
+}): Promise<StoredNotificationPage> {
+  const db = await getDb();
+  const limit = Math.max(1, Math.min(opts.limit, 500));
+  const viewer = opts.viewer ?? null;
+  const batch = viewer ? Math.max(limit * 3, 100) : limit + 1;
+  // sent_at to the microsecond (JS dates stop at milliseconds), so a cursor compares exactly.
+  const exact = sql<string>`to_char(${notifications.sentAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+  const found: { row: typeof notifications.$inferSelect; exact: string }[] = [];
+  let cursor = opts.before ?? null;
+
+  for (;;) {
+    const conds: SQL[] = [];
+    if (opts.kind) conds.push(eq(notifications.kind, opts.kind));
+    if (viewer) conds.push(sql`(cardinality(${notifications.recipientGuestIds}) = 0 or ${viewer.id}::uuid = any(${notifications.recipientGuestIds}))`);
+    if (cursor) conds.push(sql`(${notifications.sentAt}, ${notifications.id}) < (${cursor.sentAt}::timestamptz, ${cursor.id}::uuid)`);
+    const rows = await db
+      .select({ row: notifications, exact })
+      .from(notifications)
+      .where(conds.length ? and(...conds) : undefined)
+      .orderBy(desc(notifications.sentAt), desc(notifications.id))
+      .limit(batch);
+    for (const r of rows) {
+      if (viewer && !notificationVisibleTo({ kind: r.row.kind, audience: r.row.audience ?? [], recipientGuestIds: r.row.recipientGuestIds ?? [] }, viewer)) continue;
+      found.push(r);
+      if (found.length > limit) break;
+    }
+    if (found.length > limit || rows.length < batch) break;
+    const last = rows[rows.length - 1];
+    cursor = { sentAt: last.exact, id: last.row.id };
+  }
+
+  const page = found.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    notifications: page.map((r) => ({ ...toNotification(r.row), recipientGuestIds: r.row.recipientGuestIds ?? [] })),
+    nextCursor: found.length > limit && last ? encodeCursor({ sentAt: last.exact, id: last.row.id }) : null,
+  };
 }
 
 /** Where the arrival reminder links to: the arrival form on /travel. */
