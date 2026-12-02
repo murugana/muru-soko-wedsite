@@ -15,7 +15,13 @@ export interface ArrivalCopy {
   intro: string;
   /** "{name} has already added your party's arrival: {flight}." */
   partyDone: string;
+  /** "{name} told us your party will make its own way…" */
+  partyDoneSelf: string;
   saved: string;
+  /** Shown while the guest said they'll make their own way (+ undo button and the message after undoing). */
+  selfArranged: string;
+  selfArrangedUndo: string;
+  selfArrangedUndone: string;
 }
 
 type Load = { kind: "loading" } | { kind: "ready"; data: ArrivalResponse } | { kind: "error" };
@@ -84,9 +90,30 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     }
   }
 
+  /** Undo "We'll get there ourselves". */
+  async function undoSelfArranged() {
+    setMsg(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/me/arrival", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selfArranged: false }),
+      });
+      if (!res.ok) return setMsg({ kind: "error", text: res.status === 401 ? "Please log in again." : "Something went wrong. Please try again." });
+      setLoad({ kind: "ready", data: (await res.json()) as ArrivalResponse });
+      setMsg({ kind: "ok", text: copy.selfArrangedUndone });
+    } catch {
+      setMsg({ kind: "error", text: "We couldn't reach the server. Please check your connection and try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const data = load.kind === "ready" ? load.data : null;
-  // Another party member already entered the party's arrival (the guest can still add their own).
-  const byOther = data && !data.arrival ? data.party.filledBy : null;
+  const selfArranged = !!data?.selfArranged && !data.arrival;
+  // Another party member already answered for the party (the guest can still add their own flight).
+  const byOther = data && !data.arrival && !selfArranged ? data.party.filledBy : null;
 
   const field = (k: keyof ArrivalFormValues, label: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label className="field">
@@ -116,8 +143,18 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
       <p className="mt-2 text-ink-soft italic">{copy.intro}</p>
       {byOther ? (
         <p className="mt-4 text-ocean-deep" data-testid="arrival-party-done">
-          {fill(copy.partyDone, { name: `${byOther.firstName} ${byOther.lastName}`, flight: formatArrival(byOther.arrival, timeZone) })}
+          {byOther.arrival
+            ? fill(copy.partyDone, { name: `${byOther.firstName} ${byOther.lastName}`, flight: formatArrival(byOther.arrival, timeZone) })
+            : fill(copy.partyDoneSelf, { name: `${byOther.firstName} ${byOther.lastName}` })}
         </p>
+      ) : null}
+      {selfArranged ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="arrival-self-arranged">
+          <p className="text-ocean-deep">{copy.selfArranged}</p>
+          <button type="button" className="btn btn-outline btn-sm" disabled={!hydrated || saving} onClick={undoSelfArranged}>
+            {copy.selfArrangedUndo}
+          </button>
+        </div>
       ) : null}
       {load.kind === "error" ? (
         <p role="alert" className="error-text mt-4">

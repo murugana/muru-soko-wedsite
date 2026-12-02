@@ -1,8 +1,12 @@
 /** zod schemas for API input. */
 import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
-import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName } from "@/lib/arrival";
+import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName, parseArrivalAt } from "@/lib/arrival";
+import siteJson from "../../content/site.json";
 import { digitsOnly, normalizeLastName } from "./normalize";
+
+/** Wall-clock arrival times without a zone are read in the wedding time zone (content/site.json `timezone`, IST). */
+export const WEDDING_TIME_ZONE: string = siteJson.timezone;
 
 const isoDateTime = z
   .string()
@@ -140,15 +144,34 @@ export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
 /** Arrival times must fall in this window (UTC) — catches typos like the wrong year. */
 export const ARRIVAL_WINDOW = { from: "2026-01-01T00:00:00Z", to: "2027-12-31T23:59:59Z" } as const;
 
-/** PUT /api/me/arrival: flight number + landing time (UTC ISO), or both null to clear. */
+/** Arrival time within ARRIVAL_WINDOW (UTC ms) — false for typos like the wrong year. */
+export const inArrivalWindow = (ms: number) => ms >= Date.parse(ARRIVAL_WINDOW.from) && ms <= Date.parse(ARRIVAL_WINDOW.to);
+
+export type ArrivalBody =
+  | { selfArranged: boolean }
+  | { flightNumber: string; arrivalAt: string }
+  | { flightNumber: null; arrivalAt: null };
+
+/**
+ * PUT /api/me/arrival: flight number + landing time (UTC ISO), both null to clear, or `{ selfArranged: true|false }`
+ * ("We'll get there ourselves"; can't be combined with a flight).
+ */
 export const arrivalSchema = z
   .object({
     flightNumber: z.string().max(40).nullish(),
     arrivalAt: z.string().trim().max(60).nullish(),
+    selfArranged: z.boolean({ message: "selfArranged must be true or false" }).optional(),
   })
-  .transform((v, ctx) => {
+  .transform((v, ctx): ArrivalBody => {
     const flight = v.flightNumber ? normalizeFlightNumber(v.flightNumber) : "";
     const at = v.arrivalAt ?? "";
+    if (v.selfArranged !== undefined) {
+      if (flight || at) {
+        ctx.addIssue({ code: "custom", path: ["selfArranged"], message: "Send either a flight or selfArranged, not both" });
+        return z.NEVER;
+      }
+      return { selfArranged: v.selfArranged };
+    }
     if (!flight && !at) return { flightNumber: null, arrivalAt: null };
     let ok = true;
     const issue = (path: string, message: string) => {
@@ -160,11 +183,10 @@ export const arrivalSchema = z
     const ms = /^\d{4}-\d{2}-\d{2}T/.test(at) ? Date.parse(at) : NaN;
     if (!at) issue("arrivalAt", "Please enter your arrival date and time");
     else if (Number.isNaN(ms)) issue("arrivalAt", "Must be an ISO date-time");
-    else if (ms < Date.parse(ARRIVAL_WINDOW.from) || ms > Date.parse(ARRIVAL_WINDOW.to)) issue("arrivalAt", "Please check the arrival date");
+    else if (!inArrivalWindow(ms)) issue("arrivalAt", "Please check the arrival date");
     if (!ok) return z.NEVER;
     return { flightNumber: flight, arrivalAt: new Date(ms).toISOString() };
   });
-export type ArrivalBody = z.infer<typeof arrivalSchema>;
 
 const optUrl = z
   .string()
@@ -226,6 +248,15 @@ export const notifySchema = z.object({
     .default([])
     .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]),
 });
+
+/** POST /api/admin/notify/arrival-reminder. Omitted title/body → defaults from content/ui.json. */
+export const arrivalReminderSchema = z
+  .object({
+    title: z.string({ message: "Title must be text" }).trim().min(1, "Title can't be empty").max(120, "Title is too long").optional(),
+    body: z.string({ message: "Message must be text" }).trim().min(1, "Message can't be empty").max(1000, "Message is too long").optional(),
+    dryRun: z.boolean({ message: "dryRun must be true or false" }).optional(),
+  })
+  .strict();
 
 export const pushSubscribeSchema = z.object({
   subscription: z.object({
@@ -302,6 +333,32 @@ export const guestUpsertItemSchema = z
     partyName,
     partySize,
     extraBed: clearableBool("extraBed"),
+    arrivalFlight: z
+      .string({ message: "arrivalFlight must be a flight number like EK 544, or null" })
+      .max(40, "arrivalFlight is too long")
+      .nullable()
+      .transform((v) => (v && v.trim() ? normalizeFlightNumber(v) : null))
+      .refine((v) => v === null || isValidFlightNumber(v), "arrivalFlight must be a flight number like EK 544")
+      .optional(),
+    arrivalAt: z
+      .string({ message: "arrivalAt must be a date and time like 2026-12-08 03:05 (IST), or null" })
+      .max(60, "arrivalAt is too long")
+      .nullable()
+      .transform((v, ctx) => {
+        if (v === null || !v.trim()) return null;
+        const iso = parseArrivalAt(v, WEDDING_TIME_ZONE);
+        if (!iso) {
+          ctx.addIssue({ code: "custom", message: "arrivalAt must be a date and time like 2026-12-08 03:05 (IST) or an ISO date-time" });
+          return z.NEVER;
+        }
+        if (!inArrivalWindow(Date.parse(iso))) {
+          ctx.addIssue({ code: "custom", message: "arrivalAt: please check the arrival date" });
+          return z.NEVER;
+        }
+        return iso;
+      })
+      .optional(),
+    arrivalSelfArranged: clearableBool("arrivalSelfArranged"),
   })
   .strict();
 export type GuestUpsertItem = z.infer<typeof guestUpsertItemSchema>;

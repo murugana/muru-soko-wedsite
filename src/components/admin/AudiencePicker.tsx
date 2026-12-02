@@ -91,7 +91,7 @@ export function AudiencePicker({
           {mode === "tags" && tags.length === 0 ? "Tick at least one tag." : `Reaches ${guestCount(reach)}`}
           {mode === "tags" && tags.length > 0 ? ` tagged ${tags.join(" or ")}.` : mode === "everyone" ? "." : ""}
         </span>{" "}
-        To make a new tag, add it to guests in the Guests tab (one at a time or "Add or update many guests"); it then appears here.
+        To make a new tag, add it to guests in the Guests tab (one at a time or "Add guests (table)"); it then appears here.
       </p>
       {error ? (
         <span id={errorId} className="error-text">

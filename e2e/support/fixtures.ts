@@ -7,7 +7,7 @@
  * - events created by tests carry a unique audience tag, so the shared seeded `Guest` account always sees exactly
  *   the six seeded events.
  */
-import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { E2E_ENV } from "./env";
 
 export { expect };
@@ -56,6 +56,10 @@ export interface GuestSpec {
   partyName?: string;
   partySize?: number;
   extraBed?: boolean;
+  /** Arrival parameters — only sent when given (so re-sending a spec leaves the guest's own answer alone). */
+  arrivalFlight?: string | null;
+  arrivalAt?: string | null;
+  arrivalSelfArranged?: boolean;
 }
 
 export const VENUE = "Fortune Beach Resort, ECR Chennai";
@@ -81,10 +85,13 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     partyName: g.partyName ?? null,
     partySize: g.partySize ?? null,
     extraBed: g.extraBed ?? false,
+    ...(g.arrivalFlight !== undefined ? { arrivalFlight: g.arrivalFlight } : {}),
+    ...(g.arrivalAt !== undefined ? { arrivalAt: g.arrivalAt } : {}),
+    ...(g.arrivalSelfArranged !== undefined ? { arrivalSelfArranged: g.arrivalSelfArranged } : {}),
   }));
 }
 
-/** Specs as rows copied from a spreadsheet (TAB-separated, header row first), for the admin bulk form. */
+/** Specs as rows copied from a spreadsheet (TAB-separated, header row first), for pasting into the admin guest table. */
 export function toTsv(rows: GuestSpec[]): string {
   const objs = toUpsertGuests(rows);
   const fields = Object.keys(objs[0]);
@@ -146,7 +153,33 @@ type Fixtures = {
   setNow: (iso: string) => Promise<void>;
 };
 
+/**
+ * Make every page's goto()/reload() also wait until React has hydrated an HTML page (`<html data-hydrated>`, set by
+ * ServiceWorkerRegister). Clicks or typing before hydration are silently lost on a busy CI runner. Patched once on
+ * the Page prototype so pages from extra browser contexts get it too.
+ */
+let hydrationWaitInstalled = false;
+function installHydrationWait(page: Page) {
+  if (hydrationWaitInstalled) return;
+  hydrationWaitInstalled = true;
+  const proto = Object.getPrototypeOf(page) as Page;
+  for (const method of ["goto", "reload"] as const) {
+    const original = proto[method] as (this: Page, ...args: unknown[]) => ReturnType<Page["goto"]>;
+    (proto as unknown as Record<string, unknown>)[method] = async function (this: Page, ...args: unknown[]) {
+      const response = await original.apply(this, args);
+      const html = (response?.headers()["content-type"] ?? "").includes("text/html");
+      if (html && response!.ok()) await this.locator("html[data-hydrated]").waitFor({ state: "attached" });
+      return response;
+    };
+  }
+}
+
 export const test = base.extend<Fixtures>({
+  page: async ({ page }, use) => {
+    installHydrationWait(page);
+    await use(page);
+  },
+
   // Unique client IP per test context → no cross-test rate limiting.
   extraHTTPHeaders: async ({}, use, testInfo) => {
     await use({ "x-forwarded-for": uniqueIp(testInfo) });
@@ -214,6 +247,19 @@ export const test = base.extend<Fixtures>({
     });
   },
 });
+
+/**
+ * Paste `text` into a cell of the admin guest table the way a spreadsheet's clipboard arrives (a `paste` event
+ * carrying text/plain) — headless browsers can't read the real clipboard reliably.
+ */
+export async function pasteInto(target: Locator, text: string): Promise<void> {
+  await target.focus();
+  await target.evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", t);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
 
 /** Collect console errors + uncaught page errors. */
 export function trackErrors(page: Page): string[] {

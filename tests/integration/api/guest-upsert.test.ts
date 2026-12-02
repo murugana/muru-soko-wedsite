@@ -185,7 +185,7 @@ describe("guest upsert procedure", () => {
     expect(parsed.error).toBeNull();
     const { status, body } = await call({ guests: parsed.guests });
     expect(status).toBe(200);
-    expect(body.results.map((r) => r.action)).toEqual(["update", "update", "create"]);
+    expect(body.results.map((r) => r.action)).toEqual(["update", "update", "create", "create"]);
     const visitor = (await all()).find((x) => x.lastName === "Visitor")!;
     expect(visitor).toMatchObject({
       tags: ["friends", "college"],

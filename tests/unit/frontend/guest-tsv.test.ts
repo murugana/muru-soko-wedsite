@@ -91,8 +91,25 @@ describe("parseGuestTsv", () => {
     expect(GUEST_TSV_HEADER.split(T)).toEqual([...GUEST_UPSERT_FIELDS]);
     const r = parseGuestTsv(sample);
     expect(r.error).toBeNull();
-    expect(r.guests).toHaveLength(3);
+    expect(r.guests).toHaveLength(4);
     expect(r.guests[0].hotelName).toBe("Fortune Beach Resort, ECR Chennai");
+    // Arrival columns: a flight with an IST wall-clock time, and "making our own way".
+    expect(r.guests[2]).toMatchObject({ arrivalFlight: "EK 544", arrivalAt: "2026-12-08 03:35" });
+    expect(r.guests[2]).not.toHaveProperty("arrivalSelfArranged");
+    expect(r.guests[3]).toMatchObject({ arrivalSelfArranged: true });
+    expect(r.guests[3]).not.toHaveProperty("arrivalFlight");
+  });
+
+  it("parses the arrival columns (yes/no, clear with -)", () => {
+    const r = parseGuestTsv(
+      ["lastName\tphone\tarrivalFlight\tarrivalAt\tarrival_self_arranged", "Raman\t1234\tek 544\t2026-12-08 03:35\tno", "Iyer\t5678\t-\t\tyes"].join("\n"),
+    );
+    expect(r.error).toBeNull();
+    expect(r.fields).toEqual(["lastName", "phone", "arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
+    expect(r.guests).toEqual([
+      { lastName: "Raman", phone: "1234", arrivalFlight: "ek 544", arrivalAt: "2026-12-08 03:35", arrivalSelfArranged: false },
+      { lastName: "Iyer", phone: "5678", arrivalFlight: null, arrivalSelfArranged: true },
+    ]);
   });
 });
 

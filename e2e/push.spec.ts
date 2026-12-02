@@ -113,13 +113,15 @@ test.describe("push notifications", () => {
     expect(registrationId).toBe(true);
 
     const cdp = await context.newCDPSession(page);
-    await cdp.send("ServiceWorker.enable");
-    const regId = await new Promise<string>((resolve) => {
+    // Listen before enabling: the registration events can arrive while ServiceWorker.enable is still in flight.
+    const registered = new Promise<string>((resolve) => {
       cdp.on("ServiceWorker.workerRegistrationUpdated", (e: { registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] }) => {
         const r = e.registrations.find((x) => x.scopeURL.startsWith(baseURL!) && !x.isDeleted);
         if (r) resolve(r.registrationId);
       });
     });
+    await cdp.send("ServiceWorker.enable");
+    const regId = await registered;
     const payload = { title: "Reminder: Muhurtham", body: "Starts in 30 min", url: "/#event-muhurtham", tag: "reminder-x" };
     await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(baseURL!).origin, registrationId: regId, data: JSON.stringify(payload) });
 

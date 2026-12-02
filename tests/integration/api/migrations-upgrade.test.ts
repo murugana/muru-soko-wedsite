@@ -79,6 +79,32 @@ describe("0004_venue_and_mehendi on existing data", () => {
   });
 });
 
+describe("0007_arrival_self_and_recipients on existing data", () => {
+  it("adds 'own way' to guests and recipient lists to notifications; older inserts keep working", async () => {
+    const db = await dbAt("0006");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,arrival_flight,arrival_at) values ('a','A','a','1111','1111','EK 544', now());
+      insert into notifications (title, body, kind, audience) values ('Hello', 'World', 'broadcast', '{family}')`);
+    await apply(db, migrations.find((f) => f.startsWith("0007"))!);
+    expect(await rows(db, "select arrival_flight, arrival_self_arranged from guests")).toEqual([{ arrival_flight: "EK 544", arrival_self_arranged: false }]);
+    expect(await rows(db, "select title, audience, recipient_guest_ids from notifications")).toEqual([
+      { title: "Hello", audience: ["family"], recipient_guest_ids: [] },
+    ]);
+    // Code from before this migration (no new columns in its INSERTs/UPDATEs) keeps working, incl. saving a flight
+    // for a guest who said they'd make their own way (no constraint between the two).
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values ('b','B','b','2222','2222');
+      insert into notifications (title, body, kind) values ('Old', 'Code', 'reminder');
+      update guests set arrival_self_arranged = true where last_name = 'B';
+      update guests set arrival_flight = 'QR 528', arrival_at = now() where last_name = 'B'`);
+    expect(await rows(db, "select recipient_guest_ids from notifications where title = 'Old'")).toEqual([{ recipient_guest_ids: [] }]);
+    // Writes to the new columns bump the data versions (cache invalidation).
+    const version = async (key: string) => Number((await rows<{ version: number }>(db, `select version from data_versions where key = '${key}'`))[0].version);
+    const [g, n] = [await version("guests"), await version("notifications")];
+    await db.exec(`update guests set arrival_self_arranged = false; update notifications set recipient_guest_ids = array[gen_random_uuid()]`);
+    expect(await version("guests")).toBeGreaterThan(g);
+    expect(await version("notifications")).toBeGreaterThan(n);
+  });
+});
+
 describe("0005_party_and_arrival on existing data", () => {
   it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
     const db = await dbAt("0004");

@@ -78,6 +78,46 @@ test.describe("party, accommodation and arrival details", () => {
     await ctx3.close();
   });
 
+  test("the arrival banner is the first thing on the home page: Important, above the hero, both actions visible", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ partyName: `Top banner ${uid()}` });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    const banner = page.getByRole("region", { name: "Important When do you land?" });
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveAttribute("data-testid", "arrival-banner");
+    await expect(banner).toContainText("Important");
+    // First content element in <main>, above the hero.
+    expect(await page.locator("main#main > *").first().getAttribute("data-testid")).toBe("arrival-banner");
+    const bannerBox = (await banner.boundingBox())!;
+    const heroBox = (await page.locator("#hero-title").boundingBox())!;
+    expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(heroBox.y);
+    // Visible without scrolling.
+    const viewport = page.viewportSize()!;
+    expect(bannerBox.y).toBeLessThan(viewport.height);
+
+    // Both actions visible, tappable (≥ 44px), inside the viewport; side by side when there's room, stacked on phones.
+    const add = banner.getByRole("link", { name: "Add flight details" });
+    const own = banner.getByRole("button", { name: "We'll get there ourselves" });
+    await expect(add).toBeVisible();
+    await expect(own).toBeVisible();
+    await expect(add).toHaveAttribute("href", "/travel#arrival");
+    const a = (await add.boundingBox())!;
+    const o = (await own.boundingBox())!;
+    for (const b of [a, o]) {
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(viewport.width);
+    }
+    if (viewport.width >= 640) expect(Math.abs(a.y - o.y)).toBeLessThan(2);
+    else expect(o.y).toBeGreaterThanOrEqual(a.y + a.height);
+    // No horizontal overflow (390px iPhone / 412px Pixel / desktop).
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+    // Keyboard reachable.
+    await add.focus();
+    await expect(add).toBeFocused();
+  });
+
   test("the arrival form validates before saving", async ({ page, makeGuest }) => {
     const g = await makeGuest();
     await loginViaApi(page, g.lastName, g.last4);

@@ -82,6 +82,23 @@ test.describe("home", () => {
     await expect(cd).toContainText("Happening now");
   });
 
+  test("arrival banner: on top of the page while missing, absent (hero first) once the guest has given a flight", async ({ page, makeGuest }) => {
+    const missing = await makeGuest({ firstName: "Mina" });
+    await loginViaApi(page, missing.lastName, missing.last4);
+    await page.goto("/");
+    const first = page.locator("main#main > *").first();
+    await expect(first).toHaveAttribute("data-testid", "arrival-banner");
+    await expect(first.getByRole("link", { name: "Add flight details" })).toBeVisible();
+    await expect(first.getByRole("button", { name: "We'll get there ourselves" })).toBeVisible();
+
+    const flown = await makeGuest({ firstName: "Farid", arrivalFlight: "EK 544", arrivalAt: "2026-12-08 03:35" });
+    await loginViaApi(page, flown.lastName, flown.last4);
+    await page.goto("/");
+    await expect(page.getByText(`Vanakkam, ${flown.firstName}`)).toBeVisible();
+    await expect(page.getByTestId("arrival-banner")).toHaveCount(0);
+    await expect(page.locator("main#main > section").first()).toHaveAttribute("aria-labelledby", "hero-title");
+  });
+
   test("after the last event there is no featured card", async ({ page, setNow }) => {
     await setNow("2026-12-12T12:00:00+05:30");
     await page.goto("/");

@@ -93,7 +93,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed
+firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -102,7 +102,13 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
 - `role`: `guest` (default) or `admin`. `tags`: e.g. `family`, `mehendi` — events with an audience are only shown /
   pushed to guests with a matching tag. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
-  matter); once one member enters their flight, the whole party counts as done. `partySize`: 1–50.
+  matter; a different capitalisation is saved with the existing party's spelling, and the preview marks names that
+  start a **new party** so typos stand out); once one member enters their flight or says they'll make their own way,
+  the whole party counts as done. `partySize`: 1–50.
+- Arrival (usually entered by guests themselves on the Travel page, but you can set it too): `arrivalFlight` (e.g.
+  `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
+  (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
+  "own way" and vice versa; `-` in `arrivalFlight` clears the arrival.
 - `hotelName` links the guest to a hotel in the **Hotels** tab (case doesn't matter; commas are fine). A name that
   doesn't exist yet creates that hotel; fill in its address, map link and coordinates in **Admin → Hotels**.
 - Only the fields you give change; leaving a field out keeps its value. Clearing a value: `null` in JSON, `-` in a
@@ -112,12 +118,13 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
 
 - **One guest**: Admin → Guests → **Add a guest**, or **Edit** on a guest in the list (only changed fields are sent;
   changing the last name or phone ending signs that guest out).
-- **Many guests**: keep the list in a spreadsheet whose first row is the header above (**Copy header row** on the page
+- **Many guests**: type them straight into **Admin → Guests → Add guests (table)** (one row per guest; **Duplicate**
+  copies a row for family members), or keep the list in a spreadsheet whose first row is the header above (**Copy header row** on the page
   gives it to you; [`content/seed/guests.sample.tsv`](../content/seed/guests.sample.tsv) is an example). Select the
-  rows incl. the header, copy, and paste into **Admin → Guests → Add or update many guests** → **Preview changes**. The
+  rows incl. the header, copy, and paste into the first cell of **Admin → Guests → Add guests (table)** → **Preview changes**. The
   preview shows every row as New / Update / No change / Error with the changed cells highlighted (and the old value).
   Nothing is saved until you click **Save N guests**; if any row has an error nothing is saved. Re-pasting the same
-  list is safe.
+  list is safe. **Load existing guests** puts everyone into the table for bulk edits (only changed cells are saved).
 
 ### From a script, or Claude acting for you (API token)
 
@@ -161,6 +168,13 @@ Guests must log in and tap **Enable notifications** (the browser asks for permis
   them via the padlock icon → Permissions → Notifications.
 - **Desktop browsers** work too while the browser is running.
 
+**Arrival reminders**: Admin → Guests shows how many parties haven't added arrival details (neither a flight nor
+"We'll get there ourselves"). **Remind missing guests** first shows exactly who it will reach (names under "Who gets
+it") and lets you edit the message (defaults in `content/ui.json` → `arrival.reminderTitle` / `reminderBody`); it then
+sends a push and an inbox message, linking to the arrival form, **only** to those guests. Scripts/Claude can do the same
+with an API token: `POST /api/admin/notify/arrival-reminder` with `{"dryRun": true}` to preview, then `{}` (or
+`{"title": "…", "body": "…"}`) to send.
+
 Admins can send a message to everyone from **Admin → Notify**; creating/editing an event with
 "notify guests" ticked pushes an update to that event's audience. Phones that uninstalled the app or revoked
 permission are cleaned up automatically.
@@ -190,7 +204,7 @@ All wording and data lives in [`content/`](../content) — no code changes neede
 | Couple names, dates, venue, transport coordinator, donation link, time zones | `content/site.json` |
 | Menu pages (travel, accommodation, packing, activities, gifts, transport) | `content/pages/*.md` (frontmatter `title`, `summary`, `order`) |
 | Initial event schedule | `content/seed/events.json` – only loaded into an **empty, never-seeded** database; after launch edit events in the admin UI |
-| Example guest list for "Add or update many guests" | `content/seed/guests.sample.tsv` |
+| Example guest list for "Add guests (table)" (also offered as "Download sample") | `content/seed/guests.sample.tsv` |
 | Photos & artwork | `public/images/` |
 
 Edit on GitHub (pencil icon) or locally, commit to the main branch, and Vercel redeploys automatically.

@@ -1,12 +1,14 @@
-/** Recording + sending notifications (broadcast / event-update / reminder). */
-import { desc } from "drizzle-orm";
-import type { BroadcastNotification, GuestProfile, PushPayload, WeddingEvent } from "@/lib/types";
+/** Recording + sending notifications (broadcast / event-update / reminder / arrival-reminder). */
+import { desc, sql } from "drizzle-orm";
+import { missingArrivalParties } from "@/lib/arrival";
+import type { ArrivalReminderResponse, BroadcastNotification, GuestProfile, MissingArrivalParty, PushPayload, WeddingEvent } from "@/lib/types";
+import { listPartyMembersDb } from "./arrival";
 import { getDb } from "./db";
 import { guests, notifications } from "./db/schema";
 import { cached } from "./cache";
 import { HttpError } from "./http";
 import { toNotification } from "./mappers";
-import { sendToAudience, type SendResult } from "./push";
+import { sendToAudience, sendToGuests, type SendResult } from "./push";
 import { audienceMatches } from "./audience";
 
 export async function recordNotification(input: {
@@ -16,6 +18,8 @@ export async function recordNotification(input: {
   kind: BroadcastNotification["kind"];
   eventId?: string | null;
   audience?: string[];
+  /** Only these guests see it in their inbox (empty / omitted = everyone in `audience`). */
+  recipientGuestIds?: string[];
   recipients: number;
   sentAt?: Date;
 }): Promise<BroadcastNotification> {
@@ -29,6 +33,7 @@ export async function recordNotification(input: {
       kind: input.kind,
       eventId: input.eventId ?? null,
       audience: input.audience ?? [],
+      recipientGuestIds: input.recipientGuestIds ?? [],
       recipients: input.recipients,
       sentAt: input.sentAt ?? new Date(),
     })
@@ -114,21 +119,76 @@ export async function notifyEventChange(event: WeddingEvent, kind: "created" | "
   });
 }
 
-/** Newest first. */
-export async function listNotificationRows(limit = 50) {
+/** Newest first. With `forGuestId`: only notifications addressed to everyone (no recipient list) or to that guest. */
+export async function listNotificationRows(limit = 50, forGuestId?: string) {
   const db = await getDb();
-  return db.select().from(notifications).orderBy(desc(notifications.sentAt)).limit(Math.max(1, Math.min(limit, 500)));
+  const q = db.select().from(notifications);
+  const filtered = forGuestId
+    ? q.where(sql`cardinality(${notifications.recipientGuestIds}) = 0 or ${forGuestId}::uuid = any(${notifications.recipientGuestIds})`)
+    : q;
+  return filtered.orderBy(desc(notifications.sentAt)).limit(Math.max(1, Math.min(limit, 500)));
 }
 
 export async function listAllNotifications(limit = 50): Promise<BroadcastNotification[]> {
   return (await listNotificationRows(limit)).map(toNotification);
 }
 
-/** Inbox for a guest: notifications whose audience includes them. */
+/**
+ * Whether a notification belongs in a guest's inbox: its audience matches (admins match every audience) AND it has
+ * no recipient list or the guest is on it. Admins don't see notifications addressed to other guests in their inbox
+ * (the admin Notify history lists everything).
+ */
+export function notificationVisibleTo(
+  n: { audience: readonly string[]; recipientGuestIds: readonly string[] },
+  guest: Pick<GuestProfile, "id" | "role" | "tags">,
+): boolean {
+  if (!audienceMatches(n.audience, guest)) return false;
+  return n.recipientGuestIds.length === 0 || n.recipientGuestIds.includes(guest.id);
+}
+
+/** Inbox for a guest: notifications addressed to them (audience + recipient list). */
 export async function listNotificationsForGuest(guest: GuestProfile, limit = 50): Promise<BroadcastNotification[]> {
-  const rows = await listNotificationRows(Math.max(limit * 2, 100));
+  const rows = await listNotificationRows(Math.max(limit * 2, 100), guest.id);
   return rows
-    .filter((r) => audienceMatches(r.audience, guest))
+    .filter((r) => notificationVisibleTo({ audience: r.audience ?? [], recipientGuestIds: r.recipientGuestIds ?? [] }, guest))
     .slice(0, limit)
     .map(toNotification);
+}
+
+/** Where the arrival reminder links to: the arrival form on /travel. */
+export const ARRIVAL_REMINDER_URL = "/travel#arrival";
+
+/**
+ * "Remind missing guests": the guests of every party that still has no arrival answer (no member with a flight or
+ * making their own way), read fresh from the database. Everyone is treated alike — an admin is reminded only when
+ * their own party is missing (admins don't get a copy of this one). A dry run only lists them. A real send pushes to
+ * exactly those guests and records an inbox entry addressed to them (`recipient_guest_ids`); with nobody missing it
+ * throws 409 and sends nothing.
+ */
+export async function sendArrivalReminder(input: { title: string; body: string; dryRun?: boolean }): Promise<ArrivalReminderResponse> {
+  const parties: MissingArrivalParty[] = missingArrivalParties(await listPartyMembersDb()).map((p) => ({
+    partyName: p.partyName,
+    guests: p.guests.map((g) => ({ id: g.id, firstName: g.firstName, lastName: g.lastName })),
+  }));
+  const ids = parties.flatMap((p) => p.guests.map((g) => g.id));
+  const base: ArrivalReminderResponse = {
+    dryRun: !!input.dryRun,
+    title: input.title,
+    body: input.body,
+    url: ARRIVAL_REMINDER_URL,
+    parties,
+    counts: { guests: ids.length, parties: parties.length },
+  };
+  if (input.dryRun) return base;
+  if (ids.length === 0) throw new HttpError(409, "Every party has added arrival details — nobody to remind");
+  const result = await sendToGuests(ids, { title: input.title, body: input.body, url: ARRIVAL_REMINDER_URL, tag: `arrival-reminder-${Date.now()}` });
+  const notification = await recordNotification({
+    title: input.title,
+    body: input.body,
+    url: ARRIVAL_REMINDER_URL,
+    kind: "arrival-reminder",
+    recipientGuestIds: ids,
+    recipients: result.guests,
+  });
+  return { ...base, notification };
 }

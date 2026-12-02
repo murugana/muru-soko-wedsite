@@ -4,13 +4,14 @@ import path from "node:path";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { EventManager } from "@/components/admin/EventManager";
 import { ApiTokens } from "@/components/admin/ApiTokens";
-import { GuestBulk, GuestManager } from "@/components/admin/GuestAdmin";
+import { GuestManager } from "@/components/admin/GuestAdmin";
+import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
 import { buildAudienceOptions } from "@/lib/admin-forms";
-import { getSite } from "@/lib/content";
+import { getSite, getUi } from "@/lib/content";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
@@ -19,7 +20,7 @@ import { listAllEvents, listGuests, listHotels, listNotifications } from "@/serv
 
 export const metadata: Metadata = { title: "Admin" };
 
-/** The documented example for "Add or update many guests" (header row + sample rows, TAB-separated). */
+/** The documented sample sheet for "Add guests (table)" (header row + sample rows, TAB-separated). */
 async function sampleRows(): Promise<string> {
   try {
     return (await fs.readFile(path.join(process.cwd(), "content/seed/guests.sample.tsv"), "utf8")).trim();
@@ -30,8 +31,9 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
+  const [site, ui, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
     getSite(),
+    getUi(),
     listAllEvents(),
     listGuests(),
     listHotels(),
@@ -45,7 +47,7 @@ export default async function AdminPage() {
   // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
   const audienceOptions = buildAudienceOptions(guests);
 
-  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update" } as const;
+  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update", "arrival-reminder": "Arrival reminder" } as const;
 
   return (
     <>
@@ -94,12 +96,17 @@ export default async function AdminPage() {
               label: "Guests",
               content: (
                 <div className="grid gap-10">
-                  <GuestManager guests={guests} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} />
-                  <section className="card p-5 sm:p-8" aria-labelledby="bulk-title">
+                  <GuestManager
+                    guests={guests}
+                    hotelNames={hotels.map((h) => h.name)}
+                    timeZone={site.timezone}
+                    reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
+                  />
+                  <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">
-                      Add or update many guests
+                      Add guests (table)
                     </h2>
-                    <GuestBulk example={example} />
+                    <GuestTable guests={guests} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} example={example} />
                   </section>
                 </div>
               ),

@@ -68,7 +68,7 @@ describe("party fields + /api/me/arrival", () => {
   });
 
   it("saves, returns, and clears the guest's own arrival; the session profile follows", async () => {
-    expect(await arrivalOf(guest)).toEqual({ arrival: null, party: { partyName: "Guest", filled: false, filledBy: null } });
+    expect(await arrivalOf(guest)).toEqual({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
     const res = await putArrival(req("PUT", "/x", { cookie: guest, body: { flightNumber: "ek 544", arrivalAt: "2026-12-08T03:35:00+05:30" } }));
     expect(res.status).toBe(200);
     const data: ArrivalResponse = await res.json();
@@ -79,7 +79,7 @@ describe("party fields + /api/me/arrival", () => {
     expect((await (await me(req("GET", "/x", { cookie: guest }))).json()).guest.arrival).toMatchObject({ flightNumber: "EK 544" });
 
     const cleared = await (await putArrival(req("PUT", "/x", { cookie: guest, body: { flightNumber: null, arrivalAt: null } }))).json();
-    expect(cleared).toEqual({ arrival: null, party: { partyName: "Guest", filled: false, filledBy: null } });
+    expect(cleared).toEqual({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
   });
 
   it("treats the party as done once any member (same name, any case) has entered arrival details", async () => {
@@ -91,7 +91,7 @@ describe("party fields + /api/me/arrival", () => {
     const solo = await loginAs("Traveller", "3333");
 
     const priyaProfile = (await sessionOf(priya))!;
-    expect(priyaProfile.partyName).toBe("the SHARMA family"); // normalised spaces, case kept
+    expect(priyaProfile.partyName).toBe("The Sharma family"); // joins the existing party's spelling
     expect((await getPartyArrival(priyaProfile)).filled).toBe(false); // cached now
 
     await putArrival(req("PUT", "/x", { cookie: ravi, body: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00Z" } }));

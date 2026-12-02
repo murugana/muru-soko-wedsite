@@ -1,0 +1,2 @@
+ALTER TABLE "guests" ADD COLUMN "arrival_self_arranged" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "notifications" ADD COLUMN "recipient_guest_ids" uuid[] DEFAULT '{}' NOT NULL;

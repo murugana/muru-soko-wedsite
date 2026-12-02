@@ -99,26 +99,40 @@ export interface Arrival {
   updatedAt: string | null;
 }
 
-/** Body of PUT /api/me/arrival. Both null clears the guest's own arrival details. */
-export interface ArrivalInput {
-  flightNumber: string | null;
-  arrivalAt: string | null;
-}
+/**
+ * Body of PUT /api/me/arrival — one of:
+ * - `{ flightNumber, arrivalAt }` saves a flight (and clears "making our own way");
+ * - `{ flightNumber: null, arrivalAt: null }` clears the guest's own arrival details (flight and "own way");
+ * - `{ selfArranged: true }` = "We'll get there ourselves" (clears any flight); `{ selfArranged: false }` undoes it.
+ */
+export type ArrivalInput =
+  | { flightNumber: string | null; arrivalAt: string | null; selfArranged?: undefined }
+  | { selfArranged: boolean; flightNumber?: null; arrivalAt?: null };
 
 /**
  * Arrival status of the guest's party (guests sharing a party name, ignoring case and extra spaces). The party
- * counts as done once any member has entered arrival details; `filledBy` is that member (the guest themself when
- * they filled it in). A guest without a party name is a party of one.
+ * counts as done once any member has entered flight details OR said they'll make their own way; `filledBy` is that
+ * member (the guest themself when they did it; otherwise a member with a flight wins over one who's making their own
+ * way). A guest without a party name is a party of one.
  */
 export interface PartyArrival {
   partyName: string | null;
   filled: boolean;
-  filledBy: { guestId: string; firstName: string; lastName: string; arrival: Arrival } | null;
+  filledBy: {
+    guestId: string;
+    firstName: string;
+    lastName: string;
+    /** Their flight, or null when they're making their own way (`selfArranged`). */
+    arrival: Arrival | null;
+    selfArranged: boolean;
+  } | null;
 }
 
 /** GET / PUT /api/me/arrival response. */
 export interface ArrivalResponse {
   arrival: Arrival | null;
+  /** The guest said they'll make their own way to the venue. */
+  selfArranged: boolean;
   party: PartyArrival;
 }
 
@@ -136,6 +150,8 @@ export interface GuestProfile {
   accommodation: Accommodation;
   /** The guest's own arrival details (the party may already be covered by another member — see PartyArrival). */
   arrival: Arrival | null;
+  /** The guest said they'll make their own way to the venue ("We'll get there ourselves"); no flight needed. */
+  arrivalSelfArranged: boolean;
 }
 
 /** Admin view of a guest (includes phone). */
@@ -177,6 +193,9 @@ export const GUEST_UPSERT_FIELDS = [
   "partyName",
   "partySize",
   "extraBed",
+  "arrivalFlight",
+  "arrivalAt",
+  "arrivalSelfArranged",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -209,6 +228,14 @@ export interface GuestUpsertInput {
   partyName?: string | null;
   partySize?: number | null;
   extraBed?: boolean | null;
+  /** Arrival flight into Chennai, e.g. "EK 544" (normalised: upper case, single spaces). Needs `arrivalAt` (given
+   *  now or already stored). Setting a flight clears `arrivalSelfArranged`; null clears the flight and its time. */
+  arrivalFlight?: string | null;
+  /** Landing time: an ISO date-time with a zone ("2026-12-08T03:05:00+05:30", "…Z"), or a wall-clock time in the
+   *  wedding time zone (IST) like "2026-12-08 03:05" / "2026-12-08T03:05". Reported back in UTC ISO. */
+  arrivalAt?: string | null;
+  /** "We'll get there ourselves": true clears any flight; false / null unsets it. */
+  arrivalSelfArranged?: boolean | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
@@ -225,6 +252,9 @@ export interface GuestUpsertResult {
   changes?: Partial<Record<GuestUpsertField, { from: unknown; to: unknown }>>;
   /** The hotel the guest links to, and whether it already exists ("new" = will be created as a bare hotel). */
   hotel?: { name: string; status: "existing" | "new" };
+  /** The party the guest is in after the change (spelling of an existing party wins), whether it already exists
+   *  ("new" = no other guest has this party name — check for typos) and how many other guests are in it. */
+  party?: { name: string; status: "existing" | "new"; members: number };
   /** Problems by field ("_" = the row as a whole). */
   errors?: Record<string, string>;
 }
@@ -255,11 +285,39 @@ export interface BroadcastNotification {
   title: string;
   body: string;
   url: string | null;
-  /** "broadcast" = sent by an admin; "reminder" = automatic event reminder; "event-update" = event changed. */
-  kind: "broadcast" | "reminder" | "event-update";
+  /** "broadcast" = sent by an admin; "reminder" = automatic event reminder; "event-update" = event changed;
+   *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder";
   eventId: string | null;
   sentAt: string;
   recipients: number;
+}
+
+/** A party that hasn't added arrival details (no member has a flight or is making their own way). */
+export interface MissingArrivalParty {
+  /** null = a guest without a party name (a party of one). */
+  partyName: string | null;
+  guests: { id: string; firstName: string; lastName: string }[];
+}
+
+/** Body of POST /api/admin/notify/arrival-reminder (title/body default to content/ui.json `arrival.reminder*`). */
+export interface ArrivalReminderInput {
+  title?: string;
+  body?: string;
+  dryRun?: boolean;
+}
+
+/** Response of POST /api/admin/notify/arrival-reminder: who it reaches (dry run) / reached. */
+export interface ArrivalReminderResponse {
+  dryRun: boolean;
+  title: string;
+  body: string;
+  /** Always "/travel#arrival". */
+  url: string;
+  parties: MissingArrivalParty[];
+  counts: { guests: number; parties: number };
+  /** The inbox entry (real send only). */
+  notification?: BroadcastNotification;
 }
 
 /** JSON payload delivered via Web Push to the service worker (public/sw.js). */
