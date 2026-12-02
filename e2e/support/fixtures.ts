@@ -3,7 +3,7 @@
  *
  * Isolation strategy (one server + one database shared by all workers and all three projects):
  * - every test context gets its own `x-forwarded-for` IP, so login failures / rate limiting never leak between tests;
- * - tests that need particular guest data create their own uniquely named guest via the admin CSV import API;
+ * - tests that need particular guest data create their own uniquely named guest via the admin upsert procedure;
  * - events created by tests carry a unique audience tag, so the shared seeded `Guest` account always sees exactly
  *   the six seeded events.
  */
@@ -40,7 +40,7 @@ export function phoneEnding(last4: string): string {
   return `+1206${mid}${last4}`;
 }
 
-export interface CsvGuest {
+export interface GuestSpec {
   firstName: string;
   lastName: string;
   phone: string;
@@ -58,39 +58,44 @@ export interface CsvGuest {
   extraBed?: boolean;
 }
 
-export const CSV_HEADER =
-  "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed";
+export const VENUE = "Fortune Beach Resort, ECR Chennai";
 
-const q = (v: string | undefined) => {
-  const s = v ?? "";
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+/**
+ * Specs → parameters of the guest upsert procedure (POST /api/admin/guests/upsert). Every field is sent (defaults:
+ * the venue hotel, on property, Dec 8–11; unset text fields null), so re-sending a spec resets the guest to it.
+ */
+export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
+  return rows.map((g) => ({
+    firstName: g.firstName,
+    lastName: g.lastName,
+    phone: g.phone,
+    role: g.role ?? "guest",
+    tags: g.tags ?? [],
+    hotelName: g.hotelName ?? VENUE,
+    stayingOnProperty: g.stayingOnProperty ?? true,
+    roomNumber: g.roomNumber ?? null,
+    roommates: g.roommates ?? null,
+    checkIn: g.checkIn ?? "2026-12-08",
+    checkOut: g.checkOut ?? "2026-12-11",
+    notes: g.notes ?? null,
+    partyName: g.partyName ?? null,
+    partySize: g.partySize ?? null,
+    extraBed: g.extraBed ?? false,
+  }));
+}
 
-export function toCsv(rows: CsvGuest[]): string {
-  return [
-    CSV_HEADER,
-    ...rows.map((g) =>
-      [
-        g.firstName,
-        g.lastName,
-        g.phone,
-        g.role ?? "guest",
-        (g.tags ?? []).join(", "),
-        g.hotelName ?? "Fortune Beach Resort, ECR Chennai",
-        String(g.stayingOnProperty ?? true),
-        g.roomNumber,
-        g.roommates,
-        g.checkIn ?? "2026-12-08",
-        g.checkOut ?? "2026-12-11",
-        g.notes,
-        g.partyName,
-        g.partySize == null ? "" : String(g.partySize),
-        String(g.extraBed ?? false),
-      ]
-        .map((v) => q(v))
-        .join(","),
-    ),
-  ].join("\n");
+/** Specs as rows copied from a spreadsheet (TAB-separated, header row first), for the admin bulk form. */
+export function toTsv(rows: GuestSpec[]): string {
+  const objs = toUpsertGuests(rows);
+  const fields = Object.keys(objs[0]);
+  const cell = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join("; ") : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
+  return [fields.join("\t"), ...objs.map((o) => fields.map((f) => cell(o[f])).join("\t"))].join("\n");
+}
+
+export interface UpsertResult {
+  dryRun: boolean;
+  results: { index: number; action: string; guestId?: string; errors?: Record<string, string> }[];
+  summary: { created: number; updated: number; unchanged: number; errors: number };
 }
 
 /** A logged-in API client (its own cookie jar and IP). */
@@ -131,10 +136,10 @@ export interface CreatedEvent {
 type Fixtures = {
   /** Admin API client (logged in as the seeded Admin/0000). */
   admin: APIRequestContext;
-  /** Import guests via the admin CSV API. */
-  importGuests: (rows: CsvGuest[]) => Promise<{ created: number; updated: number; errors: string[] }>;
+  /** Create / update guests via the admin upsert procedure (POST /api/admin/guests/upsert). */
+  upsertGuests: (rows: GuestSpec[]) => Promise<UpsertResult>;
   /** Create a unique guest (own tag) and return its credentials. */
-  makeGuest: (overrides?: Partial<CsvGuest>) => Promise<CsvGuest & { last4: string; tag: string }>;
+  makeGuest: (overrides?: Partial<GuestSpec>) => Promise<GuestSpec & { last4: string; tag: string }>;
   /** Create an event via the admin API (deleted again after the test). */
   createEvent: (spec: EventSpec) => Promise<CreatedEvent>;
   /** Pin "now" for both the server render (cookie hook) and the browser (page.clock). */
@@ -153,15 +158,15 @@ export const test = base.extend<Fixtures>({
     await ctx.dispose();
   },
 
-  importGuests: async ({ admin }, use) => {
+  upsertGuests: async ({ admin }, use) => {
     await use(async (rows) => {
-      const res = await admin.post("/api/admin/guests/import", { data: { csv: toCsv(rows) } });
-      expect(res.status()).toBe(200);
+      const res = await admin.post("/api/admin/guests/upsert", { data: { guests: toUpsertGuests(rows) } });
+      expect(res.status(), await res.text()).toBe(200);
       return res.json();
     });
   },
 
-  makeGuest: async ({ importGuests }, use) => {
+  makeGuest: async ({ upsertGuests }, use) => {
     await use(async (overrides = {}) => {
       const tag = `e2e${uid()}`;
       const last4 = String(1000 + Math.floor(Math.random() * 9000));
@@ -172,8 +177,8 @@ export const test = base.extend<Fixtures>({
         tags: [tag],
         ...overrides,
       };
-      const r = await importGuests([g]);
-      expect(r.errors).toEqual([]);
+      const r = await upsertGuests([g]);
+      expect(r.summary.errors).toBe(0);
       return { ...g, last4: g.phone.replace(/\D/g, "").slice(-4), tag };
     });
   },

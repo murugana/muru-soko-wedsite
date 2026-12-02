@@ -1,5 +1,5 @@
 /** Pure helpers for the admin forms: form state ⇄ API payloads (incl. IST ⇄ UTC conversion). */
-import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
+import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type GuestUpsertInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 import { normalizePartyName } from "./arrival";
 
@@ -287,6 +287,84 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
     },
     errors,
   };
+}
+
+/** An existing guest → the form (for Edit). */
+export function guestToForm(g: GuestRecord): GuestFormValues {
+  const a = g.accommodation;
+  return {
+    firstName: g.firstName,
+    lastName: g.lastName,
+    phone: g.phone,
+    role: g.role,
+    tags: g.tags.join(", "),
+    partyName: g.partyName ?? "",
+    partySize: g.partySize == null ? "" : String(g.partySize),
+    hotelName: a.hotelName ?? "",
+    stayingOnProperty: a.stayingOnProperty,
+    roomNumber: a.roomNumber ?? "",
+    roommates: a.roommates ?? "",
+    checkIn: a.checkIn ?? "",
+    checkOut: a.checkOut ?? "",
+    extraBed: a.extraBed,
+    notes: a.notes ?? "",
+  };
+}
+
+/** The nested single-guest payload → the flat parameters of the upsert procedure (every field present). */
+export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInput, "id">> {
+  const a = p.accommodation ?? {};
+  return {
+    firstName: p.firstName,
+    lastName: p.lastName,
+    phone: p.phone,
+    role: p.role ?? "guest",
+    tags: p.tags ?? [],
+    hotelName: a.hotelName ?? null,
+    stayingOnProperty: a.stayingOnProperty ?? false,
+    roomNumber: a.roomNumber ?? null,
+    roommates: a.roommates ?? null,
+    checkIn: a.checkIn ?? null,
+    checkOut: a.checkOut ?? null,
+    notes: a.notes ?? null,
+    partyName: p.partyName ?? null,
+    partySize: p.partySize ?? null,
+    extraBed: a.extraBed ?? false,
+  };
+}
+
+const sameValue = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.join("\u0000") === b.join("\u0000") : a === b);
+
+/**
+ * The guest form → one upsert parameter object.
+ * - Adding (no `original`): every filled-in field (blank / default fields are left out, so a guest who already
+ *   exists keeps them).
+ * - Editing: `id` plus only the fields that differ from `original` (a blank field that had a value → null = clear).
+ */
+export function buildGuestUpsert(
+  v: GuestFormValues,
+  original?: { id: string; values: GuestFormValues },
+): { item: GuestUpsertInput | null; errors: Record<string, string> } {
+  const { payload, errors } = buildGuestPayload(v);
+  if (!payload) return { item: null, errors };
+  const next = flattenGuestPayload(payload);
+  if (!original) {
+    const item: GuestUpsertInput = {};
+    for (const [k, val] of Object.entries(next)) {
+      // Defaults of a new guest are left out too, so they never overwrite a guest who already exists.
+      if (val === null || val === false || (k === "role" && val === "guest") || (Array.isArray(val) && val.length === 0)) continue;
+      (item as Record<string, unknown>)[k] = val;
+    }
+    return { item, errors };
+  }
+  const before = buildGuestPayload(original.values).payload;
+  const prev = before ? flattenGuestPayload(before) : null;
+  const item: GuestUpsertInput = { id: original.id };
+  for (const [k, val] of Object.entries(next)) {
+    if (prev && sameValue(prev[k as keyof typeof prev], val)) continue;
+    (item as Record<string, unknown>)[k] = val;
+  }
+  return { item, errors };
 }
 
 /** Extracts a friendly message from an API error response. */

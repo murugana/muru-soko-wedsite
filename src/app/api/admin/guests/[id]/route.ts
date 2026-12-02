@@ -16,7 +16,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   if (id === admin.id && parsed.data.role === "guest") {
     return errorResponse(400, "You can't remove your own admin role", { role: "Ask another admin to do this" });
   }
-  const guest = await updateGuest(id, parsed.data);
+  const guest = await updateGuest(id, parsed.data, admin.id);
   return guest ? json({ guest }) : errorResponse(404, "Guest not found");
 });
 

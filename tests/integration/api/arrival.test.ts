@@ -7,13 +7,11 @@ import { GET as getArrival, PUT as putArrival } from "@/app/api/me/arrival/route
 import { GET as me } from "@/app/api/me/route";
 import { GET as list, POST as create } from "@/app/api/admin/guests/route";
 import { PATCH as patch } from "@/app/api/admin/guests/[id]/route";
-import { POST as importCsv } from "@/app/api/admin/guests/import/route";
+import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { getPartyArrival } from "@/server/arrival";
 import { getGuestFromCookieValue } from "@/server/auth";
 import type { ArrivalResponse, GuestRecord } from "@/lib/types";
 import { ctx, loginAs, req } from "./_helpers";
-
-const OLD_HEADER = "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes";
 
 async function addGuest(admin: string, body: Record<string, unknown>): Promise<GuestRecord> {
   const res = await create(req("POST", "/x", { cookie: admin, body }));
@@ -133,28 +131,33 @@ describe("party fields + /api/me/arrival", () => {
     expect(all.find((x: GuestRecord) => x.firstName === "Ravi").arrival).toMatchObject({ flightNumber: "QR 528" });
   });
 
-  it("CSV import sets the new columns, and an old CSV without them leaves them unchanged", async () => {
-    const csv =
-      `${OLD_HEADER},partyName,partySize,extraBed\n` +
-      'Kavya,Nair,+91 90000 55555,,,,no,,,,,,"The Nairs",5,yes\n' +
-      "Arun,Nair,+91 90000 66666,,,,no,,,,,,The Nairs,,\n";
-    expect(await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv } }))).json()).toEqual({ created: 2, updated: 0, errors: [] });
+  it("the upsert procedure sets the party fields, and leaves them unchanged when omitted", async () => {
+    const run = async (body: unknown) => (await upsert(req("POST", "/x", { cookie: admin, body }))).json();
+    const first = await run({
+      guests: [
+        { firstName: "Kavya", lastName: "Nair", phone: "+91 90000 55555", partyName: "  The  Nairs ", partySize: 5, extraBed: true, stayingOnProperty: false },
+        { firstName: "Arun", lastName: "Nair", phone: "+91 90000 66666", partyName: "The Nairs" },
+      ],
+    });
+    expect(first.summary).toEqual({ created: 2, updated: 0, unchanged: 0, errors: 0 });
 
-    const old = `${OLD_HEADER}\nKavya,Nair,+91 90000 55555,,family,,no,12,,,,Updated by an old CSV\n`;
-    expect(await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv: old } }))).json()).toEqual({ created: 0, updated: 1, errors: [] });
+    const second = await run({ guests: [{ lastName: "Nair", phone: "+91 90000 55555", tags: ["family"], roomNumber: "12", notes: "Updated without party fields" }] });
+    expect(second.results[0]).toMatchObject({ action: "update" });
+    expect(Object.keys(second.results[0].changes).sort()).toEqual(["notes", "roomNumber", "tags"]);
 
     const { guests: all } = await (await list(req("GET", "/x", { cookie: admin }))).json();
     expect(all.find((x: GuestRecord) => x.firstName === "Kavya")).toMatchObject({
       tags: ["family"],
       partyName: "The Nairs",
       partySize: 5,
-      accommodation: { extraBed: true, roomNumber: "12", notes: "Updated by an old CSV" },
+      accommodation: { extraBed: true, roomNumber: "12", notes: "Updated without party fields" },
     });
     expect(all.find((x: GuestRecord) => x.firstName === "Arun")).toMatchObject({ partyName: "The Nairs", partySize: null, accommodation: { extraBed: false } });
 
-    const bad = `${OLD_HEADER},partyName,partySize,extraBed\nBad,Size,+91 90000 77777,,,,no,,,,,,X,many,no\n`;
-    const r = await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv: bad } }))).json();
-    expect(r.created).toBe(0);
-    expect(r.errors[0]).toMatch(/partySize/);
+    const bad = await upsert(req("POST", "/x", { cookie: admin, body: { guests: [{ firstName: "Bad", lastName: "Size", phone: "+91 90000 77777", partySize: "many" }] } }));
+    expect(bad.status).toBe(400);
+    const r = await bad.json();
+    expect(r.summary.created).toBe(0);
+    expect(r.results[0].errors).toHaveProperty("partySize");
   });
 });

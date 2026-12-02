@@ -1,4 +1,5 @@
-import { apiClient, uniqueIp, expect, loginViaApi, test, toCsv, uid, phoneEnding } from "./support/fixtures";
+import { request as pwRequest } from "@playwright/test";
+import { apiClient, uniqueIp, expect, loginViaApi, test, toTsv, uid, phoneEnding } from "./support/fixtures";
 
 test.describe("admin access control", () => {
   test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
@@ -14,7 +15,8 @@ test.describe("admin access control", () => {
     expect((await r.get("/api/admin/guests")).status()).toBe(403);
     expect((await r.post("/api/admin/events", { data: {} })).status()).toBe(403);
     expect((await r.post("/api/admin/notify", { data: { title: "x", body: "y" } })).status()).toBe(403);
-    expect((await r.post("/api/admin/guests/import", { data: { csv: "a" } })).status()).toBe(403);
+    expect((await r.post("/api/admin/guests/upsert", { data: { guests: [] } })).status()).toBe(403);
+    expect((await r.post("/api/admin/tokens", { data: { name: "x" } })).status()).toBe(403);
   });
 });
 
@@ -214,36 +216,49 @@ test.describe("admin notify + guests", () => {
   test("/admin#notify and #guests deep-link to tabs", async ({ page }) => {
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
-    await expect(page.getByTestId("admin-guest-import")).toBeVisible();
+    await expect(page.getByTestId("admin-guest-bulk")).toBeVisible();
     await page.goto("/admin#notify");
     await page.reload();
     await expect(page.getByTestId("admin-notify-form")).toBeVisible();
   });
 
-  test("CSV import (UI) creates and then updates guests, who can log in", async ({ page, browser, baseURL }, testInfo) => {
+  test("bulk paste (UI): preview shows what would change, Save applies it; the guest logs in and sees the hotel", async ({ page, browser, baseURL }, testInfo) => {
     const last = `Iyer${uid()}`;
-    const phone = phoneEnding("4321");
+    // A hotel name with a comma: TAB-separated rows keep it whole.
+    const hotel = `Sea Breeze Inn, Kovalam ${uid()}`;
     const rows = [
-      { firstName: "Priya", lastName: last, phone, tags: ["family", "bride-side"], roomNumber: "301", roommates: "Anu" },
-      { firstName: "Ravi", lastName: `${last}-Raman`, phone: phoneEnding("8765"), stayingOnProperty: false, hotelName: "Nearby Inn" },
+      { firstName: "Priya", lastName: last, phone: phoneEnding("4321"), tags: ["family", "bride-side"], hotelName: hotel, stayingOnProperty: false, roomNumber: "301", roommates: "Anu, Ravi" },
+      { firstName: "Ravi", lastName: `${last}-Raman`, phone: phoneEnding("8765"), stayingOnProperty: false, hotelName: hotel },
     ];
     await loginViaApi(page, "Admin");
-    await page.goto("/admin");
-    await page.getByRole("tab", { name: "Guests" }).click();
-    const imp = page.getByTestId("admin-guest-import");
-    await imp.getByLabel("Paste CSV").fill(toCsv(rows));
-    await imp.getByRole("button", { name: "Import guests" }).click();
-    await expect(imp.getByRole("status")).toContainText("2 created · 0 updated · 0 errors");
-    await expect(page.getByText(`Priya ${last}`)).toBeVisible();
+    await page.goto("/admin#guests");
+    const bulk = page.getByTestId("admin-guest-bulk");
+    await expect(bulk).toHaveAttribute("data-hydrated", "true");
+    await bulk.getByLabel("Paste rows from a spreadsheet").fill(toTsv(rows));
+    await bulk.getByRole("button", { name: "Preview changes" }).click();
+    const preview = bulk.getByTestId("guest-preview");
+    await expect(preview.getByTestId("guest-preview-row")).toHaveCount(2);
+    await expect(preview.locator('[data-testid="guest-preview-row"][data-action="create"]')).toHaveCount(2);
+    await expect(preview.locator('[data-field="hotelName"]').first()).toHaveText(`${hotel} (new hotel)`);
+    // Nothing was saved by the preview.
+    await expect(page.getByRole("listitem").filter({ hasText: `Priya ${last}` })).toHaveCount(0);
 
-    // Re-import with a change → update, not duplicate; a bad row reports an error.
+    await bulk.getByRole("button", { name: "Save 2 guests" }).click();
+    await expect(bulk.getByRole("status")).toHaveText("Saved: 2 added · 0 updated · 0 unchanged.");
+    await expect(page.getByRole("listitem").filter({ hasText: `Priya ${last}` })).toBeVisible();
+
+    // Same rows again with one change → preview says update (room) and unchanged.
     rows[0].roomNumber = "302";
-    await imp.getByLabel("Paste CSV").fill(toCsv(rows) + "\nNoPhone,Person,,guest,,,,,,,,");
-    await imp.getByRole("button", { name: "Import guests" }).click();
-    await expect(imp.getByRole("status")).toContainText("0 created · 2 updated · 1 error");
+    await bulk.getByLabel("Paste rows from a spreadsheet").fill(toTsv(rows));
+    await bulk.getByRole("button", { name: "Preview changes" }).click();
+    await expect(preview.locator('[data-testid="guest-preview-row"]').nth(0)).toHaveAttribute("data-action", "update");
+    await expect(preview.locator('[data-testid="guest-preview-row"]').nth(1)).toHaveAttribute("data-action", "unchanged");
+    await expect(preview.locator('[data-changed="true"]')).toHaveCount(1);
+    await bulk.getByRole("button", { name: "Save 1 guest" }).click();
+    await expect(bulk.getByRole("status")).toHaveText("Saved: 0 added · 1 updated · 1 unchanged.");
 
-    // The imported guest logs in through the UI (name matching ignores case).
-    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": `10.202.${testInfo.parallelIndex}.${Math.floor(Math.random() * 250)}` } });
+    // The guest logs in through the UI (name matching ignores case) and sees the hotel exactly as pasted.
+    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await ctx.newPage();
     await gp.goto("/login");
     await gp.getByLabel("Last name").fill(last.toLowerCase());
@@ -252,11 +267,69 @@ test.describe("admin notify + guests", () => {
     await gp.getByRole("button", { name: "Enter" }).click();
     await expect(gp.getByText("Vanakkam, Priya")).toBeVisible();
     await gp.goto("/accommodation");
+    await expect(gp.getByTestId("accommodation-details")).toContainText(hotel);
     await expect(gp.getByTestId("accommodation-details")).toContainText("302");
     // Hyphenated last name: hyphen ignored at login.
     await gp.context().clearCookies();
     const r = await gp.request.post("/api/auth/login", { data: { lastName: `${last} Raman`, phoneLast4: "8765" } });
     expect(r.status()).toBe(200);
     await ctx.close();
+  });
+
+  test("Edit a guest's room in the Guests tab; the guest sees it", async ({ page, browser, baseURL, makeGuest }, testInfo) => {
+    const g = await makeGuest({ roomNumber: "101" });
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#guests");
+    await page.getByPlaceholder("Search guests").fill(g.lastName);
+    await page.getByRole("button", { name: `Edit ${g.firstName} ${g.lastName}` }).click();
+    const form = page.getByRole("form", { name: `Edit ${g.firstName} ${g.lastName}` });
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    await expect(form.getByLabel("Room number")).toHaveValue("101");
+    await form.getByLabel("Room number").fill("512");
+    await expect(form.getByLabel("Room number")).toHaveValue("512");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByRole("status")).toHaveText(`Saved ${g.firstName} ${g.lastName}.`);
+    await expect(page.locator("li", { hasText: `${g.firstName} ${g.lastName}` })).toContainText("#512");
+
+    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
+    const gp = await ctx.newPage();
+    await loginViaApi(gp, g.lastName, g.last4);
+    await gp.goto("/accommodation");
+    await expect(gp.getByTestId("accommodation-details")).toContainText("512");
+    await ctx.close();
+  });
+
+  test("API token: created in /admin, a Bearer request can dry-run and apply an upsert; revoked → 401", async ({ page, baseURL }, testInfo) => {
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#test");
+    const section = page.getByTestId("admin-api-tokens");
+    const name = `E2E ${uid()}`;
+    await expect(section.getByRole("form", { name: "Create API token" })).toHaveAttribute("data-hydrated", "true");
+    await section.getByLabel("Token name").fill(name);
+    await section.getByRole("button", { name: "Create token" }).click();
+    const secretBox = section.getByTestId("api-token-secret");
+    await expect(secretBox).toHaveValue(/^mst_/);
+    const secret = await secretBox.inputValue();
+    await expect(section.getByTestId("api-token-row").filter({ hasText: name })).toContainText(secret.slice(0, 12));
+
+    const api = await pwRequest.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo), authorization: `Bearer ${secret}` } });
+    const guest = { firstName: "Tok", lastName: `Bearer${uid()}`, phone: phoneEnding("2468"), roomNumber: "7" };
+    const dry = await api.post("/api/admin/guests/upsert", { data: { guests: [guest], dryRun: true } });
+    expect(dry.status()).toBe(200);
+    expect((await dry.json()).results[0].action).toBe("create");
+    const real = await api.post("/api/admin/guests/upsert", { data: { guests: [guest] } });
+    expect(real.status()).toBe(200);
+    expect((await real.json()).summary.created).toBe(1);
+    // A token is never a guest session.
+    expect((await api.get("/api/me")).status()).toBe(401);
+
+    await page.reload();
+    const row = section.getByTestId("api-token-row").filter({ hasText: name });
+    await expect(row).toContainText("last used");
+    page.once("dialog", (d) => d.accept());
+    await row.getByRole("button", { name: `Revoke ${name}` }).click();
+    await expect(row).toHaveAttribute("data-revoked", "true");
+    expect((await api.post("/api/admin/guests/upsert", { data: { guests: [guest], dryRun: true } })).status()).toBe(401);
+    await api.dispose();
   });
 });

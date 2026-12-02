@@ -15,7 +15,7 @@ Server components by default; client islands are `Countdown`, `Menu`, `EnableNot
 | `/transport` | `src/app/(app)/transport/page.tsx` | guest | Markdown (GFM table) + coordinator card (tel / WhatsApp) |
 | `/gifts` | `src/app/(app)/gifts/page.tsx` | guest | Markdown + donation button (`site.json → donation`) |
 | `/notifications` | `src/app/(app)/notifications/page.tsx` | guest | Enable control + inbox (`listNotifications(50, guest)`) |
-| `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests (`#events`, `#notify`, `#guests` hash selects a tab) |
+| `/admin` | `src/app/(app)/admin/page.tsx` | admin (guest → `/`) | Tabs: Events / Notify / Guests / Hotels / Test (`#events`, `#notify`, `#guests`, `#hotels`, `#test` hash selects a tab). Guests: list with Edit/Remove, add/edit form, "Add or update many guests". Test: test tools + "API access" (admin API tokens) |
 | `/calendar/:slug` | `src/app/calendar/[slug]/route.ts` | guest (else 302 `/login`) | `.ics` download for one event; `/calendar/all` = every visible event |
 | `/offline` | `src/app/offline/page.tsx` | public, static | Precached by the service worker as the offline fallback |
 | `/manifest.webmanifest` | `src/app/manifest.ts` | public | PWA manifest |
@@ -38,10 +38,14 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 - `time.ts` — Intl formatting (`formatTime`, `formatDualTime` → `{ primary: "7:30 AM IST", secondary: "Seattle 6:00 PM Wed" }`,
   `formatTimeRange`, `dayKey`, `tzAbbreviation`), `zonedLocalToUtcIso` / `utcIsoToZonedLocal` (datetime-local ⇄ UTC), `countdown`
 - `ics.ts` — `buildIcs(events, { calendarName })`
-- `admin-forms.ts` — `buildEventPayload(values, tz)` (IST → UTC), `buildNotifyPayload`, `buildGuestPayload`, `parseTags`, `REMINDER_OPTIONS`,
+- `admin-forms.ts` — `buildEventPayload(values, tz)` (IST → UTC), `buildNotifyPayload`, `buildGuestPayload`, `guestToForm`,
+  `buildGuestUpsert(values, original?)` (guest form → upsert parameters: filled-in fields when adding, `id` + changed fields when editing), `parseTags`, `REMINDER_OPTIONS`,
   audience helpers `buildAudienceOptions(guests)` (tags on guests + counts; admin page derives it from the cached `listGuests()`),
   `audienceReach`, `audienceFromForm`
 - `push.ts` — `urlBase64ToUint8Array`, `isIos`, `isStandalone`, `detectPushSupport`
+- `guest-tsv.ts` — `parseGuestTsv(text)`: rows pasted from a spreadsheet (TAB-separated, header row = `GUEST_UPSERT_FIELDS`,
+  case-insensitive, unknown headers rejected; empty cell = unchanged, `-` = clear; tags split on `;`/`,`; yes/no booleans)
+  → upsert parameters; `splitTsv`, `GUEST_TSV_HEADER`, `displayValue`
 
 ## Components (`src/components`)
 
@@ -50,7 +54,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestList`, `GuestForm`, `GuestImport`).
+`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit + `GuestForm` add/edit), `GuestBulk` (paste → `UpsertPreview` dry-run table → save), `ApiTokens`). All guest writes go through `POST /api/admin/guests/upsert`.
 
 ## Test hooks
 
@@ -72,7 +76,10 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 | `city-pair` | Seattle ↔ Chennai motif (`CityPair`: login card, site footer, `/offline`) | parts marked `data-part`: `needle`, `wave-left`, `heart`, `wave-right`, `gopuram` |
 | `admin-event-form` | `/admin` Events tab (always shown: "New event", or "Edit …" after clicking Edit) | |
 | `admin-notify-form` | `/admin` Notify tab (hidden until the tab is selected — click `role=tab` "Notify" or load `/admin#notify`) | |
-| `admin-guest-import` | `/admin` Guests tab (click tab "Guests" or `/admin#guests`) | |
+| `admin-guest-form` | `/admin` Guests tab: add / edit form (`aria-label` "Add guest" or "Edit <first> <last>") | `data-hydrated="true"` once live |
+| `admin-guest-bulk` | `/admin` Guests tab: "Add or update many guests" (click tab "Guests" or `/admin#guests`) | `data-hydrated` |
+| `guest-preview` | Preview table in `admin-guest-bulk`; rows `guest-preview-row` (`data-action`: `create` / `update` / `unchanged` / `error`), cells `data-field="<param>"` + `data-changed="true"` when the value changes; `guest-preview-errors` row under a row with errors; summary `guest-preview-summary` | |
+| `admin-api-tokens` | `/admin` Test tab, "API access"; new secret in `api-token-secret` (shown once); rows `api-token-row` (`data-revoked`) | |
 
 Accessible names worth using: login fields "Last name" and "Last 4 digits of your phone", button "Enter";
 menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends (IST, optional)", "Venue",
@@ -80,7 +87,9 @@ menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends 
 "Create event" / "Save changes"; per-row buttons "Edit <title>", "Delete <title>" (uses `window.confirm`);
 notify form "Title", "Message", "Link (optional)", group "Send to", submit "Send to all guests" (Everyone) / "Send to selected guests" (tags);
 event form group "Audience". Both pickers: radios "Everyone (N guests)" / "Only guests with these tags", one checkbox per tag
-named "<tag> (N guest[s])", "Find a tag" filter (8+ tags), reach line `data-testid="notify|event-audience-reach"`; import "Paste CSV", "Import guests".
+named "<tag> (N guest[s])", "Find a tag" filter (8+ tags), reach line `data-testid="notify|event-audience-reach"`; guest rows "Edit <first> <last>" / "Remove <first> <last>", guest form submit
+"Add guest" / "Save changes", "+ Add instead"; bulk "Paste rows from a spreadsheet", "Copy header row", "Preview changes",
+"Save N guest(s)"; API access "Token name", "Create token", "Revoke <name>".
 
 The login submit button is disabled until hydration (prevents a native GET submit) — wait for it to be enabled.
 
@@ -100,5 +109,5 @@ The login submit button is disabled until hydration (prevents a native GET submi
 - `tests/unit/frontend/**` — helpers (featured-event priority & IST-day edge cases, time zones, ics, admin payloads,
   push detection) and components (Countdown with fake timers, LoginForm, Menu, EnableNotifications, RefreshOnFocus).
 - `tests/integration/ui/**` — login flow against a fake API, admin EventForm/EventManager payloads (IST → UTC, PATCH vs POST, delete),
-  NotifyForm, GuestForm, GuestImport, GuestList.
+  NotifyForm, GuestForm (via the upsert procedure), GuestList, GuestManager edit flow, GuestBulk paste → preview → save, ApiTokens.
 - `next/navigation` is mocked via `nav-mock.ts` in each folder.

@@ -16,5 +16,5 @@ export const POST = handle(async (req: Request) => {
   if (admin instanceof Response) return admin;
   const parsed = await parseBody(req, guestCreateSchema);
   if (!parsed.ok) return parsed.response;
-  return json({ guest: await createGuest(parsed.data) }, 201);
+  return json({ guest: await createGuest(parsed.data, admin.id) }, 201);
 });

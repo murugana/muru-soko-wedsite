@@ -13,7 +13,7 @@ import { resetDbForTests } from "@/server/db";
 import { setPushSender } from "@/server/push";
 import { GET as calendar } from "@/app/calendar/[slug]/route";
 import { POST as createEvent } from "@/app/api/admin/events/route";
-import { POST as importGuests } from "@/app/api/admin/guests/import/route";
+import { POST as upsertGuests } from "@/app/api/admin/guests/upsert/route";
 import { getRequestNow, TEST_NOW_COOKIE } from "@/server/clock";
 import { eventBody, loginAs, req } from "./_helpers";
 
@@ -33,8 +33,8 @@ describe("/calendar/:slug", () => {
     setPushSender(async () => ({}));
     admin = await loginAs("Admin");
     guest = await loginAs("Guest");
-    const csv = "firstName,lastName,phone,role,tags\nTia,Tagged,+15550001234,guest,vip";
-    expect((await importGuests(req("POST", "/api/admin/guests/import", { cookie: admin, body: { csv } }))).status).toBe(200);
+    const guests = [{ firstName: "Tia", lastName: "Tagged", phone: "+15550001234", role: "guest", tags: ["vip"] }];
+    expect((await upsertGuests(req("POST", "/api/admin/guests/upsert", { cookie: admin, body: { guests } }))).status).toBe(200);
     tagged = await loginAs("Tagged", "1234");
     for (const body of [
       eventBody({ slug: "open-dinner", title: "Open, Dinner; with \\ specials", startsAt: "2026-12-09T13:30:00.000Z" }),

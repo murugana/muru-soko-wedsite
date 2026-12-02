@@ -1,4 +1,4 @@
-import { expect, loginViaApi, test, type CsvGuest } from "./support/fixtures";
+import { expect, loginViaApi, test, type GuestSpec } from "./support/fixtures";
 
 /**
  * Seeded schedule (content/seed/events.json) for a guest without tags (the shared `Guest` account), by IST day.
@@ -129,9 +129,9 @@ test.describe("home", () => {
     await expect(info.getByRole("link", { name: /^WhatsApp / })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
   });
 
-  test("off-property guest (Offsite/Visitor from the sample CSV) sees transport info on ALL cards", async ({ page, importGuests }) => {
-    // The Offsite/Visitor row of content/seed/guests.sample.csv (idempotent upsert).
-    await importGuests([
+  test("off-property guest (Offsite/Visitor from the sample guest list) sees transport info on ALL cards", async ({ page, upsertGuests }) => {
+    // The Offsite/Visitor row of content/seed/guests.sample.tsv (idempotent upsert).
+    await upsertGuests([
       {
         firstName: "Offsite",
         lastName: "Visitor",
@@ -247,22 +247,22 @@ test.describe("invite-only Mehendi (audience tag `mehendi`)", () => {
     await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
   });
 
-  test("when an admin adds or removes the tag, the guest's schedule and header follow", async ({ page, makeGuest, importGuests }) => {
+  test("when an admin adds or removes the tag, the guest's schedule and header follow", async ({ page, makeGuest, upsertGuests }) => {
     const g = await makeGuest();
-    const row: CsvGuest = { firstName: g.firstName, lastName: g.lastName, phone: g.phone, tags: [g.tag] };
+    const row: GuestSpec = { firstName: g.firstName, lastName: g.lastName, phone: g.phone, tags: [g.tag] };
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/");
     await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);
     await expect(page.locator("#event-mehendi")).toHaveCount(0);
 
-    await importGuests([{ ...row, tags: [g.tag, "mehendi"] }]);
+    await upsertGuests([{ ...row, tags: [g.tag, "mehendi"] }]);
     await page.reload();
     await expect(page.locator("#event-mehendi")).toBeVisible();
     await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
     await page.goto("/gifts");
     await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
 
-    await importGuests([row]);
+    await upsertGuests([row]);
     await page.goto("/");
     await expect(page.locator("#event-mehendi")).toHaveCount(0);
     await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);

@@ -46,7 +46,7 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
         All hotels <span className="text-base text-ink-soft">({hotels.length})</span>
       </h2>
       <p className="-mt-3 text-sm text-ink-soft">
-        Guests are linked by the hotel name on their record (Guests tab or CSV). A new name there adds a hotel here for you to
+        Guests are linked by the hotel name on their record (Guests tab, one at a time or many). A new name there adds a hotel here for you to
         fill in.
       </p>
       {error ? (

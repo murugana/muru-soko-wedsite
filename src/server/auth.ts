@@ -13,6 +13,7 @@ import { getHotelByName } from "./hotels";
 import { cached } from "./cache";
 import { errorResponse } from "./http";
 import { digitsOnly, normalizeLastName } from "./normalize";
+import { bearerToken, verifyApiToken } from "./api-tokens";
 
 export { normalizeLastName };
 
@@ -138,8 +139,30 @@ export async function requireGuest(req: Request): Promise<GuestProfile | Respons
   return guest ?? errorResponse(401, "Please log in");
 }
 
-/** For route handlers: the admin, or a 401/403 Response. */
-export async function requireAdmin(req: Request): Promise<GuestProfile | Response> {
+/** Rate-limit bucket name for failed bearer-token attempts in login_attempts. */
+export const API_TOKEN_ATTEMPT = "(api-token)";
+
+/**
+ * For admin route handlers: the admin, or a 401/403 (429 when rate limited) Response.
+ * Accepts the session cookie, or `Authorization: Bearer <admin API token>` (see ./api-tokens.ts) unless
+ * `allowToken` is false (token management itself needs the browser session). Only admin routes accept bearer
+ * tokens — requireGuest never does, so a token can't stand in for a guest session.
+ */
+export async function requireAdmin(req: Request, opts: { allowToken?: boolean } = {}): Promise<GuestProfile | Response> {
+  const bearer = opts.allowToken === false ? undefined : bearerToken(req.headers.get("authorization"));
+  if (bearer !== undefined) {
+    const ip = clientIp(req);
+    if (await isRateLimited(ip)) return errorResponse(429, "Too many attempts. Please wait 15 minutes and try again.");
+    const check = bearer === null ? ({ ok: false, status: 401 } as const) : await verifyApiToken(bearer);
+    if (!check.ok) {
+      if (check.status === 401) {
+        await recordLoginAttempt(ip, API_TOKEN_ATTEMPT, false);
+        return errorResponse(401, "Invalid or revoked API token");
+      }
+      return errorResponse(403, "Admins only");
+    }
+    return toGuestProfile(check.guest);
+  }
   const guest = await getGuestFromRequest(req);
   if (!guest) return errorResponse(401, "Please log in");
   if (guest.role !== "admin") return errorResponse(403, "Admins only");

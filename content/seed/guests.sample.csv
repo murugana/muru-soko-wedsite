@@ -1,4 +1,0 @@
-firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed
-Admin,Admin,+10000000000,admin,,"Fortune Beach Resort, ECR Chennai",true,101,,2026-12-08,2026-12-11,Test administrator account,Admin,2,false
-Test,Guest,+10000000000,guest,family,"Fortune Beach Resort, ECR Chennai",true,214,"Sample Roommate",2026-12-08,2026-12-11,Sea-view room (placeholder),Guest,1,false
-Offsite,Visitor,+10000001111,guest,friends,Placeholder Nearby Hotel,false,509,,2026-12-08,2026-12-11,Shuttle pickups from your hotel lobby,The Visitor family,3,true

@@ -62,7 +62,7 @@ Then open the site URL (e.g. `https://muru-soko-wedsite.vercel.app`) and log in 
 last name **Admin**, last 4 digits **0000**. You land as an admin and can open the admin area.
 
 > **Security – do this before sharing the link.** `Admin / 0000` is publicly guessable. Once you have
-> imported/created your real admin(s) (role `admin` in the CSV or guest editor) and checked you can log in:
+> added your real admin(s) (role `admin` in the guest form or the guest list) and checked you can log in:
 > 1. add the env var `DISABLE_TEST_ACCOUNTS` = `true` on Vercel (otherwise every deploy re-creates the test
 >    accounts), redeploy, and
 > 2. delete the **Admin** and **Guest** test accounts in **Admin → Guests**.
@@ -86,48 +86,65 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
 
 - If you upgrade to Vercel Pro you can instead change the schedule in `vercel.json` to `*/5 * * * *`.
 
-## 6. Import the guest list
+## 6. Enter the guest list
 
-1. Prepare a CSV in the format of [`content/seed/guests.sample.csv`](../content/seed/guests.sample.csv):
+There is **one procedure** for creating and updating guests — the admin forms, bulk entry and scripts/Claude all use it
+(`POST /api/admin/guests/upsert`, details in [ARCHITECTURE.md](ARCHITECTURE.md#guest-upsert-procedure)). Every guest
+field is its own named parameter:
 
-   ```
-   firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes,partyName,partySize,extraBed
-   ```
-
-   - `phone`: any format; guests log in with the **last 4 digits**. `lastName` matching ignores case,
-     spaces, hyphens, apostrophes and accents.
-   - `role`: `guest` (default when empty) or `admin`.
-   - `tags`: e.g. `family` or `"family, bride-side"` (quote fields that contain commas). Events with an
-     audience are only shown/pushed to guests with a matching tag (empty audience = everyone).
-   - `stayingOnProperty`: `true`/`false` (also yes/no). Dates: `YYYY-MM-DD`.
-   - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
-     matter). Once one member enters their flight on the Getting There page, the whole party counts as done.
-   - `partySize`: number of people in the party (1–50, empty = not set). `extraBed`: `true`/`false` (empty = no).
-   - The last three columns are optional: older CSVs without them still import, and then leave those fields of
-     existing guests unchanged.
-   - Export from Google Sheets/Excel with **File → Download → CSV**.
-2. Log in as an admin → **Admin → Guests → Import CSV** → paste the CSV → Import.
-3. Rows are **upserted** by (last name, last 4 digits): existing guests are updated, new ones created.
-   The result shows `created`, `updated` and per-row errors. Re-importing the same file is safe.
-
-4. `hotelName` links the guest to a hotel in the **Hotels** tab (case doesn't matter). A name that doesn't exist yet
-   creates that hotel; fill in its address, Google Maps link and coordinates in **Admin → Hotels**.
-
-### Importing from a script
-
-The same import is an API. Log in once as an admin to get the session cookie, then POST the CSV as JSON:
-
-```bash
-curl -c cookies.txt -H 'content-type: application/json' -d '{"lastName":"Admin","phoneLast4":"0000"}' https://muru-soko-wedsite.vercel.app/api/auth/login
+```
+firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed
 ```
 
-```bash
-jq -Rs '{csv: .}' guests.csv | curl -b cookies.txt -H 'content-type: application/json' --data-binary @- https://muru-soko-wedsite.vercel.app/api/admin/guests/import
-```
+- `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
+  spaces, hyphens, apostrophes and accents. A guest is found by (last name, last 4 digits): existing guests are
+  updated, new ones created.
+- `role`: `guest` (default) or `admin`. `tags`: e.g. `family`, `mehendi` — events with an audience are only shown /
+  pushed to guests with a matching tag. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
+- `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
+  matter); once one member enters their flight, the whole party counts as done. `partySize`: 1–50.
+- `hotelName` links the guest to a hotel in the **Hotels** tab (case doesn't matter; commas are fine). A name that
+  doesn't exist yet creates that hotel; fill in its address, map link and coordinates in **Admin → Hotels**.
+- Only the fields you give change; leaving a field out keeps its value. Clearing a value: `null` in JSON, `-` in a
+  spreadsheet cell.
 
-The response is `{ "created": n, "updated": n, "errors": [...] }`. Don't insert rows straight into the `guests` table
-(e.g. a Supabase dashboard CSV upload): the login columns `last_name_normalized` and `phone_last4` are computed by
-the app, and guests without them can't sign in.
+### In the admin site
+
+- **One guest**: Admin → Guests → **Add a guest**, or **Edit** on a guest in the list (only changed fields are sent;
+  changing the last name or phone ending signs that guest out).
+- **Many guests**: keep the list in a spreadsheet whose first row is the header above (**Copy header row** on the page
+  gives it to you; [`content/seed/guests.sample.tsv`](../content/seed/guests.sample.tsv) is an example). Select the
+  rows incl. the header, copy, and paste into **Admin → Guests → Add or update many guests** → **Preview changes**. The
+  preview shows every row as New / Update / No change / Error with the changed cells highlighted (and the old value).
+  Nothing is saved until you click **Save N guests**; if any row has an error nothing is saved. Re-pasting the same
+  list is safe.
+
+### From a script, or Claude acting for you (API token)
+
+1. Log in as an admin → **Admin → Test → API access** → name the token (e.g. `Claude`) → **Create token**. Copy it
+   immediately — it is shown only once. It acts as you on the admin API only while you are an admin; **Revoke** it in
+   the same place when it's no longer needed (it stops working at once).
+2. Preview first (`dryRun: true` — nothing is written):
+
+   ```bash
+   export TOKEN='mst_…'   # the token from step 1
+   curl -sS https://muru-soko-wedsite.vercel.app/api/admin/guests/upsert \
+     -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+     -d '{"dryRun": true, "guests": [
+           {"firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "tags": ["family"],
+            "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214"},
+           {"lastName": "Guest", "phone": "0000", "roomNumber": null}
+         ]}'
+   ```
+
+   The response lists each guest with `action` (`create` / `update` / `unchanged` / `error`), the exact `changes`
+   (`from` → `to`), `hotel.status` (`existing` / `new`) and per-field `errors`, plus a `summary`.
+3. If the preview is right, send the **same body without `dryRun`**. It is all-or-nothing: with any row in error the
+   response is `400` and nothing is saved. Up to 500 guests per request.
+
+Wrong or revoked tokens get `401` (and count towards the login rate limit), a token whose admin was demoted gets `403`.
+Don't insert rows straight into the `guests` table (e.g. a Supabase dashboard upload): the login columns
+`last_name_normalized` and `phone_last4` are computed by the procedure, and guests without them can't sign in.
 
 Real guest lists are never committed to the repo.
 
@@ -173,7 +190,7 @@ All wording and data lives in [`content/`](../content) — no code changes neede
 | Couple names, dates, venue, transport coordinator, donation link, time zones | `content/site.json` |
 | Menu pages (travel, accommodation, packing, activities, gifts, transport) | `content/pages/*.md` (frontmatter `title`, `summary`, `order`) |
 | Initial event schedule | `content/seed/events.json` – only loaded into an **empty, never-seeded** database; after launch edit events in the admin UI |
-| Guest import format | `content/seed/guests.sample.csv` |
+| Example guest list for "Add or update many guests" | `content/seed/guests.sample.tsv` |
 | Photos & artwork | `public/images/` |
 
 Edit on GitHub (pencil icon) or locally, commit to the main branch, and Vercel redeploys automatically.

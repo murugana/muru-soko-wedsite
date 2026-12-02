@@ -149,6 +149,30 @@ export const loginAttempts = pgTable(
   (t) => [index("login_attempts_ip_created_idx").on(t.ip, t.createdAt)],
 );
 
+/**
+ * Admin API tokens for programmatic callers (scripts, Claude via HTTP): `Authorization: Bearer <token>` on admin API
+ * routes. Only the SHA-256 of the secret is stored; `prefix` (first characters) is kept to recognise a token in the
+ * list. A token acts as its admin and works only while that guest still exists and is an admin, and until revoked.
+ * Never cached (every request looks the hash up), so it needs no data_versions trigger.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    lastUsedAt: ts("last_used_at"),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [uniqueIndex("api_tokens_token_hash_key").on(t.tokenHash), index("api_tokens_guest_idx").on(t.guestId)],
+);
+export type ApiTokenRow = typeof apiTokens.$inferSelect;
+
 /** Small key/value table for one-off flags (e.g. whether seed events were ever loaded). */
 export const appMeta = pgTable("app_meta", {
   key: text("key").primaryKey(),

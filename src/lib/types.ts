@@ -157,6 +157,99 @@ export type GuestInput = {
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
+/**
+ * The guest fields of the upsert procedure (POST /api/admin/guests/upsert), in the order of the spreadsheet header.
+ * Every field is its own named, typed parameter; the admin bulk form's header row uses exactly these names.
+ */
+export const GUEST_UPSERT_FIELDS = [
+  "firstName",
+  "lastName",
+  "phone",
+  "role",
+  "tags",
+  "hotelName",
+  "stayingOnProperty",
+  "roomNumber",
+  "roommates",
+  "checkIn",
+  "checkOut",
+  "notes",
+  "partyName",
+  "partySize",
+  "extraBed",
+] as const;
+export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
+
+/**
+ * One guest for the upsert procedure. Omitted field = leave unchanged (or the default for a new guest);
+ * explicit `null` = clear it. Guests are matched on the login key (last name ignoring case/spaces/accents +
+ * last 4 digits of the phone) unless `id` names the guest — needed to change someone's last name or phone.
+ */
+export interface GuestUpsertInput {
+  /** Update exactly this guest (its last name / phone may then change). Without it, match on the login key. */
+  id?: string;
+  /** Required for a new guest. */
+  firstName?: string;
+  /** Required unless `id` is given. */
+  lastName?: string;
+  /** Required unless `id` is given. Any format; guests log in with the last 4 digits. */
+  phone?: string;
+  role?: Role;
+  tags?: string[] | null;
+  hotelName?: string | null;
+  stayingOnProperty?: boolean | null;
+  roomNumber?: string | null;
+  roommates?: string | null;
+  /** YYYY-MM-DD */
+  checkIn?: string | null;
+  /** YYYY-MM-DD */
+  checkOut?: string | null;
+  /** Accommodation notes shown to the guest. */
+  notes?: string | null;
+  partyName?: string | null;
+  partySize?: number | null;
+  extraBed?: boolean | null;
+}
+
+export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
+
+export interface GuestUpsertResult {
+  /** Position in the request's `guests` array (0-based). */
+  index: number;
+  action: GuestUpsertAction;
+  /** The guest's id (for a dry-run create: absent). */
+  guestId?: string;
+  /** How the guest logs in after the change. */
+  login: { lastName: string; phoneLast4: string } | null;
+  /** Fields that change, old → new (a new guest: from null). */
+  changes?: Partial<Record<GuestUpsertField, { from: unknown; to: unknown }>>;
+  /** The hotel the guest links to, and whether it already exists ("new" = will be created as a bare hotel). */
+  hotel?: { name: string; status: "existing" | "new" };
+  /** Problems by field ("_" = the row as a whole). */
+  errors?: Record<string, string>;
+}
+
+export interface GuestUpsertResponse {
+  dryRun: boolean;
+  results: GuestUpsertResult[];
+  summary: { created: number; updated: number; unchanged: number; errors: number };
+  /** Set when nothing was saved because a row has errors (HTTP 400). */
+  error?: string;
+}
+
+/** An admin API token as listed in /admin (the secret itself is only returned once, on creation). */
+export interface ApiTokenRecord {
+  id: string;
+  name: string;
+  /** First characters of the token, to recognise it. */
+  prefix: string;
+  /** The admin the token acts as. */
+  owner: { id: string; firstName: string; lastName: string } | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
 export interface BroadcastNotification {
   id: string;
   title: string;

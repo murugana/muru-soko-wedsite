@@ -4,7 +4,7 @@ import { getDb, resetDbForTests } from "@/server/db";
 import { GET as listHotels, POST as createHotel } from "@/app/api/admin/hotels/route";
 import { DELETE as deleteHotel, PATCH as patchHotel } from "@/app/api/admin/hotels/[id]/route";
 import { POST as createGuest } from "@/app/api/admin/guests/route";
-import { POST as importGuests } from "@/app/api/admin/guests/import/route";
+import { POST as upsertGuests } from "@/app/api/admin/guests/upsert/route";
 import { GET as me } from "@/app/api/me/route";
 import type { GuestProfile, HotelRecord } from "@/lib/types";
 import { ctx, loginAs, req } from "./_helpers";
@@ -81,10 +81,10 @@ describe("admin hotels API", () => {
     expect(profile.accommodation.hotel).toMatchObject({ name: "Seaside Inn", latitude: 12.8, longitude: 80.25 });
   });
 
-  it("a CSV import with a new hotel name creates that hotel (details to fill in later)", async () => {
-    const csv = "firstName,lastName,phone,hotelName\nNew,Hotelguest,+15550009876,Brand New Lodge\n";
-    const res = await importGuests(req("POST", "/x", { cookie: admin, body: { csv } }));
-    expect((await res.json()) as object).toMatchObject({ created: 1, errors: [] });
+  it("an upsert with a new hotel name creates that hotel (details to fill in later)", async () => {
+    const guests = [{ firstName: "New", lastName: "Hotelguest", phone: "+15550009876", hotelName: "Brand New Lodge" }];
+    const res = await upsertGuests(req("POST", "/x", { cookie: admin, body: { guests } }));
+    expect((await res.json()) as object).toMatchObject({ summary: { created: 1, errors: 0 }, results: [{ hotel: { name: "Brand New Lodge", status: "new" } }] });
     expect((await hotels(admin)).find((h) => h.name === "Brand New Lodge")).toMatchObject({ address: null, guests: 1 });
   });
 

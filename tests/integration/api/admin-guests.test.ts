@@ -1,10 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { resetDbForTests } from "@/server/db";
 import { GET as list, POST as create } from "@/app/api/admin/guests/route";
 import { DELETE as del, PATCH as patch } from "@/app/api/admin/guests/[id]/route";
-import { POST as importCsv } from "@/app/api/admin/guests/import/route";
+import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { GET as me } from "@/app/api/me/route";
 import { ctx, loginAs, req } from "./_helpers";
 
@@ -21,7 +19,8 @@ describe("admin guests API", () => {
   it("401/403", async () => {
     expect((await list(req("GET", "/x"))).status).toBe(401);
     expect((await list(req("GET", "/x", { cookie: guest }))).status).toBe(403);
-    expect((await importCsv(req("POST", "/x", { cookie: guest, body: { csv: "a" } }))).status).toBe(403);
+    expect((await upsert(req("POST", "/x", { cookie: guest, body: { guests: [] } }))).status).toBe(403);
+    expect((await upsert(req("POST", "/x", { body: { guests: [] } }))).status).toBe(401);
   });
 
   it("lists the seeded test accounts with phones", async () => {
@@ -73,30 +72,21 @@ describe("admin guests API", () => {
     expect((await patch(req("PATCH", "/x", { cookie: admin, body: { role: "guest" } }), ctx(self.id))).status).toBe(400);
   });
 
-  it("imports CSV (sample format) with upsert on last name + phone", async () => {
-    const sample = fs.readFileSync(path.resolve("content/seed/guests.sample.csv"), "utf8");
-    const r1 = await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv: sample } }))).json();
-    expect(r1).toEqual({ created: 1, updated: 2, errors: [] });
+  it("PATCH changes only the fields sent; a login change signs the guest out; a taken login is 409", async () => {
+    const res = await create(req("POST", "/x", { cookie: admin, body: { firstName: "Lena", lastName: "Patch", phone: "+1 206 555 4141", tags: ["vip"], accommodation: { roomNumber: "9" } } }));
+    const { guest: g } = await res.json();
+    const cookie = await loginAs("Patch", "4141");
+    const upd = await (await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { roommates: "Ola" } } }), ctx(g.id))).json();
+    expect(upd.guest).toMatchObject({ tags: ["vip"], accommodation: { roomNumber: "9", roommates: "Ola" } });
+    expect((await me(req("GET", "/x", { cookie }))).status).toBe(200); // not a login change
 
-    const csv2 =
-      "firstName,lastName,phone,role,tags,hotelName,stayingOnProperty,roomNumber,roommates,checkIn,checkOut,accommodationNotes\n" +
-      'Offsite,Visitor,+1 000 000 1111,,"friends, college",Other Hotel,no,77,"Jo, Sam",2026-12-08,2026-12-12,"Pickup at 9, lobby"\n' +
-      "New,Person,98765 43210,guest,,\"Fortune Beach Resort, ECR Chennai\",yes,12,,,,\n" +
-      "Bad,Row,12,,,,,,,,,\n";
-    const r2 = await (await importCsv(req("POST", "/x", { cookie: admin, body: { csv: csv2 } }))).json();
-    expect(r2.created).toBe(1);
-    expect(r2.updated).toBe(1);
-    expect(r2.errors).toHaveLength(1);
-    expect(r2.errors[0]).toMatch(/Row 4/);
+    const moved = await patch(req("PATCH", "/x", { cookie: admin, body: { lastName: "Patched" } }), ctx(g.id));
+    expect((await moved.json()).guest.lastName).toBe("Patched");
+    expect((await me(req("GET", "/x", { cookie }))).status).toBe(401);
+    await loginAs("Patched", "4141");
 
-    const { guests } = await (await list(req("GET", "/x", { cookie: admin }))).json();
-    const visitor = guests.find((g: { lastName: string }) => g.lastName === "Visitor");
-    expect(visitor).toMatchObject({
-      tags: ["friends", "college"],
-      accommodation: { hotelName: "Other Hotel", roommates: "Jo, Sam", notes: "Pickup at 9, lobby", stayingOnProperty: false },
-    });
-    // the admin test account kept its role
-    expect(guests.find((g: { lastName: string }) => g.lastName === "Admin").role).toBe("admin");
-    expect((await importCsv(req("POST", "/x", { cookie: admin, body: { csv: "" } }))).status).toBe(400);
+    const taken = await patch(req("PATCH", "/x", { cookie: admin, body: { lastName: "Guest", phone: "+1 000 000 0000" } }), ctx(g.id));
+    expect(taken.status).toBe(409);
+    expect((await patch(req("PATCH", "/x", { cookie: admin, body: { firstName: "X" } }), ctx("00000000-0000-4000-8000-000000000000"))).status).toBe(404);
   });
 });
