@@ -14,9 +14,9 @@
   "venue": {
     "name": "Fortune Beach Resort, ECR Chennai (ITC Group)",
     "shortName": "Fortune Beach Resort, ECR Chennai",
-    "address": "East Coast Road, Chennai, Tamil Nadu, India (placeholder address)",
-    "mapUrl": "https://maps.google.com/?q=Fortune+Beach+Resort+ECR+Chennai",
-    "phone": "+91 00000 00000"
+    "address": "3/314, Raja Road, Suddanandapuram, ECR, Uthandi, Chennai, Tamil Nadu 600119",
+    "mapUrl": "https://www.google.com/maps/search/?api=1&query=Fortune+Beach+Resort+ECR+Chennai+Uthandi+600119",
+    "phone": "+91 44 3503 8638"
   },
   "transportCoordinator": {
     "name": "Transport Coordinator (placeholder)",
