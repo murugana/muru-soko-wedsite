@@ -1,5 +1,5 @@
 import { request as pwRequest } from "@playwright/test";
-import { apiClient, uniqueIp, expect, loginViaApi, test, toTsv, uid, phoneEnding } from "./support/fixtures";
+import { apiClient, uniqueIp, expect, loginViaApi, pasteInto, test, toTsv, uid, phoneEnding } from "./support/fixtures";
 
 test.describe("admin access control", () => {
   test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
@@ -216,13 +216,13 @@ test.describe("admin notify + guests", () => {
   test("/admin#notify and #guests deep-link to tabs", async ({ page }) => {
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
-    await expect(page.getByTestId("admin-guest-bulk")).toBeVisible();
+    await expect(page.getByTestId("admin-guest-table")).toBeVisible();
     await page.goto("/admin#notify");
     await page.reload();
     await expect(page.getByTestId("admin-notify-form")).toBeVisible();
   });
 
-  test("bulk paste (UI): preview shows what would change, Save applies it; the guest logs in and sees the hotel", async ({ page, browser, baseURL }, testInfo) => {
+  test("guest table (UI): rows pasted from a spreadsheet → preview shows what would change, Save applies it; the guest logs in and sees the hotel", async ({ page, browser, baseURL }, testInfo) => {
     const last = `Iyer${uid()}`;
     // A hotel name with a comma: TAB-separated rows keep it whole.
     const hotel = `Sea Breeze Inn, Kovalam ${uid()}`;
@@ -232,14 +232,15 @@ test.describe("admin notify + guests", () => {
     ];
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
-    const bulk = page.getByTestId("admin-guest-bulk");
+    const bulk = page.getByTestId("admin-guest-table");
     await expect(bulk).toHaveAttribute("data-hydrated", "true");
-    await bulk.getByLabel("Paste rows from a spreadsheet").fill(toTsv(rows));
+    await pasteInto(bulk.getByLabel("Row 1 · First name"), toTsv(rows));
+    await expect(bulk.getByLabel("Row 1 · Hotel")).toHaveValue(hotel);
     await bulk.getByRole("button", { name: "Preview changes" }).click();
-    const preview = bulk.getByTestId("guest-preview");
-    await expect(preview.getByTestId("guest-preview-row")).toHaveCount(2);
-    await expect(preview.locator('[data-testid="guest-preview-row"][data-action="create"]')).toHaveCount(2);
-    await expect(preview.locator('[data-field="hotelName"]').first()).toHaveText(`${hotel} (new hotel)`);
+    const preview = bulk.getByTestId("guest-table");
+    await expect(bulk.getByTestId("guest-preview-summary")).toContainText("2 new");
+    await expect(preview.locator('[data-testid="guest-table-row"][data-status="create"]')).toHaveCount(2);
+    await expect(preview.getByTestId("guest-table-row").first().getByTestId("hotel-new")).toHaveText("new hotel");
     // Nothing was saved by the preview.
     await expect(page.getByRole("listitem").filter({ hasText: `Priya ${last}` })).toHaveCount(0);
 
@@ -249,10 +250,10 @@ test.describe("admin notify + guests", () => {
 
     // Same rows again with one change → preview says update (room) and unchanged.
     rows[0].roomNumber = "302";
-    await bulk.getByLabel("Paste rows from a spreadsheet").fill(toTsv(rows));
+    await pasteInto(bulk.getByLabel("Row 1 · First name"), toTsv(rows));
     await bulk.getByRole("button", { name: "Preview changes" }).click();
-    await expect(preview.locator('[data-testid="guest-preview-row"]').nth(0)).toHaveAttribute("data-action", "update");
-    await expect(preview.locator('[data-testid="guest-preview-row"]').nth(1)).toHaveAttribute("data-action", "unchanged");
+    await expect(preview.getByTestId("guest-table-row").nth(0)).toHaveAttribute("data-status", "update");
+    await expect(preview.getByTestId("guest-table-row").nth(1)).toHaveAttribute("data-status", "unchanged");
     await expect(preview.locator('[data-changed="true"]')).toHaveCount(1);
     await bulk.getByRole("button", { name: "Save 1 guest" }).click();
     await expect(bulk.getByRole("status")).toHaveText("Saved: 0 added · 1 updated · 1 unchanged.");

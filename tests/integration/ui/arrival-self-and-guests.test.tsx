@@ -2,11 +2,12 @@
  * UI: "We'll get there ourselves" (home banner + /travel state), and the admin Guests tab additions — arrival count +
  * filters, "Remind missing guests" confirmation, "By party" view, device summary, party picker hint, bulk "new party".
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ArrivalBanner, SELF_DONE_MS } from "@/components/ArrivalBanner";
 import { ArrivalForm } from "@/components/ArrivalForm";
-import { GuestForm, GuestList, UpsertPreview } from "@/components/admin/GuestAdmin";
+import { GuestForm, GuestList } from "@/components/admin/GuestAdmin";
+import { GuestTable } from "@/components/admin/GuestTable";
 import type { ArrivalReminderResponse, ArrivalResponse, GuestRecord, GuestUpsertResponse } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
@@ -289,8 +290,8 @@ describe("GuestForm: party picker", () => {
   });
 });
 
-describe("bulk preview: new party badge", () => {
-  it("marks rows whose party name starts a new party", () => {
+describe("guest table preview: new party badge", () => {
+  it("marks rows whose party name starts a new party", async () => {
     const response: GuestUpsertResponse = {
       dryRun: true,
       results: [
@@ -299,18 +300,17 @@ describe("bulk preview: new party badge", () => {
       ],
       summary: { created: 2, updated: 0, unchanged: 0, errors: 0 },
     };
-    render(
-      <UpsertPreview
-        fields={["lastName", "partyName"]}
-        guests={[
-          { lastName: "A", partyName: "the rams" },
-          { lastName: "B", partyName: "The Rans" },
-        ]}
-        response={response}
-      />,
-    );
-    const rows = screen.getAllByTestId("guest-preview-row");
-    expect(within(rows[0]).getByText("The Rams")).toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(json(response));
+    const user = userEvent.setup();
+    render(<GuestTable />);
+    fireEvent.change(screen.getByLabelText("Row 1 · Last name"), { target: { value: "A" } });
+    fireEvent.change(screen.getByLabelText("Row 1 · Party"), { target: { value: "the rams" } });
+    fireEvent.change(screen.getByLabelText("Row 2 · Last name"), { target: { value: "B" } });
+    fireEvent.change(screen.getByLabelText("Row 2 · Party"), { target: { value: "The Rans" } });
+    await user.click(screen.getByRole("button", { name: "Preview changes" }));
+    await screen.findByTestId("guest-preview-summary");
+    const rows = screen.getAllByTestId("guest-table-row");
+    expect(within(rows[0]).getByText("saved as The Rams")).toBeInTheDocument();
     expect(within(rows[0]).queryByTestId("party-new")).toBeNull();
     expect(within(rows[1]).getByTestId("party-new")).toHaveTextContent("new party");
   });

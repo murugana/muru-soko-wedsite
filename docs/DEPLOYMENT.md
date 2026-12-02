@@ -118,12 +118,13 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
 
 - **One guest**: Admin → Guests → **Add a guest**, or **Edit** on a guest in the list (only changed fields are sent;
   changing the last name or phone ending signs that guest out).
-- **Many guests**: keep the list in a spreadsheet whose first row is the header above (**Copy header row** on the page
+- **Many guests**: type them straight into **Admin → Guests → Add guests (table)** (one row per guest; **Duplicate**
+  copies a row for family members), or keep the list in a spreadsheet whose first row is the header above (**Copy header row** on the page
   gives it to you; [`content/seed/guests.sample.tsv`](../content/seed/guests.sample.tsv) is an example). Select the
-  rows incl. the header, copy, and paste into **Admin → Guests → Add or update many guests** → **Preview changes**. The
+  rows incl. the header, copy, and paste into the first cell of **Admin → Guests → Add guests (table)** → **Preview changes**. The
   preview shows every row as New / Update / No change / Error with the changed cells highlighted (and the old value).
   Nothing is saved until you click **Save N guests**; if any row has an error nothing is saved. Re-pasting the same
-  list is safe.
+  list is safe. **Load existing guests** puts everyone into the table for bulk edits (only changed cells are saved).
 
 ### From a script, or Claude acting for you (API token)
 
@@ -203,7 +204,7 @@ All wording and data lives in [`content/`](../content) — no code changes neede
 | Couple names, dates, venue, transport coordinator, donation link, time zones | `content/site.json` |
 | Menu pages (travel, accommodation, packing, activities, gifts, transport) | `content/pages/*.md` (frontmatter `title`, `summary`, `order`) |
 | Initial event schedule | `content/seed/events.json` – only loaded into an **empty, never-seeded** database; after launch edit events in the admin UI |
-| Example guest list for "Add or update many guests" | `content/seed/guests.sample.tsv` |
+| Example guest list for "Add guests (table)" (also offered as "Download sample") | `content/seed/guests.sample.tsv` |
 | Photos & artwork | `public/images/` |
 
 Edit on GitHub (pencil icon) or locally, commit to the main branch, and Vercel redeploys automatically.

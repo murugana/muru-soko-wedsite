@@ -23,11 +23,18 @@ const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "extraBed", 
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
+export const BOOLEAN_FIELDS: ReadonlySet<GuestUpsertField> = BOOL_FIELDS;
+
 const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s_-]+/g, "");
 const HEADER_LOOKUP = new Map<string, GuestUpsertField>([
   ...GUEST_UPSERT_FIELDS.map((f) => [headerKey(f), f] as [string, GuestUpsertField]),
   ["accommodationnotes", "notes"],
 ]);
+
+/** A header cell → its parameter name (ignoring case, spaces, "-" and "_"), or null when it names none. */
+export function headerField(h: string): GuestUpsertField | null {
+  return HEADER_LOOKUP.get(headerKey(h)) ?? null;
+}
 
 /** Split TAB-separated text into rows of cells (spreadsheet quoting supported). Blank lines are dropped. */
 export function splitTsv(text: string): string[][] {
@@ -104,7 +111,8 @@ export interface GuestTsvResult {
   error: string | null;
 }
 
-function convert(field: GuestUpsertField, raw: string): unknown {
+/** One non-empty cell → its parameter value ("-" = null = clear). Also used by the admin guest table. */
+export function cellValue(field: GuestUpsertField, raw: string): unknown {
   const v = raw.trim();
   if (v === CLEAR_MARK) return null;
   if (field === "tags") return v.split(/[;,]/).map((t) => t.trim()).filter(Boolean);
@@ -123,7 +131,7 @@ export function parseGuestTsv(text: string): GuestTsvResult {
   const fields: GuestUpsertField[] = [];
   const unknown: string[] = [];
   for (const h of rows[0]) {
-    const f = HEADER_LOOKUP.get(headerKey(h));
+    const f = headerField(h);
     if (!f) {
       unknown.push(h.trim() || "(empty)");
       continue;
@@ -152,7 +160,7 @@ export function parseGuestTsv(text: string): GuestTsvResult {
     fields.forEach((f, idx) => {
       const raw = cells[idx] ?? "";
       if (raw.trim() === "") return;
-      g[f] = convert(f, raw);
+      g[f] = cellValue(f, raw);
     });
     guests.push(g as GuestUpsertInput);
   }
