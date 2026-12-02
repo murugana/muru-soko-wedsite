@@ -2,6 +2,17 @@
 import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type GuestUpsertInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 import { normalizePartyName } from "./arrival";
+import {
+  ADMIN_TEST_AUDIENCE,
+  canSeeEvent,
+  EVENT_INVITATION_KEYS,
+  inNotificationAudience,
+  INVITATIONS,
+  knownInvitations,
+  NO_INVITATION,
+  normalizeInvitations,
+  type Invitation,
+} from "./invitations";
 
 export const REMINDER_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "No reminder" },
@@ -25,9 +36,7 @@ export interface EventFormValues {
   startsAtLocal: string;
   endsAtLocal: string;
   dressCode: string;
-  /** "everyone" = no restriction; "tags" = only guests carrying one of `audience` */
-  audienceMode: AudienceMode;
-  /** selected guest tags (lower-case) when audienceMode is "tags" */
+  /** Invitation keys whose holders see the event (at least one; `all` holders always do). */
   audience: string[];
   /** "" = none, otherwise minutes */
   reminderMinutesBefore: string;
@@ -46,7 +55,6 @@ export const EMPTY_EVENT_FORM: EventFormValues = {
   startsAtLocal: "",
   endsAtLocal: "",
   dressCode: "",
-  audienceMode: "everyone",
   audience: [],
   reminderMinutesBefore: "60",
   published: true,
@@ -65,23 +73,14 @@ export function eventToFormValues(e: WeddingEvent, timeZone: string): EventFormV
     startsAtLocal: utcIsoToZonedLocal(e.startsAt, timeZone),
     endsAtLocal: utcIsoToZonedLocal(e.endsAt, timeZone),
     dressCode: e.dressCode ?? "",
-    audienceMode: e.audience.length ? "tags" : "everyone",
-    audience: normalizeTags(e.audience),
+    // Keys no longer on the invitation list (old free-form tags) are dropped; the admin-only test audience stays.
+    audience: normalizeInvitations(e.audience).filter((k) => EVENT_INVITATION_KEYS.includes(k) || k === ADMIN_TEST_AUDIENCE),
     reminderMinutesBefore: e.reminderMinutesBefore == null ? "" : String(e.reminderMinutesBefore),
     published: e.published,
     notify: false,
   };
 }
 
-/** "family, Friends ,, vip" → ["family", "friends", "vip"] (trimmed, lower-cased, de-duplicated). */
-export function parseTags(input: string): string[] {
-  return [...new Set(input.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
-}
-
-/** Trim, lower-case and de-duplicate a list of tags (order kept). */
-export function normalizeTags(tags: readonly string[]): string[] {
-  return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
-}
 
 const blankToNull = (s: string) => (s.trim() === "" ? null : s.trim());
 
@@ -105,8 +104,8 @@ export function buildEventPayload(
   }
   const mapUrl = blankToNull(v.mapUrl);
   if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Map link must start with http(s)://";
-  const audience = audienceFromForm(v.audienceMode, v.audience);
-  if (!audience) errors.audience = AUDIENCE_REQUIRED;
+  const audience = normalizeInvitations(v.audience);
+  if (audience.length === 0) errors.audience = EVENT_AUDIENCE_REQUIRED;
   if (Object.keys(errors).length > 0) return { payload: null, errors };
 
   const payload: EventPayload = {
@@ -120,7 +119,7 @@ export function buildEventPayload(
     startsAt: startsAt!,
     endsAt,
     dressCode: blankToNull(v.dressCode),
-    audience: audience!,
+    audience,
     reminderMinutesBefore: v.reminderMinutesBefore === "" ? null : Number(v.reminderMinutesBefore),
     published: v.published,
   };
@@ -129,60 +128,56 @@ export function buildEventPayload(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Audience (who an event / notification is for): "everyone" or guests carrying one of the chosen tags.
+// Invitations: who an event is for (event rule) and who a notification goes to (exact match).
 
-export type AudienceMode = "everyone" | "tags";
+export const EVENT_AUDIENCE_REQUIRED = "Choose at least one invitation";
+export const NOTIFY_AUDIENCE_REQUIRED = "Pick at least one invitation (or “No invitation set”) to send to";
 
-export const AUDIENCE_REQUIRED = "Choose at least one tag, or Everyone";
-
-/** Form state → API `audience` ([] = everyone). null when "tags" is chosen but none are ticked. */
-export function audienceFromForm(mode: AudienceMode, tags: readonly string[]): string[] | null {
-  if (mode === "everyone") return [];
-  const list = normalizeTags(tags);
-  return list.length ? list : null;
-}
-
-/** What the audience pickers offer: every tag on a guest, how many guests carry it, and who it reaches. */
-export interface AudienceOptions {
-  /** Guests (role "guest") in total — what "Everyone" reaches. */
+/** What the invitation pickers show: the invitation list and how many guests each choice reaches. */
+export interface InvitationOptions {
+  /** The invitation list (content/invitations.json), in its order. */
+  invitations: Invitation[];
+  /** Guests (role "guest") in total. Admins are left out of the counts (they see every event and get every push). */
   total: number;
-  /** Tags found on guests, alphabetical, with the number of guests (role "guest") carrying each. */
-  tags: { tag: string; guests: number }[];
-  /** Distinct tag combinations among guests and how many guests have each (to count overlapping tags once). */
-  groups: { tags: string[]; count: number }[];
+  /** Guests (role "guest") holding each key exactly; `none` = guests with no invitation set. */
+  counts: Record<string, number>;
+  /** Distinct combinations of valid keys among guests (in list order; [] = no invitation) and how many have each. */
+  groups: { keys: string[]; count: number }[];
 }
 
-export const EMPTY_AUDIENCE_OPTIONS: AudienceOptions = { total: 0, tags: [], groups: [] };
+export const EMPTY_INVITATION_OPTIONS: InvitationOptions = { invitations: [...INVITATIONS], total: 0, counts: {}, groups: [] };
 
-/** Builds the picker options from the guest list. Admins are left out of the counts (they always get every push). */
-export function buildAudienceOptions(guests: readonly Pick<GuestRecord, "role" | "tags">[]): AudienceOptions {
-  const perTag = new Map<string, number>();
-  const groups = new Map<string, { tags: string[]; count: number }>();
-  const allTags = new Set<string>();
+/** Builds the picker counts from the guest list (admin page: from the cached `listGuests()`). */
+export function buildInvitationOptions(
+  guests: readonly Pick<GuestRecord, "role" | "invitations">[],
+  invitations: readonly Invitation[] = INVITATIONS,
+): InvitationOptions {
+  const keys = invitations.map((i) => i.key);
+  const counts: Record<string, number> = Object.fromEntries([...keys, NO_INVITATION].map((k) => [k, 0]));
+  const groups = new Map<string, { keys: string[]; count: number }>();
   let total = 0;
   for (const g of guests) {
-    const tags = normalizeTags(g.tags).sort();
-    for (const t of tags) allTags.add(t);
     if (g.role === "admin") continue;
     total++;
-    for (const t of tags) perTag.set(t, (perTag.get(t) ?? 0) + 1);
-    const key = tags.join(",");
-    const grp = groups.get(key) ?? { tags, count: 0 };
+    const mine = knownInvitations(g.invitations, keys);
+    for (const k of mine.length ? mine : [NO_INVITATION]) counts[k]++;
+    const id = mine.join(",");
+    const grp = groups.get(id) ?? { keys: mine, count: 0 };
     grp.count++;
-    groups.set(key, grp);
+    groups.set(id, grp);
   }
-  return {
-    total,
-    tags: [...allTags].sort().map((tag) => ({ tag, guests: perTag.get(tag) ?? 0 })),
-    groups: [...groups.values()].filter((grp) => grp.tags.length > 0),
-  };
+  return { invitations: [...invitations], total, counts, groups: [...groups.values()] };
 }
 
-/** Number of guests an audience reaches ([] = everyone); a guest with several chosen tags counts once. */
-export function audienceReach(options: AudienceOptions, audience: readonly string[]): number {
-  if (audience.length === 0) return options.total;
-  const chosen = new Set(normalizeTags(audience));
-  return options.groups.reduce((n, grp) => (grp.tags.some((t) => chosen.has(t)) ? n + grp.count : n), 0);
+/** Guests a notification to `selection` reaches: exact match on their keys, `none` = no invitation (each once). */
+export function notifyReach(options: InvitationOptions, selection: readonly string[]): number {
+  return options.groups.reduce((n, grp) => (inNotificationAudience(grp.keys, selection) ? n + grp.count : n), 0);
+}
+
+/** Guests who can see an event for `audience` (`all` holders, and guests with no invitation count as reception). */
+export function eventReach(options: InvitationOptions, audience: readonly string[]): number {
+  if (audience.length === 0) return 0;
+  return options.groups.reduce((n, grp) => (canSeeEvent({ role: "guest", invitations: grp.keys }, audience) ? n + grp.count : n), 0);
 }
 
 export const guestCount = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
@@ -191,30 +186,29 @@ export interface NotifyFormValues {
   title: string;
   body: string;
   url: string;
-  audienceMode: AudienceMode;
+  /** Chosen invitation keys (`none` = guests with no invitation set). */
   audience: string[];
 }
 
-export const EMPTY_NOTIFY_FORM: NotifyFormValues = { title: "", body: "", url: "", audienceMode: "everyone", audience: [] };
+export const EMPTY_NOTIFY_FORM: NotifyFormValues = { title: "", body: "", url: "", audience: [] };
 
 export interface NotifyPayload {
   title: string;
   body: string;
   url?: string;
-  /** Guest tags; omitted = everyone. */
-  audience?: string[];
+  /** Invitation keys (exact match; `none` = guests with no invitation set). At least one. */
+  audience: string[];
 }
 
 export function buildNotifyPayload(v: NotifyFormValues): { payload: NotifyPayload | null; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   if (!v.title.trim()) errors.title = "Title is required";
   if (!v.body.trim()) errors.body = "Message is required";
-  const audience = audienceFromForm(v.audienceMode, v.audience);
-  if (!audience) errors.audience = AUDIENCE_REQUIRED;
+  const audience = normalizeInvitations(v.audience);
+  if (audience.length === 0) errors.audience = NOTIFY_AUDIENCE_REQUIRED;
   if (Object.keys(errors).length > 0) return { payload: null, errors };
-  const payload: NotifyPayload = { title: v.title.trim(), body: v.body.trim() };
+  const payload: NotifyPayload = { title: v.title.trim(), body: v.body.trim(), audience };
   if (v.url.trim()) payload.url = v.url.trim();
-  if (audience!.length) payload.audience = audience!;
   return { payload, errors };
 }
 
@@ -223,7 +217,8 @@ export interface GuestFormValues {
   lastName: string;
   phone: string;
   role: Role;
-  tags: string;
+  /** Ticked invitation keys ([] = no invitation set → reception only). */
+  invitations: string[];
   partyName: string;
   /** Number of people in the party ("" = not set). */
   partySize: string;
@@ -242,7 +237,7 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   lastName: "",
   phone: "",
   role: "guest",
-  tags: "",
+  invitations: [],
   partyName: "",
   partySize: "",
   hotelName: "",
@@ -271,7 +266,7 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       lastName: v.lastName.trim(),
       phone: v.phone.trim(),
       role: v.role,
-      tags: parseTags(v.tags),
+      invitations: knownInvitations(v.invitations),
       partyName: normalizePartyName(v.partyName),
       partySize,
       accommodation: {
@@ -297,7 +292,8 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
     lastName: g.lastName,
     phone: g.phone,
     role: g.role,
-    tags: g.tags.join(", "),
+    // Only keys on the invitation list (old free-form tags are not offered and are dropped when invitations change).
+    invitations: knownInvitations(g.invitations),
     partyName: g.partyName ?? "",
     partySize: g.partySize == null ? "" : String(g.partySize),
     hotelName: a.hotelName ?? "",
@@ -312,14 +308,14 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
 }
 
 /** The nested single-guest payload → the flat parameters of the upsert procedure (every field present). */
-export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInput, "id" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged">> {
+export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInput, "id" | "tags" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged">> {
   const a = p.accommodation ?? {};
   return {
     firstName: p.firstName,
     lastName: p.lastName,
     phone: p.phone,
     role: p.role ?? "guest",
-    tags: p.tags ?? [],
+    invitations: p.invitations ?? [],
     hotelName: a.hotelName ?? null,
     stayingOnProperty: a.stayingOnProperty ?? false,
     roomNumber: a.roomNumber ?? null,

@@ -7,7 +7,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
     firstName: " Asha ",
     lastName: "Raman",
     phone: "+91 98400 12345",
-    tags: "Family, vip",
+    invitations: ["mehendi", "marriage"],
     hotelName: "Fortune Beach Resort, ECR Chennai",
     roomNumber: "12",
   };
@@ -19,7 +19,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       firstName: "Asha",
       lastName: "Raman",
       phone: "+91 98400 12345",
-      tags: ["family", "vip"],
+      invitations: ["marriage", "mehendi"],
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty: true,
       roomNumber: "12",
@@ -29,8 +29,15 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
   it("editing: id + only the changed fields; a cleared field becomes null", () => {
     const original = { id: "g1", values: filled };
     expect(buildGuestUpsert(filled, original).item).toEqual({ id: "g1" });
-    const { item } = buildGuestUpsert({ ...filled, roomNumber: "", roommates: "Jo, Sam", extraBed: true, tags: "family, vip" }, original);
+    const { item } = buildGuestUpsert({ ...filled, roomNumber: "", roommates: "Jo, Sam", extraBed: true, invitations: ["marriage", "mehendi"] }, original);
     expect(item).toEqual({ id: "g1", roomNumber: null, roommates: "Jo, Sam", extraBed: true });
+  });
+
+  it("invitations: no invitation is left out when adding; editing them sends the new list (in list order)", () => {
+    expect(buildGuestUpsert({ ...filled, invitations: [] }).item).not.toHaveProperty("invitations");
+    const original = { id: "g1", values: filled };
+    expect(buildGuestUpsert({ ...filled, invitations: ["all"] }, original).item).toEqual({ id: "g1", invitations: ["all"] });
+    expect(buildGuestUpsert({ ...filled, invitations: [] }, original).item).toEqual({ id: "g1", invitations: [] });
   });
 
   it("validates like the add form", () => {
@@ -44,7 +51,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       firstName: "Asha",
       lastName: "Raman",
       role: "guest",
-      tags: ["family"],
+      invitations: ["mehendi", "family"],
       partyName: "The Ramans",
       partySize: 3,
       accommodation: { hotelName: "Taj", stayingOnProperty: false, roomNumber: "4", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
@@ -56,7 +63,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       pushSubscriptions: 0,
     };
     const v = guestToForm(g);
-    expect(v).toMatchObject({ tags: "family", partySize: "3", hotelName: "Taj", roommates: "", checkIn: "2026-12-08", extraBed: true, stayingOnProperty: false });
+    expect(v).toMatchObject({ invitations: ["mehendi"], partySize: "3", hotelName: "Taj", roommates: "", checkIn: "2026-12-08", extraBed: true, stayingOnProperty: false });
     expect(buildGuestUpsert(v, { id: "g1", values: v }).item).toEqual({ id: "g1" });
   });
 });

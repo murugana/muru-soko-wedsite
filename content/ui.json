@@ -17,25 +17,62 @@
     "help": "Trouble signing in? Message us and we'll sort it out."
   },
   "transportNote": "This event is away from the resort — the transport coordinator can help you get there.",
+  "transportNoteByEvent": {
+    "mehendi": "This event is away from the resort. Reach out if you have any transport-related questions."
+  },
+  "transportQuestions": "Questions? Contact us",
+  "transportStay": {
+    "eyebrow": "Staying at the resort",
+    "all": "You're staying at the resort — all the events are right here, so there's no travel to arrange between them.",
+    "allMore": "Need a ride anywhere else? The transport coordinator below is happy to help.",
+    "away": "You're staying at the resort — most of the celebrations are right here.",
+    "awayTitle": "Events away from the resort",
+    "awayBody": "A few events are away from the resort — they're marked on your schedule. Reach out to the transport coordinator below if you have any transport-related questions."
+  },
+  "transportAirport": {
+    "title": "Back to the airport",
+    "body": "Rides back to Chennai airport (MAA) are arranged by the transport coordinator. Message them with your flight time home — or your next plans, if you're travelling on — and they'll schedule your pickup."
+  },
   "notificationsIntro": "Schedule changes, reminders and little notes from us.",
   "emptySchedule": "The schedule will appear here soon.",
   "footerNote": "With love & gratitude",
   "arrival": {
     "title": "Your arrival",
     "intro": "Tell us your flight into Chennai (MAA) and when it lands, so we can meet you at the airport. One entry per party is enough.",
-    "partyDone": "{name} has already added your party's arrival: {flight}. If you're flying separately, add your own flight below.",
+    "partyDone": "{name} has already added your party's arrival: {flight}.",
     "saved": "Thank you! Your arrival details are saved.",
     "bannerImportant": "Important",
     "bannerTitle": "When do you land?",
     "bannerBody": "Please add your flight number and arrival date and time so we can arrange your pickup from Chennai airport. Making your own way to the venue? Just let us know.",
     "bannerCta": "Add flight details",
     "bannerSelfCta": "We'll get there ourselves",
-    "bannerSelfDone": "Thank you! We've noted that you'll make your own way. You can change this on the Travel page.",
-    "selfArranged": "You told us you'll make your own way to the venue, so no flight details are needed. Flying in after all? Add your flight below.",
+    "bannerSelfDone": "Thank you! We've noted that you'll make your own way. You can change this on the {page}.",
+    "bannerSelfDoneLink": "Getting There page",
+    "selfArranged": "You told us you'll make your own way to the venue, so no flight details are needed. Flying in after all? Tap Edit to add your flight.",
     "selfArrangedUndo": "Undo",
     "selfArrangedUndone": "Got it. Please add your flight details below.",
-    "partyDoneSelf": "{name} told us your party will make its own way. If you're flying in, add your own flight below.",
+    "partyDoneSelf": "{name} told us your party will make its own way to the venue.",
     "reminderTitle": "When do you land?",
-    "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way."
+    "reminderBody": "Please add your flight details so we can arrange your pickup from Chennai airport, or let us know you'll make your own way.",
+    "summaryBy": "Added by {name} · {when}",
+    "summaryByNoDate": "Added by {name}",
+    "summaryEdit": "Edit",
+    "summaryAddOwn": "Flying separately? Add your flight",
+    "summaryCancel": "Cancel",
+    "adminNoticeTitle": "Arrival: {guest}",
+    "adminNoticePartyOf": "party of {size}",
+    "adminNoticeFlight": "{flight}, {when}",
+    "adminNoticeFlightChanged": "Changed to {flight}, {when} (was {previous})",
+    "adminNoticeSelf": "Will make their own way to the venue",
+    "adminNoticeCleared": "Cleared their arrival details",
+    "adminNoticePreviousSelf": "making their own way"
+  },
+  "accommodation": {
+    "roomsTitle": "Your party's rooms",
+    "room": "Room {number}",
+    "roomUnassigned": "Room to be assigned",
+    "yourRoom": "Your room",
+    "extraBed": "Extra bed",
+    "noHotel": "Your rooms"
   }
 }

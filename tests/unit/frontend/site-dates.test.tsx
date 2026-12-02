@@ -15,35 +15,38 @@ const clearCookie = () => {
 };
 
 describe("guestDayRange / guestDatesDisplay", () => {
-  const mixer = makeEvent({ slug: "welcome-mixer", startsAt: ist("2026-12-08T19:00:00") });
+  const mixer = makeEvent({ slug: "welcome-mixer", audience: ["resort-events", "social-mixer"], startsAt: ist("2026-12-08T19:00:00") });
   const mehendi = makeEvent({ slug: "mehendi", audience: ["mehendi"], startsAt: ist("2026-12-08T16:00:00") });
-  const muhurtham = makeEvent({ slug: "muhurtham", startsAt: ist("2026-12-10T07:30:00") });
+  const muhurtham = makeEvent({ slug: "muhurtham", audience: ["marriage"], startsAt: ist("2026-12-10T07:30:00") });
 
-  it("keeps the wedding dates (and the couple's wording) when the guest has no invite-only events", () => {
-    // The Dec 8 welcome mixer is open to everyone, so it does not widen the range.
+  it("keeps the wedding dates (and the couple's wording) unless the guest sees a date-extending (Mehendi) event", () => {
+    // The Dec 8 welcome mixer's invitations don't have `extendsDates`, so it does not widen the range.
     expect(guestDayRange([mixer, muhurtham], DATES, TZ)).toEqual({ start: "2026-12-09", end: "2026-12-10" });
     expect(guestDatesDisplay([mixer, muhurtham], DATES, TZ)).toBe("December 9 – 10, 2026");
     expect(guestDatesDisplay([], DATES, TZ)).toBe("December 9 – 10, 2026");
   });
 
-  it("widens to include an invite-only event the guest can see", () => {
+  it("widens to include an event for an `extendsDates` invitation (content/invitations.json: mehendi)", () => {
     expect(guestDayRange([mixer, mehendi, muhurtham], DATES, TZ)).toEqual({ start: "2026-12-08", end: "2026-12-10" });
     expect(guestDatesDisplay([mehendi], DATES, TZ)).toBe("December 8 – 10, 2026");
-    const after = makeEvent({ audience: ["family"], startsAt: ist("2026-12-11T10:00:00") });
+    const after = makeEvent({ audience: ["marriage", "mehendi"], startsAt: ist("2026-12-11T10:00:00") });
     expect(guestDatesDisplay([after], DATES, TZ)).toBe("December 9 – 11, 2026");
+    // The keys are a parameter (defaults to the content list).
+    expect(guestDatesDisplay([mixer], DATES, TZ, ["social-mixer"])).toBe("December 8 – 10, 2026");
   });
 
   it("uses the IST day of the start and ignores unpublished events", () => {
     // 11:30 PM UTC Dec 7 = 5:00 AM IST Dec 8.
-    expect(guestDayRange([makeEvent({ audience: ["x"], startsAt: "2026-12-07T23:30:00.000Z" })], DATES, TZ).start).toBe("2026-12-08");
+    expect(guestDayRange([makeEvent({ audience: ["mehendi"], startsAt: "2026-12-07T23:30:00.000Z" })], DATES, TZ).start).toBe("2026-12-08");
     expect(guestDatesDisplay([{ ...mehendi, published: false }], DATES, TZ)).toBe(DATES.display);
   });
 
-  it("matches the real content: seeded Mehendi invitees get Dec 8 – 10, everyone else site.json's dates", () => {
+  it("matches the real content: guests who see the seeded Mehendi get Dec 8 – 10, everyone else site.json's dates", () => {
     const events = seedEvents.map((e) => makeEvent({ ...e, endsAt: e.endsAt ?? null } as Partial<ReturnType<typeof makeEvent>>));
     const site = siteJson as { dates: typeof DATES; timezone: string };
     expect(guestDatesDisplay(events, site.dates, site.timezone)).toBe("December 8 – 10, 2026");
-    const uninvited = events.filter((e) => e.audience.length === 0);
+    const uninvited = events.filter((e) => !e.audience.includes("mehendi"));
+    expect(uninvited.map((e) => e.slug)).toContain("welcome-mixer"); // Dec 8 too, but no widening
     expect(guestDatesDisplay(uninvited, site.dates, site.timezone)).toBe(site.dates.display);
   });
 });

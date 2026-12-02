@@ -49,7 +49,7 @@ export function SiteDates({ fallback, className }: { fallback: string; className
 
 /**
  * Rendered by the (dynamic) home page with the guest's date line computed on the server: refreshes the cookie
- * when it differs (tags or events changed since login, or a session from before this cookie existed) and
+ * when it differs (invitations or events changed since login, or a session from before this cookie existed) and
  * tells the header to re-read it. Renders nothing.
  */
 export function SyncSiteDates({ display }: { display: string }) {

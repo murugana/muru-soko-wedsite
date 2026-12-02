@@ -1,8 +1,8 @@
 /**
  * Admin "Test" tools: verify push + reminders end-to-end without notifying guests.
  * - Test pushes go only to the requesting admin's own devices and are NOT recorded in any inbox.
- * - Test events use a private audience tag. Admins are always included in audience pushes
- *   (see guestIdsForAudience), guests never are unless someone gives them this tag.
+ * - Test events use a private audience (`admin-test`, not an invitation): only admins see them (canSeeEvent) and
+ *   only admins get their reminder pushes (see guestIdsForEvent), not even guests invited to "all".
  */
 import { count, eq } from "drizzle-orm";
 import type { PushPayload, WeddingEvent } from "@/lib/types";
@@ -13,9 +13,10 @@ import { eventUrl } from "./notifications";
 import { sendToGuests, type SendResult } from "./push";
 import { reminderBody } from "./reminders";
 import { eventCreateSchema } from "./validation";
+import { ADMIN_TEST_AUDIENCE } from "@/lib/invitations";
 
-/** Audience tag for admin-only test events. Do not give this tag to guests. */
-export const TEST_AUDIENCE_TAG = "admin-test";
+/** Audience of admin-only test events (not an invitation key, so no guest can hold it). */
+export const TEST_AUDIENCE_TAG = ADMIN_TEST_AUDIENCE;
 
 export interface PushTestResult {
   /** Devices registered to this admin. */

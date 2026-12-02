@@ -23,7 +23,7 @@ Read `docs/ARCHITECTURE.md` (contract), `docs/FRONTEND.md`, `docs/TESTING.md` an
 - **Data cache:** per-guest and admin data is cached in memory via `cached()` in `src/server/cache.ts`. Each entry
   stores the `data_versions` stamps of the tables it depends on plus a max age (`CACHE_POLICY`); every read does one
   tiny stamp query and reloads if anything it depends on changed. Stamps are maintained by Postgres triggers on
-  `events`, `guests`, `hotels`, `notifications` and `push_subscriptions`. A new table whose data is cached needs a trigger
+  `events`, `guests`, `hotels`, `notifications`, `party_rooms` and `push_subscriptions`. A new table whose data is cached needs a trigger
   (new migration) and an entry in `TRACKED_TABLES`. Kill switch: `DATA_CACHE=off`.
 
 ## Shipping

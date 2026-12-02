@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { cache } from "react";
 import matter from "gray-matter";
+import { parseInvitations, type Invitation } from "./invitations";
 
 export interface SiteConfig {
   couple: { displayNames: string; fullNames: string; hashtag: string };
@@ -38,6 +39,18 @@ export interface UiCopy {
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
   login: { title: string; intro: string; help: string };
   transportNote: string;
+  /** Per-event replacement for `transportNote` (by event slug); such cards get no ride promise / shuttle link. */
+  transportNoteByEvent?: Record<string, string>;
+  /** Contact line on an overridden event's transport note. */
+  transportQuestions: string;
+  /**
+   * Top of /transport for guests staying at the resort (UI-only `ms_stay` cookie, src/lib/stay.ts): `all` (+ `allMore`)
+   * when every one of their events is at the resort, `away` (+ the `awayTitle` / `awayBody` section) when some are
+   * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
+   */
+  transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
+  /** "Back to the airport" section on /transport (everyone). */
+  transportAirport: { title: string; body: string };
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
@@ -55,6 +68,8 @@ export interface UiCopy {
     /** Banner's secondary button: "We'll get there ourselves" (saved at once), and the confirmation after it. */
     bannerSelfCta: string;
     bannerSelfDone: string;
+    /** Link text that replaces `{page}` in bannerSelfDone (links to the arrival form). */
+    bannerSelfDoneLink: string;
     /** /travel when the guest said they'll make their own way, its undo button, and the message after undoing. */
     selfArranged: string;
     selfArrangedUndo: string;
@@ -64,6 +79,32 @@ export interface UiCopy {
     /** Default title / message of the admin's "Remind missing guests" notification. */
     reminderTitle: string;
     reminderBody: string;
+    /** /travel summary once arrival details are entered: "Added by {name} · {when}" (or without {when}), its buttons. */
+    summaryBy: string;
+    summaryByNoDate: string;
+    summaryEdit: string;
+    /** Button when another party member answered: open the form to add the guest's own flight. */
+    summaryAddOwn: string;
+    summaryCancel: string;
+    /** Admins' "arrival-update" notification (see ArrivalNoticeCopy in src/lib/arrival-summary.ts). */
+    adminNoticeTitle: string;
+    adminNoticePartyOf: string;
+    adminNoticeFlight: string;
+    adminNoticeFlightChanged: string;
+    adminNoticeSelf: string;
+    adminNoticeCleared: string;
+    adminNoticePreviousSelf: string;
+  };
+  /** /accommodation when the guest's party has several rooms (party rooms). `room` fills {number}. */
+  accommodation: {
+    roomsTitle: string;
+    room: string;
+    roomUnassigned: string;
+    /** Marks the guest's own room. */
+    yourRoom: string;
+    extraBed: string;
+    /** Card heading when the party has rooms but no hotel is set yet. */
+    noHotel: string;
   };
 }
 
@@ -85,6 +126,16 @@ export const getSite = cache(async (): Promise<SiteConfig> => {
 export const getUi = cache(async (): Promise<UiCopy> => {
   const raw = await fs.readFile(path.join(contentDir(), "ui.json"), "utf8");
   return JSON.parse(raw) as UiCopy;
+});
+
+/**
+ * The invitation list (content/invitations.json), in the couple's order, validated (see src/lib/invitations.ts).
+ * Server code that needs the keys synchronously (API validation, visibility rules) uses the same file through
+ * `INVITATIONS` in src/lib/invitations.ts (bundled at build time — the same deploy, so always identical).
+ */
+export const getInvitations = cache(async (): Promise<Invitation[]> => {
+  const raw = await fs.readFile(path.join(contentDir(), "invitations.json"), "utf8");
+  return parseInvitations(JSON.parse(raw));
 });
 
 export const getPage = cache(async (slug: string): Promise<ContentPage | null> => {

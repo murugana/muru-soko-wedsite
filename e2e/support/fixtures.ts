@@ -3,12 +3,16 @@
  *
  * Isolation strategy (one server + one database shared by all workers and all three projects):
  * - every test context gets its own `x-forwarded-for` IP, so login failures / rate limiting never leak between tests;
- * - tests that need particular guest data create their own uniquely named guest via the admin upsert procedure;
- * - events created by tests carry a unique audience tag, so the shared seeded `Guest` account always sees exactly
- *   the six seeded events.
+ * - tests that need particular guest data create their own uniquely named guest via the admin upsert procedure
+ *   (no invitation by default → reception only);
+ * - events created by tests are for the `social-mixer` invitation only (E2E_EVENT_INVITATION), which the shared seeded
+ *   `Guest` account (marriage + resort-events, E2E_GUEST_INVITATIONS) never holds, so it always sees exactly the five
+ *   seeded events of its invitations. See e2e/support/env.ts.
  */
 import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { E2E_ENV } from "./env";
+import { E2E_ENV, E2E_EVENT_INVITATION, E2E_GUEST_INVITATIONS } from "./env";
+
+export { E2E_EVENT_INVITATION, E2E_GUEST_INVITATIONS };
 
 export { expect };
 
@@ -26,7 +30,7 @@ export function uniqueIp(testInfo: TestInfo): string {
   return `10.${project * 50 + worker}.${Math.floor(ipSeq / 250) % 250}.${ipSeq % 250}`;
 }
 
-/** Short unique id (letters only, safe for last names and tags). */
+/** Short unique id (letters only, safe for last names). */
 export function uid(): string {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   let s = "";
@@ -45,7 +49,8 @@ export interface GuestSpec {
   lastName: string;
   phone: string;
   role?: "guest" | "admin";
-  tags?: string[];
+  /** Invitation keys (content/invitations.json); omitted = none (reception only). */
+  invitations?: string[];
   hotelName?: string;
   stayingOnProperty?: boolean;
   roomNumber?: string;
@@ -74,7 +79,7 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     lastName: g.lastName,
     phone: g.phone,
     role: g.role ?? "guest",
-    tags: g.tags ?? [],
+    invitations: g.invitations ?? [],
     hotelName: g.hotelName ?? VENUE,
     stayingOnProperty: g.stayingOnProperty ?? true,
     roomNumber: g.roomNumber ?? null,
@@ -145,9 +150,9 @@ type Fixtures = {
   admin: APIRequestContext;
   /** Create / update guests via the admin upsert procedure (POST /api/admin/guests/upsert). */
   upsertGuests: (rows: GuestSpec[]) => Promise<UpsertResult>;
-  /** Create a unique guest (own tag) and return its credentials. */
-  makeGuest: (overrides?: Partial<GuestSpec>) => Promise<GuestSpec & { last4: string; tag: string }>;
-  /** Create an event via the admin API (deleted again after the test). */
+  /** Create a unique guest (no invitation unless given) and return its credentials. */
+  makeGuest: (overrides?: Partial<GuestSpec>) => Promise<GuestSpec & { last4: string }>;
+  /** Create an event via the admin API (deleted again after the test); for E2E_EVENT_INVITATION unless given. */
   createEvent: (spec: EventSpec) => Promise<CreatedEvent>;
   /** Pin "now" for both the server render (cookie hook) and the browser (page.clock). */
   setNow: (iso: string) => Promise<void>;
@@ -201,18 +206,16 @@ export const test = base.extend<Fixtures>({
 
   makeGuest: async ({ upsertGuests }, use) => {
     await use(async (overrides = {}) => {
-      const tag = `e2e${uid()}`;
       const last4 = String(1000 + Math.floor(Math.random() * 9000));
       const g = {
         firstName: "Eva",
         lastName: `Zz${uid()}`,
         phone: phoneEnding(last4),
-        tags: [tag],
         ...overrides,
       };
       const r = await upsertGuests([g]);
       expect(r.summary.errors).toBe(0);
-      return { ...g, last4: g.phone.replace(/\D/g, "").slice(-4), tag };
+      return { ...g, last4: g.phone.replace(/\D/g, "").slice(-4) };
     });
   },
 
@@ -226,7 +229,7 @@ export const test = base.extend<Fixtures>({
           venueName: "E2E Lawn",
           onProperty: true,
           endsAt: null,
-          audience: [],
+          audience: [E2E_EVENT_INVITATION],
           reminderMinutesBefore: null,
           published: true,
           ...spec,

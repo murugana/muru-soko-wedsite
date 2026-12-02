@@ -13,8 +13,8 @@
       "mehendi"
     ],
     "reminderMinutesBefore": 60,
-    "venueAddress": "#2, First Cross St, Kalaimagal Nagar, Ekkattuthangal, Chennai 600032",
-    "mapUrl": "https://www.google.com/maps/search/?api=1&query=2%2C%20First%20Cross%20St%2C%20Kalaimagal%20Nagar%2C%20Ekkattuthangal%2C%20Chennai%20600032"
+    "venueAddress": "2, Kalaimagal Nagar 1st Cross St, Defence Colony, Ekkatuthangal, Chennai, Tamil Nadu 600032",
+    "mapUrl": "https://maps.app.goo.gl/xKBed7imvY6vg8Ys7"
   },
   {
     "slug": "welcome-mixer",
@@ -23,10 +23,13 @@
     "category": "social",
     "venueName": "Poolside Lawn",
     "onProperty": true,
-    "startsAt": "2026-12-08T19:00:00+05:30",
-    "endsAt": "2026-12-08T22:30:00+05:30",
+    "startsAt": "2026-12-09T19:00:00+05:30",
+    "endsAt": "2026-12-09T22:00:00+05:30",
     "dressCode": "Party wear",
-    "audience": [],
+    "audience": [
+      "resort-events",
+      "social-mixer"
+    ],
     "reminderMinutesBefore": 60
   },
   {
@@ -36,10 +39,12 @@
     "category": "games",
     "venueName": "Resort Beach & Pool",
     "onProperty": true,
-    "startsAt": "2026-12-09T09:30:00+05:30",
-    "endsAt": "2026-12-09T12:30:00+05:30",
+    "startsAt": "2026-12-09T15:00:00+05:30",
+    "endsAt": "2026-12-09T18:00:00+05:30",
     "dressCode": "Sports / swimwear",
-    "audience": [],
+    "audience": [
+      "resort-events"
+    ],
     "reminderMinutesBefore": 30
   },
   {
@@ -50,9 +55,11 @@
     "venueName": "Seaside Mandapam",
     "onProperty": true,
     "startsAt": "2026-12-10T07:30:00+05:30",
-    "endsAt": "2026-12-10T10:30:00+05:30",
+    "endsAt": "2026-12-10T09:30:00+05:30",
     "dressCode": "Indian traditional",
-    "audience": [],
+    "audience": [
+      "marriage"
+    ],
     "reminderMinutesBefore": 90
   },
   {
@@ -65,7 +72,9 @@
     "startsAt": "2026-12-10T11:30:00+05:30",
     "endsAt": "2026-12-10T13:30:00+05:30",
     "dressCode": "Indian traditional",
-    "audience": [],
+    "audience": [
+      "marriage"
+    ],
     "reminderMinutesBefore": 15
   },
   {
@@ -80,7 +89,10 @@
     "startsAt": "2026-12-10T19:00:00+05:30",
     "endsAt": "2026-12-10T23:00:00+05:30",
     "dressCode": "Indo-western, Indian or Western formal",
-    "audience": [],
+    "audience": [
+      "marriage",
+      "reception"
+    ],
     "reminderMinutesBefore": 60
   }
 ]

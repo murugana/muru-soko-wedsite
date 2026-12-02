@@ -22,6 +22,7 @@ Everything a couple/organiser would edit lives in **`content/`** — never hard-
 ```
 content/
   site.json              couple names, dates, venue, transport coordinator, donation link, timezones
+  invitations.json       the invitation list, in order: { key, label, description, extendsDates? } (see Invitations)
   pages/*.md             menu pages (frontmatter: title, summary, order) — travel, accommodation,
                          packing, activities, gifts, transport
   seed/events.json       initial events, loaded into the DB by `npm run db:seed` (afterwards events are
@@ -69,21 +70,23 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
-| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together) |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
 | `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
 | `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
 | `GET /api/admin/events` | admin | → `{ events }` (all) |
-| `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }` |
-| `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`) |
+| `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }`; `400` (`issues.audience`) when `audience` is missing / empty ("Choose at least one invitation"), holds `all`, or a key that isn't an invitation |
+| `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`; `audience` follows the same rules as on create) |
 | `DELETE /api/admin/events/:id` | admin | → `204` |
 | `GET /api/admin/guests` | admin | → `{ guests: GuestRecord[] }` |
 | `POST /api/admin/guests/upsert` | admin / token | **The guest procedure.** `{ guests: GuestUpsertInput[] (1–500), dryRun?: boolean }` → `GuestUpsertResponse`; `200`, or `400` (nothing saved) when a row has errors and it wasn't a dry run. See below |
 | `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }`; `409` login key taken (runs the upsert procedure, create only) |
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` (runs the upsert procedure with `id`; `409` login key taken) |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
+| `GET /api/admin/parties/rooms` | admin / token | → `{ rooms: { [partyKey]: PartyRoom[] } }` (read fresh) |
+| `POST /api/admin/parties/rooms` | admin / token | **The party rooms procedure.** `{ parties: PartyRoomsInput[] (1–200), dryRun?: boolean }` → `PartyRoomsResponse`; `200`, or `400` (nothing saved) when a party has errors and it wasn't a dry run. See **Party rooms** below |
 | `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
@@ -91,7 +94,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
 | `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
-| `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
+| `POST /api/admin/notify` | admin | `{ title, body, url?, audience: string[] }` → `{ notification: BroadcastNotification }`. `audience` = invitation keys, **required, at least one** (no implicit "everyone"), plus `none` for guests with no invitation set. Exact match on each guest's own keys (`mehendi` does not include `all` holders); push goes to those guests (+ admins) and only their inboxes show it. `400` (`issues.audience`) when it is missing / empty ("Pick at least one invitation …") or holds a key that isn't an invitation |
 | `POST /api/admin/notify/arrival-reminder` | admin / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
@@ -107,7 +110,7 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 ```jsonc
 // POST /api/admin/guests/upsert
 { "dryRun": true, "guests": [
-  { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "tags": ["family"],
+  { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "invitations": ["mehendi", "marriage"],
     "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214" },
   { "lastName": "Guest", "phone": "0000", "roomNumber": null }
 ] }
@@ -123,7 +126,8 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 ```
 
 - **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
-  (`guest`/`admin`), `tags` (string[]), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
+  (`guest`/`admin`), `invitations` (string[] of keys from `content/invitations.json`; a key not on the list is a
+  per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
   `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, `arrivalFlight`, `arrivalAt`,
   `arrivalSelfArranged`, and optional `id`.
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
@@ -140,8 +144,9 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 - **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
-- **Fields**: omitted = unchanged (a new guest gets the default: role guest, no tags, `false`, empty); `null` = clear.
-  `firstName` is required for a new guest. Tags are lower-cased and de-duplicated.
+- **Fields**: omitted = unchanged (a new guest gets the default: role guest, no invitation, `false`, empty); `null` =
+  clear. `firstName` is required for a new guest. Invitations are lower-cased and de-duplicated. The single-guest
+  routes (`POST /api/admin/guests`, `PATCH /api/admin/guests/:id`) take `invitations` too (alias `tags`).
 - **Results**: `action` = `create` | `update` | `unchanged` | `error`; `changes` lists only fields that really change
   (`from` → `to`); `errors` maps field → message (`_` = the row). Rows of one request that share a login key (or
   target the same guest) → `error` on the later row.
@@ -157,6 +162,49 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   values. A TAB-separated block pasted into a cell fills the grid (`guest-tsv.ts` parsing). "Preview changes" = dry
   run, mapped back to table rows by `index` (errors land on their cell); "Save N guests" re-sends the previewed
   parameters without `dryRun`, and only when the preview had no errors; any edit drops the preview. No API change.
+
+### Party rooms
+
+A party (guests sharing a party name, ignoring case / extra spaces) can have **several rooms** — "son + family + 2
+parents" = two rooms. Rooms belong to the party, not to a guest: table `party_rooms` (drizzle/0009, hand-written,
+idempotent) keyed by `party_key` = `partyKey(partyName)` (`src/lib/arrival.ts`), with `sort`, `room_number` (null = "to
+be assigned"), `occupants` (free text: "Ram, Priya + 2 kids"), `people`, `extra_bed`, and — only when different from the
+party's — `hotel_name` (display text, not linked to `hotels`), `check_in`, `check_out`, plus `notes`. A party with **no**
+rows keeps showing its members' own room fields (`guests.room_number` / `roommates` / `extra_bed`), so existing data is
+unchanged; accommodation notes like "3 adults, 2 rooms" are never parsed. Rows of a party whose name later changes are
+no longer shown (re-send them under the new name).
+
+One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
+session or API token), used by the admin "By party" editor and scripts alike:
+
+```jsonc
+// POST /api/admin/parties/rooms
+{ "dryRun": true, "parties": [
+  { "partyName": "The Sharma family", "rooms": [
+    { "roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true },
+    { "occupants": "Parents: Raghavan & Lakshmi", "people": 2, "checkIn": "2026-12-07" } ] } ] }
+// → 200
+{ "dryRun": true,
+  "results": [ { "index": 0, "action": "update",
+    "party": { "name": "The Sharma family", "key": "the sharma family", "members": [{ "id": "…", "firstName": "Ram", "lastName": "Sharma" }, …] },
+    "rooms": [ { "index": 0, "action": "add", "from": null, "to": { "roomNumber": "214", … } },
+               { "index": 1, "action": "add", "from": null, "to": { "roomNumber": null, … } } ] } ],
+  "summary": { "updated": 1, "unchanged": 0, "errors": 0, "roomsAdded": 2, "roomsUpdated": 0, "roomsRemoved": 0 } }
+```
+
+- `rooms` is the party's **complete new list** (in display order); `[]` removes every room (the party falls back to the
+  members' own rooms). Room fields: `roomNumber` (≤20), `occupants` (≤200), `people` (1–50), `extraBed`, `hotelName`,
+  `checkIn`/`checkOut` (`YYYY-MM-DD`, check-out ≥ check-in), `notes` (≤500); all optional, omitted = empty; unknown fields
+  are an error (`rooms.<i>.<field>`). Up to 20 rooms per party, 200 parties per request.
+- `partyName` must be an existing party (some guest has it, any capitalisation) — otherwise an error, so typos never
+  create orphan rooms; a party may appear once per request.
+- Results compare room by position (`add` / `update` with `changes` / `remove` / `unchanged`); the party's `action` is
+  `update`, `unchanged` or `error`. dryRun / all-or-nothing exactly like the guest upsert (one transaction; no write and no
+  `data_versions` bump on a dry run; any error → `400`, nothing saved).
+- Reads: `getPartyRooms(partyName)` (cache policy `partyRooms`, per party) for /accommodation and `listPartyRooms()`
+  (`allPartyRooms`) for /admin; both depend on the `party_rooms` stamp (trigger in drizzle/0009, `TRACKED_TABLES`).
+- Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
+  the guest's own room number, else the only room whose occupants name the guest's first name).
 
 ### Admin API tokens
 
@@ -184,19 +232,41 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
-  party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
-- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all
-  (except notifications addressed to specific other guests via `recipient_guest_ids`, see **Arrival reminder**).
-  Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
-  created by tagging guests (Guests tab or the upsert procedure).
-  Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
-  not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
-- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
-  invite-only event (non-empty audience) the guest can see — Mehendi invitees get "December 8 – 10, 2026", everyone
-  else the couple's own `dates.display`. Open events don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
-- **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
-  those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
-  `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
+  party "Guest" of 1), both invited to `all`. The party name/size and invitations are only filled in where still empty,
+  so admin edits stick. (`scripts/seed.ts` honours `SEED_GUEST_INVITATIONS` to set the Guest's invitations — the e2e
+  server uses it, see docs/TESTING.md.)
+- **Invitations** (replace the old free-form tags; rules in `src/lib/invitations.ts`, applied by `src/server/audience.ts`):
+  - The list lives in `content/invitations.json` (ordered `{ key, label, description, extendsDates? }`): `all`
+    ("Everything"), `marriage` ("Wedding + reception"), `reception` ("Reception only"), `resort-events` ("Resort events
+    (mixer, games…)"), `social-mixer`, `mehendi`. `all` and `reception` must exist; `none` and `admin-test` are
+    reserved. Server code reads it via `INVITATIONS` (bundled), pages via `getInvitations()` (`src/lib/content.ts`).
+  - **Guests** hold zero or more keys (column `guests.tags`, `invitations` in the API and types). Their *effective*
+    invitations are their keys that are on the list; **no invitation → `["reception"]`** (keys no longer on the list,
+    e.g. old tags, are ignored and flagged in the admin list).
+  - **Events**: `events.audience` = the keys whose holders see it, **at least one** (no "everyone"; validated by the
+    API and the event form). `all` is implicit — never listed on events. **A guest sees an event iff their effective
+    invitations include `all` or share a key with its audience** (`canSeeEvent`). Admins see every event. Events with
+    the reserved audience `admin-test` (Admin → Test) are seen by admins only, not even `all` holders.
+    drizzle/0008 filled the empty ("everyone") audiences of existing events: welcome-mixer → resort-events +
+    social-mixer, beach-games → resort-events, muhurtham + wedding-lunch → marriage, reception → marriage + reception,
+    any other → marriage (safe default); an event's empty audience that still turns up (direct SQL) is seen only by
+    `all` holders and admins.
+  - Everything per event follows the event rule: schedule, featured event + countdown, `/api/events`, `.ics` downloads
+    (404 when not invited), the header dates, automatic reminders and event-update pushes (`guestIdsForEvent`), and
+    their inbox entries. The event cache key (`audienceKey`) is role + effective invitations.
+  - **Notifications** from Admin → Notify go to an explicit selection of keys (exact match on the guest's own keys,
+    `none` = guests with no invitation set; `guestIdsForInvitations`, admins always get a copy); the inbox shows a
+    broadcast by the same rule. Notifications recorded before invitations (empty audience) stay visible to everyone.
+    The arrival reminder uses `recipient_guest_ids` (unchanged).
+  - Admins see all events and every notification in their inbox (except notifications addressed to specific other
+    guests via `recipient_guest_ids`, see **Arrival reminder**).
+- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any event the
+  guest can see that is for an invitation marked `extendsDates` in `content/invitations.json` (the Mehendi) — Mehendi
+  invitees (and `all`) get "December 8 – 10, 2026", everyone else the couple's own `dates.display`. Other events (e.g.
+  the welcome mixer) don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
+- **Featured "next event" hero**: the soonest event among upcoming events (`endsAt ?? startsAt+2h` in the
+  future), i.e. earliest `startsAt` — an event in progress stays featured until it ends. `CATEGORY_PRIORITY`
+  only breaks exact start-time ties. Countdown targets its `startsAt`.
   If the featured event is in progress, show "Happening now".
 - **Transport link**: show inline transport info/link on an event when
   `!guest.accommodation.stayingOnProperty || !event.onProperty`.
@@ -219,21 +289,41 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   the very top linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
   with Undo, or which party member answered.
 - **Admin Guests tab** (all from the cached `listGuests()`; helpers in `src/lib/guest-groups.ts`): each row's arrival
-  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet");
+  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet") and
+  invitations as chips (`guest-invitations`; "No invitation set → reception only"; keys not on the list flagged);
+  an **Invitation** filter (any / one key / "No invitation set", exact) and the search also matches invitation keys
+  and labels;
   "N parties haven't added arrival details" (`missingArrivalParties`) with **Remind missing guests**; "N of M guests have
   notifications on" (≥1 push subscription; every guest counts, test accounts included — they're deleted before launch);
   filters "Show only missing arrival" and "Show only guests with no devices" (combine with each other and the search,
   which also matches the arrival line, e.g. "own way" or a flight number); a **By party** view (one card per party —
   guests without a party name are their own one-person cards, marked "(no party name)" — with members, "N on the list ·
   party size S" flagged "size differs" when they disagree (informative only), extra beds, the party's arrival and how many
-  members have notifications on; a party is shown when any member matches the filters). The guest form's party field
+  members have notifications on, and its **rooms** with an "Edit rooms" / "Add rooms" editor — see **Party rooms**; a
+  party is shown when any member matches the filters). The guest form's party field
   suggests existing parties ("The Sharma family (2)") and says "Joins …" / "Will join …" (different capitalisation →
   saved with the existing spelling) or "New party" so typos stand out.
 - **Arrival reminder**: recipients are the guests of parties that aren't done — admins are treated like everyone else
   (reminded only when their own party is missing; no admin copy). The inbox entry carries
   `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
   **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
-  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest.
+  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest. `arrival-update`
+  entries use the same mechanism, addressed to the admins.
+- **Arrival updates to admins** (`notifyAdminsOfArrivalChange`, `src/server/arrival-notify.ts`; text `arrivalNotice` in
+  `src/lib/arrival-summary.ts`, templates `content/ui.json` `arrival.adminNotice*`): after a guest's PUT
+  `/api/me/arrival` saves, the route compares the guest's own answer before/after (flight + landing instant, "own way",
+  or nothing). If it changed — first flight, changed flight, "own way" (also from the home banner), or cleared (incl.
+  **undoing "own way"**, which is announced as "Cleared their arrival details") — every admin gets a push
+  (`tag: arrival-update-<guestId>`, url `/admin#guests`) and an inbox entry `kind: "arrival-update"` whose
+  `recipient_guest_ids` are the admins **at send time** (so guests never see it; a later-promoted admin doesn't see older
+  ones). E.g. title "Arrival: Priya Sharma (The Sharma family, party of 4)", body "EK 544, Tue 8 Dec 3:35 AM IST" /
+  "Changed to EK 546, … (was EK 544, …)" / "Will make their own way to the venue" / "Cleared their arrival details". A
+  save that changes nothing notifies nobody; with no admins nothing is recorded (an empty recipient list would mean
+  everyone). Admin edits through the guest upsert procedure never notify. Push errors are caught and logged (the entry is
+  still recorded with `recipients: 0`) and the route catches any other failure, so the guest's save never fails.
+  Admin → Notify history lists them as "Arrival update".
+- **Rooms** on /accommodation: when the guest's party has party rooms, the card lists all of them ("Your party's
+  rooms", copy in `content/ui.json` → `accommodation`) instead of the guest's own Room / Sharing with / Extra bed lines.
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
@@ -250,12 +340,19 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   `ms_role` cookie (also set at login, cleared at logout) in sync so the static menu can show the Admin link.
   Authorization never relies on `ms_role`.
 - The header's date range is per guest (see **Guest dates** below) but lives in the static layout, so it comes from
-  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so tag/event edits
+  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so invitation/event edits
   show up), cleared at logout and by the proxy when there is no valid session. An inline script applies it before
   first paint; without the cookie the header shows `site.json` `dates.display`. Display only, never authorization.
+- Likewise the pre-built /transport page personalises for guests staying at the resort through the UI-only
+  `ms_stay` cookie (`src/lib/stay.ts`): `resort` (staying on property and every event they can see is on property),
+  `resort-away` (on property, but some event isn't, e.g. the Reception), absent otherwise. Set (or cleared) at login,
+  re-synced by the home page (`SyncStay`), cleared at logout and by the proxy without a valid session. An inline script
+  sets `data-stay` on `StayScope` before first paint; CSS picks the variant (resort guests never see the partner-hotel
+  shuttles; everyone sees "Back to the airport" and the coordinator). Display only, never authorization.
 - Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).
 - Server data is read through a version-checked in-memory cache (`src/server/cache.ts`): each entry records the
   `data_versions` stamps (Postgres triggers bump them on any write, including direct SQL) and a max age per policy.
-  One small query per request validates entries. A new deployment starts with empty caches.
+  One small query per request validates entries. A new deployment starts with empty caches. Tracked tables: `events`,
+  `guests`, `hotels`, `notifications`, `party_rooms`, `push_subscriptions`.

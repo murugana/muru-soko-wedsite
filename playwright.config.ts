@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_ENV } from "./e2e/support/env";
+import { E2E_ENV, E2E_GUEST_INVITATIONS } from "./e2e/support/env";
 
 /**
  * E2E: one production build served by `next start` on a dedicated port, backed by a freshly wiped + seeded
@@ -69,6 +69,8 @@ export default defineConfig({
       PGLITE_DIR: ".data/e2e",
       E2E_TIME_OVERRIDE: "1",
       NEXT_TELEMETRY_DISABLED: "1",
+      // The shared Guest test account's invitations (see e2e/support/env.ts → invitation isolation).
+      SEED_GUEST_INVITATIONS: E2E_GUEST_INVITATIONS.join(","),
     },
   },
 });

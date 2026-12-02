@@ -1,5 +1,9 @@
 import { request as pwRequest } from "@playwright/test";
-import { apiClient, uniqueIp, expect, loginViaApi, pasteInto, test, toTsv, uid, phoneEnding } from "./support/fixtures";
+import { apiClient, uniqueIp, expect, loginViaApi, pasteInto, test, toTsv, uid, phoneEnding, E2E_EVENT_INVITATION } from "./support/fixtures";
+import fs from "node:fs";
+import path from "node:path";
+
+const SEED_SLUGS = (JSON.parse(fs.readFileSync(path.resolve("content/seed/events.json"), "utf8")) as { slug: string }[]).map((e) => e.slug);
 
 test.describe("admin access control", () => {
   test("guests are sent away from /admin and get 403 from admin APIs; anonymous gets 401", async ({ page, request }) => {
@@ -25,7 +29,8 @@ test.describe("admin events (UI)", () => {
     // A whole admin + guest journey across two browser contexts (create, edit + notify, unpublish, delete): on CI's
     // real WebKit it needs more than the default 45 s budget (it took ~50 s there), so triple the budget.
     test.slow();
-    const g = await makeGuest();
+    // Test events are for the `social-mixer` invitation only (the shared Guest never holds it — see support/env.ts).
+    const g = await makeGuest({ invitations: [E2E_EVENT_INVITATION] });
     const title = `Henna Brunch ${uid()}`;
 
     // Admin creates the event in the UI, entering IST wall-clock time.
@@ -42,12 +47,12 @@ test.describe("admin events (UI)", () => {
     await expect(form.getByLabel("Starts (IST)")).toHaveValue("2026-12-09T14:00");
     await expect(form.getByLabel("Ends (IST, optional)")).toHaveValue("2026-12-09T15:30");
     await form.getByLabel("Venue", { exact: true }).fill("Courtyard");
-    // Audience: tick the guest's tag in the picker (tags come from the guest list, with guest counts).
-    const audience = form.getByRole("group", { name: "Audience" });
-    await expect(audience.getByRole("radio", { name: /^Everyone \(\d+ guests?\)$/ })).toBeChecked();
-    await audience.getByRole("checkbox", { name: `${g.tag} (1 guest)` }).check();
-    await expect(audience.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
-    await expect(audience.getByTestId("event-audience-reach")).toHaveText(`Reaches 1 guest tagged ${g.tag}.`);
+    // Invitations: nothing ticked by default (no implicit everyone); `all` isn't offered (its guests see everything).
+    const audience = form.getByRole("group", { name: "Invitations" });
+    await expect(audience.getByTestId("event-invitation-reach")).toHaveText("Tick at least one invitation.");
+    await expect(audience.getByRole("checkbox", { name: "Everything" })).toHaveCount(0);
+    await audience.getByRole("checkbox", { name: "Social mixer" }).check();
+    await expect(audience.getByTestId("event-invitation-reach")).toHaveText(/^Seen by \d+ guests?\. Guests invited to “all” always see this\.$/);
     await form.getByRole("button", { name: "Create event" }).click();
     // Whatever the form says (confirmation, API error or a field's validation message) — so a failure shows why.
     const outcome = form.getByRole("status").or(form.getByRole("alert")).or(form.locator(".error-text"));
@@ -59,9 +64,9 @@ test.describe("admin events (UI)", () => {
     const all = (await (await admin.get("/api/admin/events")).json()).events as { id: string; title: string; startsAt: string; audience: string[] }[];
     const created = all.find((e) => e.title === title)!;
     expect(created.startsAt).toBe("2026-12-09T08:30:00.000Z");
-    expect(created.audience).toEqual([g.tag]);
+    expect(created.audience).toEqual([E2E_EVENT_INVITATION]);
 
-    // The tagged guest sees it at 2:00 PM IST (= Seattle 12:30 AM Wed) on Dec 9.
+    // The invited guest sees it at 2:00 PM IST (= Seattle 12:30 AM Wed) on Dec 9.
     const guestCtx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await guestCtx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);
@@ -113,10 +118,10 @@ test.describe("admin events (UI)", () => {
     await guestCtx.close();
   });
 
-  test("audience tags: only tagged guests see the event (and the seeded Guest never does)", async ({ baseURL, makeGuest, createEvent }, testInfo) => {
-    const tagged = await makeGuest();
-    const other = await makeGuest();
-    const ev = await createEvent({ title: `Cousins Night ${uid()}`, startsAt: "2026-12-08T15:00:00.000Z", audience: [tagged.tag] });
+  test("invitations: only invited guests see an event (and the seeded Guest never sees a test event)", async ({ baseURL, makeGuest, createEvent }, testInfo) => {
+    const tagged = await makeGuest({ invitations: [E2E_EVENT_INVITATION] });
+    const other = await makeGuest({ invitations: ["marriage"] });
+    const ev = await createEvent({ title: `Cousins Night ${uid()}`, startsAt: "2026-12-08T15:00:00.000Z" });
 
     const a = await apiClient(baseURL!, testInfo, tagged.lastName, tagged.last4);
     const b = await apiClient(baseURL!, testInfo, other.lastName, other.last4);
@@ -125,19 +130,54 @@ test.describe("admin events (UI)", () => {
     expect(await slugs(a)).toContain(ev.slug);
     expect(await slugs(b)).not.toContain(ev.slug);
     expect(await slugs(c)).not.toContain(ev.slug);
-    // Calendar respects the audience too.
+    // Calendar respects the invitations too.
     expect((await b.get(`/calendar/${ev.slug}`)).status()).toBe(404);
     expect((await a.get(`/calendar/${ev.slug}`)).status()).toBe(200);
     for (const x of [a, b, c]) await x.dispose();
   });
 
-  test("validation errors are shown inline", async ({ page }) => {
+  test("validation errors are shown inline (an event needs an invitation)", async ({ page, admin }) => {
     await loginViaApi(page, "Admin");
     await page.goto("/admin");
     const form = page.getByTestId("admin-event-form");
+    await expect(form).toHaveAttribute("data-hydrated", "true");
     await form.getByRole("button", { name: "Create event" }).click();
     await expect(form.getByLabel("Title")).toHaveAttribute("aria-invalid", "true");
     await expect(form.getByLabel("Starts (IST)")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByRole("group", { name: "Invitations" })).toContainText("Choose at least one invitation");
+    // The API refuses an event without an invitation too.
+    const res = await admin.post("/api/admin/events", {
+      data: { title: "No one", category: "social", venueName: "x", startsAt: "2026-12-09T08:00:00.000Z", audience: [] },
+    });
+    expect(res.status()).toBe(400);
+    expect((await res.json()).issues.audience).toBe("Choose at least one invitation");
+  });
+
+  test("visibility matrix: each invitation sees its seeded events; none → reception only; several combine", async ({ page, baseURL, makeGuest }, testInfo) => {
+    const cases: [string[], string[]][] = [
+      [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
+      [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
+      [["reception"], ["reception"]],
+      [[], ["reception"]],
+      [["resort-events"], ["beach-games", "welcome-mixer"]],
+      [["social-mixer"], ["welcome-mixer"]],
+      [["mehendi"], ["mehendi"]],
+      [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch", "reception"]],
+    ];
+    for (const [invitations, expected] of cases) {
+      const g = await makeGuest({ invitations });
+      const c = await apiClient(baseURL!, testInfo, g.lastName, g.last4);
+      const slugs = ((await (await c.get("/api/events")).json()).events as { slug: string }[]).map((e) => e.slug);
+      // Only the seeded events: other tests' events (social-mixer) may be visible to "all" / "social-mixer" guests.
+      expect(slugs.filter((s) => SEED_SLUGS.includes(s)), JSON.stringify(invitations)).toEqual(expected);
+      await c.dispose();
+    }
+    // In the browser: a guest with no invitation sees just the reception on the home page.
+    const none = await makeGuest({ firstName: "Nia" });
+    await loginViaApi(page, none.lastName, none.last4);
+    await page.goto("/");
+    await expect(page.getByTestId("event-card")).toHaveCount(1);
+    await expect(page.getByTestId("event-card")).toHaveAttribute("data-event-slug", "reception");
   });
 });
 
@@ -152,7 +192,12 @@ test.describe("admin notify + guests", () => {
     await form.getByLabel("Title").fill(title);
     await form.getByLabel("Message").fill("The 6 PM shuttle now leaves at 6:15 PM.");
     await form.getByLabel("Link (optional)").fill("/transport");
-    await form.getByRole("button", { name: "Send to all guests" }).click();
+    // No implicit everyone: Send stays disabled until an invitation is ticked.
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    await expect(form.getByRole("button", { name: /^Send/ })).toBeDisabled();
+    // The shared Guest holds "marriage".
+    await form.getByRole("group", { name: "Send to" }).getByRole("checkbox", { name: /^Wedding \+ reception \(\d+ guests?\)$/ }).check();
+    await form.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
     await expect(form.getByRole("status")).toContainText(/Sent to \d+ device/);
     await expect(page.getByRole("tabpanel").getByText(title)).toBeVisible(); // history
 
@@ -168,8 +213,8 @@ test.describe("admin notify + guests", () => {
     await ctx.close();
   });
 
-  test("Notify to the `mehendi` tag: a tagged guest gets it, an untagged guest doesn't", async ({ page, baseURL, makeGuest }, testInfo) => {
-    const tagged = await makeGuest({ tags: ["mehendi"] });
+  test("Notify to the Mehendi invitation: an invitee gets it; a guest with no invitation / the shared Guest don't", async ({ page, baseURL, makeGuest }, testInfo) => {
+    const tagged = await makeGuest({ invitations: ["mehendi"] });
     const untagged = await makeGuest();
     const title = `Mehendi starts soon ${uid()}`;
 
@@ -181,14 +226,14 @@ test.describe("admin notify + guests", () => {
     await form.getByLabel("Title").fill(title);
     await form.getByLabel("Message").fill("Henna on the lawn at 4 PM.");
     const sendTo = form.getByRole("group", { name: "Send to" });
-    await expect(sendTo.getByRole("radio", { name: /^Everyone \(\d+ guests?\)$/ })).toBeChecked();
-    await expect(sendTo).toContainText("Guests tab");
-    // Other tests (and devices) tag guests `mehendi` in parallel, so don't pin the count.
-    await sendTo.getByRole("checkbox", { name: /^mehendi \(\d+ guests?\)$/ }).check();
-    await expect(sendTo.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
-    await expect(sendTo.getByTestId("notify-audience-reach")).toContainText(/Reaches \d+ guests? tagged mehendi\./);
-    await form.getByRole("button", { name: "Send to selected guests" }).click();
-    await expect(form.getByRole("status")).toContainText(/Sent to \d+ devices? \(guests tagged mehendi\)\./);
+    await expect(sendTo.getByTestId("notify-invitation-reach")).toHaveText("Tick at least one invitation to send to.");
+    await expect(form.getByRole("button", { name: /^Send/ })).toBeDisabled();
+    await expect(sendTo.getByRole("checkbox", { name: /^No invitation set \(\d+ guests?\)$/ })).toBeVisible();
+    // Other tests invite guests to the Mehendi in parallel, so don't pin the count.
+    await sendTo.getByRole("checkbox", { name: /^Mehendi \(\d+ guests?\)$/ }).check();
+    await expect(sendTo.getByTestId("notify-invitation-reach")).toHaveText(/^Reaches \d+ guests?\.$/);
+    await form.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+    await expect(form.getByRole("status")).toContainText(/Sent to \d+ devices? \(Mehendi\)\./);
     await expect(page.getByRole("tabpanel").getByText(title)).toBeVisible(); // history
 
     const inboxTitles = async (lastName: string, last4: string) => {
@@ -227,7 +272,7 @@ test.describe("admin notify + guests", () => {
     // A hotel name with a comma: TAB-separated rows keep it whole.
     const hotel = `Sea Breeze Inn, Kovalam ${uid()}`;
     const rows = [
-      { firstName: "Priya", lastName: last, phone: phoneEnding("4321"), tags: ["family", "bride-side"], hotelName: hotel, stayingOnProperty: false, roomNumber: "301", roommates: "Anu, Ravi" },
+      { firstName: "Priya", lastName: last, phone: phoneEnding("4321"), invitations: ["mehendi", "marriage"], hotelName: hotel, stayingOnProperty: false, roomNumber: "301", roommates: "Anu, Ravi" },
       { firstName: "Ravi", lastName: `${last}-Raman`, phone: phoneEnding("8765"), stayingOnProperty: false, hotelName: hotel },
     ];
     await loginViaApi(page, "Admin");
@@ -291,12 +336,23 @@ test.describe("admin notify + guests", () => {
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(form.getByRole("status")).toHaveText(`Saved ${g.firstName} ${g.lastName}.`);
     await expect(page.locator("li", { hasText: `${g.firstName} ${g.lastName}` })).toContainText("#512");
+    await expect(page.locator("li", { hasText: `${g.firstName} ${g.lastName}` }).getByTestId("guest-invitations")).toHaveText(
+      /No invitation set → reception only/,
+    );
+    // Invite them to the Mehendi too: the chips update and the guest's schedule follows.
+    await form.getByRole("group", { name: "Invitation" }).getByRole("checkbox", { name: "Mehendi" }).check();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByRole("status")).toHaveText(`Saved ${g.firstName} ${g.lastName}.`);
+    await expect(page.locator("li", { hasText: `${g.firstName} ${g.lastName}` }).getByTestId("invitation-chip")).toHaveText(["Mehendi"]);
 
     const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await ctx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);
     await gp.goto("/accommodation");
     await expect(gp.getByTestId("accommodation-details")).toContainText("512");
+    await gp.goto("/");
+    await expect(gp.locator("#event-mehendi")).toBeVisible();
+    await expect(gp.locator("#event-reception")).toHaveCount(0); // invited now → no longer "reception only"
     await ctx.close();
   });
 

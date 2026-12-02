@@ -1,16 +1,20 @@
 import Image from "next/image";
+import { greetingName } from "@/lib/names";
 import { ArrivalBanner } from "@/components/ArrivalBanner";
 import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedEvent } from "@/components/FeaturedEvent";
 import { OrnamentRule } from "@/components/ornaments";
 import { SyncSiteDates } from "@/components/SiteDates";
+import { SyncStay } from "@/components/StayScope";
+import { StoryPhotos } from "@/components/StoryPhotos";
 import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
+import { transportNoteFor } from "@/lib/transport-note";
 import { getPartyArrival } from "@/server/arrival";
 import { getRequestNow } from "@/server/clock";
-import { datesDisplayFor } from "@/server/guest-dates";
+import { datesDisplayFor, stayHintForEvents } from "@/server/guest-dates";
 import { listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
 
@@ -21,7 +25,7 @@ const ART_MASK =
 export default async function HomePage() {
   const guest = await requireGuest();
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
-  const featured = pickFeaturedEvent(events, now, site.timezone);
+  const featured = pickFeaturedEvent(events, now);
   const days = groupEventsByDay(events, site.timezone);
   // This guest's dates (Dec 8 – 10 for Mehendi invitees, else the wedding dates); also kept in sync for the header.
   const [dates, party] = await Promise.all([datesDisplayFor(events), getPartyArrival(guest)]);
@@ -32,6 +36,7 @@ export default async function HomePage() {
       {/* Important: arrival details missing. The first thing a guest sees, above the hero. */}
       {arrivalMissing ? <ArrivalBanner copy={ui.arrival} /> : null}
       <SyncSiteDates display={dates} />
+      <SyncStay hint={stayHintForEvents(guest, events)} />
       {/* Hero — echoes the gold engraved card */}
       <section aria-labelledby="hero-title" className="relative px-5 pt-12 text-center sm:pt-20">
         <p className="eyebrow anim-rise">{ui.eyebrow}</p>
@@ -56,7 +61,7 @@ export default async function HomePage() {
             </>
           )}
         </p>
-        <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: guest.firstName })}</p>
+        <p className="anim-rise-3 mt-8 text-2xl text-ink">{fill(ui.greeting, { firstName: greetingName(guest.firstName) })}</p>
       </section>
 
       {/* Seattle ↔ Chennai artwork band */}
@@ -130,7 +135,7 @@ export default async function HomePage() {
                       event={e}
                       site={site}
                       showTransport={needsTransport(guest, e)}
-                      transportNote={ui.transportNote}
+                      transportNote={transportNoteFor(ui, e.slug)}
                       past={isPast(e, now)}
                     />
                   ))}
@@ -156,27 +161,7 @@ export default async function HomePage() {
             {ui.storyTitle}
           </h2>
           <OrnamentRule motif="heart" className="mt-4" width="max-w-[12rem]" />
-          <ul className="mt-10 grid grid-cols-3 gap-3 sm:gap-8">
-            {ui.storyPhotos.map((p, i) => (
-              <li key={p.src} className={i === 1 ? "sm:-mt-6" : "mt-6 sm:mt-0"}>
-                <figure>
-                  <div className="arch relative aspect-[3/4] w-full border border-[var(--line-soft)] p-1 shadow-[var(--shadow-card)]">
-                    <div className="arch relative h-full w-full">
-                      <Image
-                        src={`/images/${p.src}`}
-                        alt={p.alt}
-                        fill
-                        sizes="(min-width: 768px) 280px, 30vw"
-                        className="object-cover sepia-[0.18] saturate-[0.85]"
-                        style={{ objectPosition: p.position ?? "50% 55%" }}
-                      />
-                    </div>
-                  </div>
-                  <figcaption className="mt-3 text-sm text-ink-soft italic sm:text-base">{p.caption}</figcaption>
-                </figure>
-              </li>
-            ))}
-          </ul>
+          <StoryPhotos photos={ui.storyPhotos} />
         </section>
       ) : null}
     </>

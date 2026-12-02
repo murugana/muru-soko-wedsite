@@ -41,8 +41,8 @@ describe("admin hotels API", () => {
 
   it("the wedding venue exists, with details from content/site.json", async () => {
     const venue = (await hotels(admin)).find((h) => h.name === "Fortune Beach Resort, ECR Chennai");
-    expect(venue?.address).toMatch(/East Coast Road/);
-    expect(venue?.mapUrl).toMatch(/^https:\/\/maps\.google\.com/);
+    expect(venue?.address).toMatch(/Uthandi/);
+    expect(venue?.mapUrl).toMatch(/^https:\/\/www\.google\.com\/maps\//);
     expect(venue?.guests).toBeGreaterThanOrEqual(2); // the test accounts
   });
 
@@ -116,6 +116,6 @@ describe("admin hotels API", () => {
     const cookie = await loginAs("Linker", "4321");
     const { guest: p } = (await (await me(req("GET", "/api/me", { cookie }))).json()) as { guest: GuestProfile };
     expect(p.accommodation.hotelName).toBe("Fortune Beach Resort, ECR Chennai");
-    expect(p.accommodation.hotel?.address).toMatch(/East Coast Road/);
+    expect(p.accommodation.hotel?.address).toMatch(/Uthandi/);
   });
 });

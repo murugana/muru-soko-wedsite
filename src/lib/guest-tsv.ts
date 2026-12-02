@@ -7,7 +7,7 @@
  * - Commas inside a cell are just text (only TAB separates cells). Cells that spreadsheets quote (because they
  *   contain a line break, tab or quote) are unquoted ("" → ").
  * - An empty cell leaves that field unchanged (a new guest gets the default). A cell with just "-" clears it.
- * - tags: separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
+ * - invitations (old header name: tags): keys from content/invitations.json separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
  *   partySize: a whole number. A value that can't be converted is sent as typed, so the server reports it.
  * - arrivalAt: "2026-12-08 03:05" is read as IST (the wedding time zone); ISO times with a zone are exact.
  */
@@ -29,6 +29,9 @@ const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s_-]+/g, "");
 const HEADER_LOOKUP = new Map<string, GuestUpsertField>([
   ...GUEST_UPSERT_FIELDS.map((f) => [headerKey(f), f] as [string, GuestUpsertField]),
   ["accommodationnotes", "notes"],
+  // Sheets made before invitations replaced tags.
+  ["tags", "invitations"],
+  ["invitation", "invitations"],
 ]);
 
 /** A header cell → its parameter name (ignoring case, spaces, "-" and "_"), or null when it names none. */
@@ -115,7 +118,7 @@ export interface GuestTsvResult {
 export function cellValue(field: GuestUpsertField, raw: string): unknown {
   const v = raw.trim();
   if (v === CLEAR_MARK) return null;
-  if (field === "tags") return v.split(/[;,]/).map((t) => t.trim()).filter(Boolean);
+  if (field === "invitations") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean);
   if (BOOL_FIELDS.has(field)) {
     const l = v.toLowerCase();
     return TRUE.has(l) ? true : FALSE.has(l) ? false : v;

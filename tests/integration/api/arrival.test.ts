@@ -53,6 +53,20 @@ describe("party fields + /api/me/arrival", () => {
     await db.update(guests).set({ partyName: "Guest", partySize: 1 }).where(eq(guests.lastName, "Guest"));
   });
 
+  it("test accounts are invited to `all`: filled in where empty, admin edits kept; the e2e seed can set the Guest's", async () => {
+    const db = await getDb();
+    const invitations = async () =>
+      Object.fromEntries((await db.select({ lastName: guests.lastName, invitations: guests.invitations }).from(guests)).map((r) => [r.lastName, r.invitations]));
+    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["all"] });
+    await db.update(guests).set({ invitations: [] }).where(eq(guests.lastName, "Admin"));
+    await db.update(guests).set({ invitations: ["mehendi"] }).where(eq(guests.lastName, "Guest"));
+    await ensureTestAccounts(db);
+    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["mehendi"] });
+    await ensureTestAccounts(db, { guestInvitations: ["marriage", "resort-events"] });
+    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["marriage", "resort-events"] });
+    await db.update(guests).set({ invitations: ["all"] }).where(eq(guests.lastName, "Guest"));
+  });
+
   it("requires a login", async () => {
     expect((await getArrival(req("GET", "/x"))).status).toBe(401);
     expect((await putArrival(req("PUT", "/x", { body: { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00Z" } }))).status).toBe(401);
@@ -141,13 +155,13 @@ describe("party fields + /api/me/arrival", () => {
     });
     expect(first.summary).toEqual({ created: 2, updated: 0, unchanged: 0, errors: 0 });
 
-    const second = await run({ guests: [{ lastName: "Nair", phone: "+91 90000 55555", tags: ["family"], roomNumber: "12", notes: "Updated without party fields" }] });
+    const second = await run({ guests: [{ lastName: "Nair", phone: "+91 90000 55555", invitations: ["mehendi"], roomNumber: "12", notes: "Updated without party fields" }] });
     expect(second.results[0]).toMatchObject({ action: "update" });
-    expect(Object.keys(second.results[0].changes).sort()).toEqual(["notes", "roomNumber", "tags"]);
+    expect(Object.keys(second.results[0].changes).sort()).toEqual(["invitations", "notes", "roomNumber"]);
 
     const { guests: all } = await (await list(req("GET", "/x", { cookie: admin }))).json();
     expect(all.find((x: GuestRecord) => x.firstName === "Kavya")).toMatchObject({
-      tags: ["family"],
+      invitations: ["mehendi"],
       partyName: "The Nairs",
       partySize: 5,
       accommodation: { extraBed: true, roomNumber: "12", notes: "Updated without party fields" },

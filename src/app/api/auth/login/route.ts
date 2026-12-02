@@ -1,6 +1,7 @@
 import { clientIp, login, roleCookieHeader, secureCookieFor, sessionCookieHeader } from "@/server/auth";
-import { datesCookieHeader, datesDisplayForGuest } from "@/server/guest-dates";
+import { datesCookieHeader, datesDisplayFor, stayCookieHeader, stayHintForEvents } from "@/server/guest-dates";
 import { errorResponse, handle, json, parseBody } from "@/server/http";
+import { listEventsForGuest } from "@/server/services";
 import { loginSchema } from "@/server/validation";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +16,14 @@ export const POST = handle(async (req: Request) => {
     ["set-cookie", sessionCookieHeader(result.token, { secure })],
     ["set-cookie", roleCookieHeader(result.guest.role, { secure })],
   ];
-  // UI-only: the guest's own date range for the static header (e.g. Dec 8 – 10 for Mehendi invitees).
+  // UI-only hints for pre-built pages: the guest's own date range for the static header (e.g. Dec 8 – 10 for
+  // Mehendi invitees) and whether they stay at the resort (/transport).
   try {
-    headers.push(["set-cookie", datesCookieHeader(await datesDisplayForGuest(result.guest), { secure })]);
+    const events = await listEventsForGuest(result.guest);
+    headers.push(["set-cookie", datesCookieHeader(await datesDisplayFor(events), { secure })]);
+    headers.push(["set-cookie", stayCookieHeader(stayHintForEvents(result.guest, events), { secure })]);
   } catch (err) {
-    console.error("[login] could not work out the guest's dates; the header shows the default", err);
+    console.error("[login] could not work out the guest's dates / stay; pages show the defaults", err);
   }
   return json({ guest: result.guest }, { status: 200, headers });
 });

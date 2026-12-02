@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb, resetDbForTests } from "@/server/db";
-import { events, notifications } from "@/server/db/schema";
+import { events, guests, notifications } from "@/server/db/schema";
 import { setPushSender } from "@/server/push";
 import { runDueReminders } from "@/server/reminders";
 import { GET as cron } from "@/app/api/cron/reminders/route";
@@ -14,7 +14,7 @@ async function addEvent(slug: string, startsAt: Date, extra: Partial<typeof even
   const db = await getDb();
   const [row] = await db
     .insert(events)
-    .values({ slug, title: slug, category: "wedding", venueName: "Mandapam", startsAt, reminderMinutesBefore: 60, ...extra })
+    .values({ slug, title: slug, category: "wedding", venueName: "Mandapam", startsAt, reminderMinutesBefore: 60, audience: ["marriage"], ...extra })
     .returning();
   return row;
 }
@@ -41,8 +41,12 @@ describe("reminders cron", () => {
     vi.unstubAllEnvs();
   });
 
-  it("sends due reminders once, to the audience, and records them", async () => {
-    const guest = await loginAs("Guest");
+  it("sends due reminders once, to guests who can see the event, and records them", async () => {
+    // A wedding guest (invitation "marriage"); the seeded Guest/Admin have no devices.
+    await (await getDb())
+      .insert(guests)
+      .values({ firstName: "W", lastName: "Wed", lastNameNormalized: "wed", phone: "5551111", phoneLast4: "1111", invitations: ["marriage"] });
+    const guest = await loginAs("Wed", "1111");
     await subscribe(req("POST", "/x", { cookie: guest, body: { subscription: { endpoint: "https://p.example/1", keys: { p256dh: "p", auth: "a" } } } }));
     const now = new Date();
     const due = await addEvent("due-now", new Date(now.getTime() + 30 * 60_000));
@@ -50,13 +54,13 @@ describe("reminders cron", () => {
     await addEvent("stale", new Date(now.getTime() - 30 * 60_000));
     await addEvent("unpublished", new Date(now.getTime() + 10 * 60_000), { published: false });
     await addEvent("no-reminder", new Date(now.getTime() + 10 * 60_000), { reminderMinutesBefore: null });
-    await addEvent("vip-only", new Date(now.getTime() + 10 * 60_000), { audience: ["vip"] });
+    await addEvent("vip-only", new Date(now.getTime() + 10 * 60_000), { audience: ["mehendi"] });
 
     const res = await cron(req("GET", "/x", { headers: { authorization: "Bearer test-cron" } }));
     const body = await res.json();
     expect(body.sent).toBe(2);
     expect(body.events.sort()).toEqual(["due-now", "vip-only"]);
-    // guest (no vip tag) only receives the due-now push
+    // the wedding guest isn't invited to the Mehendi-only event: only the due-now push
     expect(sender).toHaveBeenCalledTimes(1);
     expect(JSON.parse((sender.mock.calls[0] as unknown[])[1] as string)).toMatchObject({ title: "Reminder: due-now", url: "/#event-due-now" });
 

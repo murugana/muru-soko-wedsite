@@ -32,7 +32,7 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
     firstName: "Test",
     lastName: "Guest",
     role: "guest",
-    tags: [],
+    invitations: [],
     partyName: null,
     partySize: null,
     accommodation: {

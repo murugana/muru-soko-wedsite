@@ -34,6 +34,8 @@ export interface PartyMember {
   arrival: Arrival | null;
   /** "We'll get there ourselves" (no flight needed). */
   arrivalSelfArranged: boolean;
+  /** When the guest last saved their arrival answer (UTC ISO), if known. */
+  arrivalUpdatedAt?: string | null;
 }
 
 /** True when this guest has done their part: a flight entered, or making their own way. */
@@ -58,6 +60,7 @@ export function partyArrivalFor(guest: PartyMember, members: readonly PartyMembe
     lastName: m.lastName,
     arrival: m.arrival,
     selfArranged: !m.arrival && !!m.arrivalSelfArranged,
+    updatedAt: m.arrival?.updatedAt ?? m.arrivalUpdatedAt ?? null,
   });
   const partyName = normalizePartyName(guest.partyName);
   if (hasArrivalAnswer(guest)) return { partyName, filled: true, filledBy: toFilled(guest) };

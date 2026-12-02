@@ -22,7 +22,7 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     firstName: g.firstName,
     lastName: g.lastName,
     role: g.role,
-    tags: g.tags ?? [],
+    invitations: g.invitations ?? [],
     partyName: g.partyName,
     partySize: g.partySize,
     accommodation: {
@@ -89,6 +89,7 @@ export function toNotification(n: NotificationRow): BroadcastNotification {
     url: n.url,
     kind: n.kind,
     eventId: n.eventId,
+    audience: n.audience ?? [],
     sentAt: n.sentAt.toISOString(),
     recipients: n.recipients,
   };

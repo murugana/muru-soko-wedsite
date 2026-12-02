@@ -1,8 +1,8 @@
 /**
  * The admin "Add guests (table)" grid (pure, unit tested): one row per guest, one text cell per upsert parameter.
  *
- * - Cells hold what the admin sees (strings). Yes/no columns hold "yes" / "no" / "" (not set); tags are comma
- *   separated; landing times are datetime-local values ("2026-12-08T03:35", read as IST by the procedure).
+ * - Cells hold what the admin sees (strings). Yes/no columns hold "yes" / "no" / "" (not set); invitations are comma
+ *   separated keys; landing times are datetime-local values ("2026-12-08T03:35", read as IST by the procedure).
  * - A new row (no `id`): an empty cell is left out (unchanged for a guest who already exists, default for a new one),
  *   a cell with just "-" clears the field — the same rules as rows pasted from a spreadsheet (`guest-tsv.ts`).
  * - A row loaded from an existing guest (`id` + `original`): only cells that differ from the loaded values are sent,
@@ -46,7 +46,7 @@ export const isBlankRow = (row: GuestTableRow) => !row.id && TABLE_FIELDS.every(
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
-/** A typed or pasted value → what the cell holds (yes/no columns, role, tags and landing times tidied). */
+/** A typed or pasted value → what the cell holds (yes/no columns, role, invitations and landing times tidied). */
 export function normalizeCell(field: GuestUpsertField, raw: string): string {
   const v = raw.trim();
   if (v === "") return "";
@@ -55,7 +55,7 @@ export function normalizeCell(field: GuestUpsertField, raw: string): string {
     return TRUE.has(l) ? "yes" : FALSE.has(l) ? "no" : v;
   }
   if (field === "role") return v.toLowerCase();
-  if (field === "tags" && v !== "-") return v.split(/[;,]/).map((t) => t.trim()).filter(Boolean).join(", ");
+  if (field === "invitations" && v !== "-") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean).join(", ");
   if (field === "arrivalAt") {
     // "2026-12-08 03:35" (the spreadsheet / API form) → the datetime-local form; seconds dropped.
     const m = v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/);
@@ -110,7 +110,7 @@ export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
     lastName: g.lastName,
     phone: g.phone,
     role: g.role,
-    tags: g.tags.join(", "),
+    invitations: g.invitations.join(", "),
     hotelName: a.hotelName ?? "",
     stayingOnProperty: yesNo(a.stayingOnProperty),
     roomNumber: a.roomNumber ?? "",

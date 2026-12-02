@@ -37,48 +37,38 @@ describe("pickFeaturedEvent", () => {
     expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-11T00:00:00")))).toBeNull();
   });
 
-  it("picks the soonest event's day — weeks before, the welcome mixer is featured", () => {
+  it("weeks before, the first event (the welcome mixer) is featured", () => {
     expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-01T10:00:00")))?.slug).toBe("welcome");
   });
 
-  it("prefers a wedding event over games on the same IST day even if games start earlier", () => {
-    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-09T08:00:00")))?.slug).toBe("mehendi");
+  it("features the soonest event even when a wedding event follows later the same day", () => {
+    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-09T08:00:00")))?.slug).toBe("games");
   });
 
-  it("keeps the wedding event featured while games are in progress", () => {
-    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-09T10:00:00")))?.slug).toBe("mehendi");
+  it("features an event in progress (Happening now) before the next one", () => {
+    const now = Date.parse(ist("2026-12-09T10:00:00"));
+    const f = pickFeaturedEvent(all, now);
+    expect(f?.slug).toBe("games");
+    expect(isHappeningNow(f!, now)).toBe(true);
   });
 
-  it("features an in-progress event (happening now) when it is the top priority", () => {
+  it("moves to the next event once the current one has ended", () => {
+    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-09T12:31:00")))?.slug).toBe("mehendi");
+    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-10T10:31:00")))?.slug).toBe("lunch");
+  });
+
+  it("features an in-progress Muhurtham", () => {
     const now = Date.parse(ist("2026-12-10T08:00:00"));
     const f = pickFeaturedEvent(all, now);
     expect(f?.slug).toBe("muhurtham");
     expect(isHappeningNow(f!, now)).toBe(true);
   });
 
-  it("among equal priority picks the earliest start", () => {
-    expect(pickFeaturedEvent([lunch, muhurtham], Date.parse(ist("2026-12-10T06:00:00")))?.slug).toBe("muhurtham");
-  });
-
-  it("moves on once an event has ended", () => {
-    expect(pickFeaturedEvent(all, Date.parse(ist("2026-12-10T10:31:00")))?.slug).toBe("lunch");
-  });
-
-  it("does not pull in a higher-priority event from a later IST day", () => {
-    const now = Date.parse(ist("2026-12-08T12:00:00"));
-    expect(pickFeaturedEvent([games, welcome, muhurtham], now)?.slug).toBe("welcome");
-  });
-
-  it("uses the IST calendar day, not UTC (early-morning IST events fall on the previous UTC day)", () => {
-    // 01:00 IST on Dec 10 is 19:30 UTC on Dec 9.
-    const late = makeEvent({ slug: "late-social", category: "social", startsAt: ist("2026-12-10T01:00:00") });
-    const wedding = makeEvent({ slug: "wedding", category: "wedding", startsAt: ist("2026-12-10T07:30:00") });
-    const evening = makeEvent({ slug: "evening-wedding", category: "wedding", startsAt: ist("2026-12-09T22:00:00") });
-    const now = Date.parse(ist("2026-12-09T23:30:00")); // evening one (22:00 + 2h) still in progress
-    // soonest is the in-progress Dec 9 event → only Dec 9 IST events qualify
-    expect(pickFeaturedEvent([late, wedding, evening], now)?.slug).toBe("evening-wedding");
-    // after it ends, Dec 10 IST: wedding beats the 1am social
-    expect(pickFeaturedEvent([late, wedding, evening], Date.parse(ist("2026-12-10T00:30:00")))?.slug).toBe("wedding");
+  it("only breaks exact start-time ties by category (wedding first)", () => {
+    const at = ist("2026-12-09T15:00:00");
+    const g = makeEvent({ slug: "g", category: "games", startsAt: at });
+    const w = makeEvent({ slug: "w", category: "wedding", startsAt: at });
+    expect(pickFeaturedEvent([g, w], Date.parse(ist("2026-12-09T08:00:00")))?.slug).toBe("w");
   });
 
   it("treats an event with no end as lasting 2 hours", () => {
@@ -94,12 +84,12 @@ describe("pickFeaturedEvent", () => {
 
   it("does not depend on input order", () => {
     const now = Date.parse(ist("2026-12-09T08:00:00"));
-    expect(pickFeaturedEvent([...all].reverse(), now)?.slug).toBe("mehendi");
+    expect(pickFeaturedEvent([...all].reverse(), now)?.slug).toBe("games");
   });
 
   it("accepts Date and ISO strings for now", () => {
-    expect(pickFeaturedEvent(all, new Date(ist("2026-12-09T08:00:00")))?.slug).toBe("mehendi");
-    expect(pickFeaturedEvent(all, ist("2026-12-09T08:00:00"))?.slug).toBe("mehendi");
+    expect(pickFeaturedEvent(all, new Date(ist("2026-12-09T08:00:00")))?.slug).toBe("games");
+    expect(pickFeaturedEvent(all, ist("2026-12-09T08:00:00"))?.slug).toBe("games");
   });
 });
 

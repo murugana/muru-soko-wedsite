@@ -1,26 +1,18 @@
 import {
-  audienceFromForm,
-  audienceReach,
-  buildAudienceOptions,
   buildEventPayload,
+  buildInvitationOptions,
+  eventReach,
+  notifyReach,
   buildGuestPayload,
   buildNotifyPayload,
   EMPTY_EVENT_FORM,
   EMPTY_GUEST_FORM,
   EMPTY_NOTIFY_FORM,
   eventToFormValues,
-  parseTags,
 } from "@/lib/admin-forms";
 import { makeEvent } from "./fixtures";
 
 const IST = "Asia/Kolkata";
-
-describe("parseTags", () => {
-  it("trims, lower-cases and de-duplicates", () => {
-    expect(parseTags(" Family, friends ,,FAMILY ")).toEqual(["family", "friends"]);
-    expect(parseTags("")).toEqual([]);
-  });
-});
 
 describe("buildEventPayload", () => {
   const valid = {
@@ -30,8 +22,7 @@ describe("buildEventPayload", () => {
     category: "wedding" as const,
     startsAtLocal: "2026-12-10T07:30",
     endsAtLocal: "2026-12-10T10:30",
-    audienceMode: "tags" as const,
-    audience: ["Family", "friends", "family"],
+    audience: ["Marriage", "reception", "marriage"],
     reminderMinutesBefore: "90",
   };
 
@@ -49,7 +40,7 @@ describe("buildEventPayload", () => {
       startsAt: "2026-12-10T02:00:00.000Z",
       endsAt: "2026-12-10T05:00:00.000Z",
       dressCode: null,
-      audience: ["family", "friends"],
+      audience: ["marriage", "reception"],
       reminderMinutesBefore: 90,
       published: true,
     });
@@ -67,26 +58,29 @@ describe("buildEventPayload", () => {
       IST,
     );
     expect(payload).toBeNull();
-    expect(Object.keys(errors).sort()).toEqual(["mapUrl", "startsAt", "title", "venueName"]);
+    expect(Object.keys(errors).sort()).toEqual(["audience", "mapUrl", "startsAt", "title", "venueName"]);
     const r = buildEventPayload({ ...valid, endsAtLocal: "2026-12-10T07:00" }, IST);
     expect(r.errors.endsAt).toMatch(/after/);
   });
 
-  it("audience: everyone sends [] (ignoring stale ticks); tags mode needs at least one tag", () => {
-    expect(buildEventPayload({ ...valid, audienceMode: "everyone", audience: ["vip"] }, IST).payload?.audience).toEqual([]);
-    const r = buildEventPayload({ ...valid, audienceMode: "tags", audience: [] }, IST);
+  it("needs at least one invitation (no implicit everyone)", () => {
+    const r = buildEventPayload({ ...valid, audience: [] }, IST);
     expect(r.payload).toBeNull();
-    expect(r.errors).toEqual({ audience: "Choose at least one tag, or Everyone" });
-    expect(eventToFormValues(makeEvent({ audience: [] }), IST)).toMatchObject({ audienceMode: "everyone", audience: [] });
+    expect(r.errors).toEqual({ audience: "Choose at least one invitation" });
+    expect(eventToFormValues(makeEvent({ audience: [] }), IST).audience).toEqual([]);
+  });
+
+  it("editing drops keys that are no longer invitations (old tags) but keeps the admin test audience", () => {
+    expect(eventToFormValues(makeEvent({ audience: ["vip", "Mehendi"] }), IST).audience).toEqual(["mehendi"]);
+    expect(eventToFormValues(makeEvent({ audience: ["admin-test"] }), IST).audience).toEqual(["admin-test"]);
   });
 
   it("round-trips an existing event", () => {
-    const e = makeEvent({ startsAt: "2026-12-10T02:00:00.000Z", endsAt: null, audience: ["vip"], reminderMinutesBefore: null });
+    const e = makeEvent({ startsAt: "2026-12-10T02:00:00.000Z", endsAt: null, audience: ["mehendi"], reminderMinutesBefore: null });
     const v = eventToFormValues(e, IST);
     expect(v.startsAtLocal).toBe("2026-12-10T07:30");
     expect(v.endsAtLocal).toBe("");
-    expect(v.audienceMode).toBe("tags");
-    expect(v.audience).toEqual(["vip"]);
+    expect(v.audience).toEqual(["mehendi"]);
     expect(v.reminderMinutesBefore).toBe("");
     const { payload } = buildEventPayload(v, IST);
     expect(payload?.startsAt).toBe(e.startsAt);
@@ -104,7 +98,7 @@ describe("buildGuestPayload", () => {
       firstName: "Asha",
       lastName: "Raman",
       phone: "+91 98400 12345",
-      tags: "Family",
+      invitations: ["mehendi", "Marriage", "family"],
       hotelName: "Fortune Beach Resort, ECR Chennai",
       roomNumber: "101",
       checkIn: "2026-12-08",
@@ -114,7 +108,7 @@ describe("buildGuestPayload", () => {
       lastName: "Raman",
       phone: "+91 98400 12345",
       role: "guest",
-      tags: ["family"],
+      invitations: ["marriage", "mehendi"], // list order; unknown keys can't be ticked
       partyName: null,
       partySize: null,
       accommodation: {
@@ -131,57 +125,62 @@ describe("buildGuestPayload", () => {
   });
 });
 
-describe("audience helpers", () => {
+describe("invitation helpers", () => {
   const guests = [
-    { role: "guest" as const, tags: ["Mehendi", "family"] },
-    { role: "guest" as const, tags: ["mehendi"] },
-    { role: "guest" as const, tags: ["friends"] },
-    { role: "guest" as const, tags: [] },
-    { role: "admin" as const, tags: ["family", "planner"] },
+    { role: "guest" as const, invitations: ["Mehendi", "marriage"] },
+    { role: "guest" as const, invitations: ["mehendi"] },
+    { role: "guest" as const, invitations: ["all"] },
+    { role: "guest" as const, invitations: [] },
+    { role: "guest" as const, invitations: ["family"] }, // old tag only → no invitation
+    { role: "admin" as const, invitations: ["all"] },
   ];
 
-  it("lists every tag on a guest with per-tag guest counts (admins not counted)", () => {
-    const o = buildAudienceOptions(guests);
-    expect(o.total).toBe(4);
-    expect(o.tags).toEqual([
-      { tag: "family", guests: 1 },
-      { tag: "friends", guests: 1 },
-      { tag: "mehendi", guests: 2 },
-      { tag: "planner", guests: 0 },
-    ]);
-    expect(buildAudienceOptions([])).toEqual({ total: 0, tags: [], groups: [] });
+  it("counts guests holding each invitation exactly (admins not counted); `none` = no invitation set", () => {
+    const o = buildInvitationOptions(guests);
+    expect(o.total).toBe(5);
+    expect(o.counts).toEqual({ all: 1, marriage: 1, reception: 0, "resort-events": 0, "social-mixer": 0, mehendi: 2, none: 2 });
+    expect(o.invitations.map((i) => i.key)).toEqual(["all", "marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
+    expect(buildInvitationOptions([]).total).toBe(0);
   });
 
-  it("counts the reach of a tag selection, each guest once", () => {
-    const o = buildAudienceOptions(guests);
-    expect(audienceReach(o, [])).toBe(4);
-    expect(audienceReach(o, ["mehendi"])).toBe(2);
-    expect(audienceReach(o, ["mehendi", "family"])).toBe(2);
-    expect(audienceReach(o, ["MEHENDI", "friends"])).toBe(3);
-    expect(audienceReach(o, ["planner"])).toBe(0);
+  it("notification reach: exact match, each guest once", () => {
+    const o = buildInvitationOptions(guests);
+    expect(notifyReach(o, [])).toBe(0);
+    expect(notifyReach(o, ["mehendi"])).toBe(2);
+    expect(notifyReach(o, ["mehendi", "marriage"])).toBe(2);
+    expect(notifyReach(o, ["all"])).toBe(1);
+    expect(notifyReach(o, ["none"])).toBe(2);
+    expect(notifyReach(o, ["reception"])).toBe(0);
   });
 
-  it("audienceFromForm", () => {
-    expect(audienceFromForm("everyone", ["x"])).toEqual([]);
-    expect(audienceFromForm("tags", [" Mehendi ", "mehendi", ""])).toEqual(["mehendi"]);
-    expect(audienceFromForm("tags", [])).toBeNull();
+  it("event reach: `all` holders always, guests with no invitation count as reception", () => {
+    const o = buildInvitationOptions(guests);
+    expect(eventReach(o, [])).toBe(0);
+    expect(eventReach(o, ["mehendi"])).toBe(3);
+    expect(eventReach(o, ["reception"])).toBe(3);
+    expect(eventReach(o, ["marriage", "reception"])).toBe(4);
+    expect(eventReach(o, ["social-mixer"])).toBe(1);
   });
 });
 
 describe("buildNotifyPayload", () => {
   it("requires title and message", () => {
-    expect(Object.keys(buildNotifyPayload(EMPTY_NOTIFY_FORM).errors).sort()).toEqual(["body", "title"]);
+    expect(Object.keys(buildNotifyPayload(EMPTY_NOTIFY_FORM).errors).sort()).toEqual(["audience", "body", "title"]);
   });
-  it("sends to everyone without an audience key, trims, omits an empty url", () => {
-    expect(buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: " Hi ", body: " Hello ", url: " " }).payload).toEqual({ title: "Hi", body: "Hello" });
+  it("trims and omits an empty url", () => {
+    expect(buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: " Hi ", body: " Hello ", url: " ", audience: ["all"] }).payload).toEqual({
+      title: "Hi",
+      body: "Hello",
+      audience: ["all"],
+    });
   });
-  it("sends chosen tags (normalised) and the url", () => {
-    const { payload } = buildNotifyPayload({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audienceMode: "tags", audience: ["Mehendi", "family"] });
-    expect(payload).toEqual({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audience: ["mehendi", "family"] });
+  it("sends the chosen invitations (normalised) and the url", () => {
+    const { payload } = buildNotifyPayload({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audience: ["Mehendi", "none"] });
+    expect(payload).toEqual({ title: "Mehendi", body: "4 PM", url: "/#event-mehendi", audience: ["mehendi", "none"] });
   });
-  it("rejects tags mode with nothing ticked", () => {
-    const r = buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: "a", body: "b", audienceMode: "tags" });
+  it("refuses to send without a selection (no implicit everyone)", () => {
+    const r = buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: "a", body: "b" });
     expect(r.payload).toBeNull();
-    expect(r.errors.audience).toMatch(/at least one tag/);
+    expect(r.errors.audience).toMatch(/at least one invitation/);
   });
 });

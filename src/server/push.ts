@@ -2,7 +2,8 @@
  * Web Push sending (VAPID). The actual sender is injectable (setPushSender) so tests can mock it.
  * Without VAPID keys sending is a logged no-op (notifications are still recorded by callers).
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { canSeeEvent, inNotificationAudience } from "@/lib/invitations";
 import type { PushPayload } from "@/lib/types";
 import { getDb } from "./db";
 import { guests, pushSubscriptions, type PushSubscriptionRow } from "./db/schema";
@@ -129,20 +130,23 @@ export async function sendToGuests(guestIds: string[] | "all", payload: PushPayl
   return sendToSubscriptions(subs, payload);
 }
 
-/** Guest ids that are in an audience (empty audience = everyone → 'all'). Admins are always included. */
-export async function guestIdsForAudience(audience: readonly string[]): Promise<string[] | "all"> {
-  if (!audience || audience.length === 0) return "all";
+/** Every guest's id, role and invitation keys (small table: the rules run in JS, src/lib/invitations.ts). */
+async function guestAudienceRows(): Promise<{ id: string; role: string; invitations: string[] }[]> {
   const db = await getDb();
-  const tags = audience.map((a) => a.toLowerCase());
-  const rows = await db
-    .select({ id: guests.id })
-    .from(guests)
-    .where(sql`${guests.role} = 'admin' OR ${guests.tags} && ARRAY[${sql.join(tags.map((t) => sql`${t}`), sql`, `)}]::text[]`);
-  return rows.map((r) => r.id);
+  return db.select({ id: guests.id, role: guests.role, invitations: guests.invitations }).from(guests);
 }
 
-export async function sendToAudience(audience: readonly string[], payload: PushPayload): Promise<SendResult> {
-  return sendToGuests(await guestIdsForAudience(audience), payload);
+/** Guests who can see an event with this audience (event rule: `all`, or an effective invitation in it) + admins. */
+export async function guestIdsForEvent(audience: readonly string[]): Promise<string[]> {
+  return (await guestAudienceRows()).filter((g) => canSeeEvent(g, audience)).map((g) => g.id);
+}
+
+/**
+ * Guests in a notification audience — exact match on their invitation keys (`none` = guests with no invitation set) —
+ * plus admins (they always get a copy).
+ */
+export async function guestIdsForInvitations(selection: readonly string[]): Promise<string[]> {
+  return (await guestAudienceRows()).filter((g) => g.role === "admin" || inNotificationAudience(g.invitations, selection)).map((g) => g.id);
 }
 
 // ---------------------------------------------------------------------------------------------

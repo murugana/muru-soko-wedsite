@@ -25,7 +25,7 @@ const ASHA: GuestRecord = {
   firstName: "Asha",
   lastName: "Raman",
   role: "guest",
-  tags: ["family"],
+  invitations: ["mehendi"],
   partyName: null,
   partySize: null,
   accommodation: { hotelName: HOTEL, stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
@@ -51,7 +51,7 @@ const DRY: GuestUpsertResponse = {
         phone: { from: null, to: "+91 98400 12345" },
         hotelName: { from: null, to: HOTEL },
         roomNumber: { from: null, to: "12" },
-        tags: { from: null, to: ["family", "vip"] },
+        invitations: { from: null, to: ["mehendi", "marriage"] },
       },
     },
     { index: 1, action: "update", guestId: "g2", login: { lastName: "Guest", phoneLast4: "0000" }, changes: { roomNumber: { from: "101", to: "214" } } },
@@ -93,7 +93,7 @@ describe("GuestTable (add guests in a table)", () => {
     await user.type(cell(1, "Phone"), "+91 98400 12345");
     await user.type(cell(1, "Hotel"), HOTEL);
     await user.type(cell(1, "Room"), "12");
-    await user.type(cell(1, "Tags"), "family, vip");
+    await user.type(cell(1, "Invitation"), "mehendi, marriage");
     await user.click(cell(1, "At the resort"));
     await user.type(cell(2, "Last name"), "Guest");
     await user.type(cell(2, "Phone"), "0000");
@@ -106,7 +106,7 @@ describe("GuestTable (add guests in a table)", () => {
     expect(sent).toEqual({
       dryRun: true,
       guests: [
-        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, stayingOnProperty: true, roomNumber: "12", tags: ["family", "vip"] },
+        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, stayingOnProperty: true, roomNumber: "12", invitations: ["mehendi", "marriage"] },
         { lastName: "Guest", phone: "0000", roomNumber: "214" },
       ],
     });
@@ -136,7 +136,7 @@ describe("GuestTable (add guests in a table)", () => {
     render(<GuestTable />);
     const block = [
       ["firstName", "lastName", "phone", "hotelName", "roomNumber", "tags", "extraBed"].join(T),
-      ["Asha", "Raman", "+91 98400 12345", HOTEL, "12", "family; vip", "yes"].join(T),
+      ["Asha", "Raman", "+91 98400 12345", HOTEL, "12", "mehendi; marriage", "yes"].join(T),
       ["", "Guest", "0000", "", "214", "", ""].join(T),
       ["Ravi", "Kumar", "5555", "", "", "", "no"].join(T),
       ["Anu", "Kumar", "6666", "", "", "", ""].join(T),
@@ -144,7 +144,7 @@ describe("GuestTable (add guests in a table)", () => {
     expect(pasteInto(cell(1, "First name"), block)).toBe(false);
     expect(rowsOf()).toHaveLength(4);
     expect(cell(1, "Hotel")).toHaveValue(HOTEL);
-    expect(cell(1, "Tags")).toHaveValue("family, vip");
+    expect(cell(1, "Invitation")).toHaveValue("mehendi, marriage");
     expect(cell(1, "Extra bed")).toBeChecked();
     expect(cell(2, "Room")).toHaveValue("214");
     expect(cell(4, "First name")).toHaveValue("Anu");
@@ -158,7 +158,7 @@ describe("GuestTable (add guests in a table)", () => {
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     await screen.findByTestId("guest-preview-summary");
     expect(bodyOf(0).guests).toEqual([
-      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, roomNumber: "12", tags: ["family", "vip"], extraBed: true },
+      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, roomNumber: "12", invitations: ["mehendi", "marriage"], extraBed: true },
       { lastName: "Guest", phone: "0000", roomNumber: "214" },
       { firstName: "Ravi", lastName: "Kumar", phone: "5555", roomNumber: "301", roommates: "Anu, Ravi", extraBed: false },
       { firstName: "Anu", lastName: "Kumar", phone: "6666" },
@@ -325,7 +325,7 @@ describe("GuestTable (add guests in a table)", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<GuestTable example={`firstName${T}lastName`} />);
     await user.click(screen.getByRole("button", { name: "Copy header row" }));
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^firstName\tlastName\tphone\trole\ttags\thotelName\t/));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^firstName\tlastName\tphone\trole\tinvitations\thotelName\t/));
     expect(screen.getByRole("status")).toHaveTextContent("Header row copied");
     expect(screen.getByRole("link", { name: "Download sample" })).toHaveAttribute("download", "guests-sample.tsv");
   });
@@ -337,7 +337,7 @@ describe("GuestManager (Edit)", () => {
     firstName: "Asha",
     lastName: "Raman",
     role: "guest",
-    tags: ["family"],
+    invitations: ["mehendi"],
     partyName: null,
     partySize: null,
     accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },

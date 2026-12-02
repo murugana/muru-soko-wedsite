@@ -58,20 +58,20 @@ describe("push + notify API", () => {
   it("without VAPID keys: records the broadcast with 0 recipients", async () => {
     setPushSender(null);
     vi.stubEnv("VAPID_PRIVATE_KEY", "");
-    const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Bus", body: "Leaves at 6" } }));
+    const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Bus", body: "Leaves at 6", audience: ["all"] } }));
     expect(res.status).toBe(200);
     expect((await res.json()).notification).toMatchObject({ kind: "broadcast", recipients: 0, url: null });
     vi.unstubAllEnvs();
   });
 
-  it("broadcast pushes to everyone, removes expired subscriptions, and appears in the inbox", async () => {
+  it("broadcast pushes to the chosen invitation (+ admins), removes expired subscriptions, and appears in the inbox", async () => {
     setPushSender(sender);
     await subscribe(req("POST", "/x", { cookie: admin, body: sub(3) }));
     sender.mockImplementation(async (t) => {
       if (t.endpoint.endsWith("/3")) throw Object.assign(new Error("gone"), { statusCode: 410 });
       return {};
     });
-    const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Rain plan", body: "Moved indoors", url: "/schedule" } }));
+    const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Rain plan", body: "Moved indoors", url: "/schedule", audience: ["all"] } }));
     const { notification } = await res.json();
     expect(notification).toMatchObject({ title: "Rain plan", body: "Moved indoors", url: "/schedule", kind: "broadcast", recipients: 1, eventId: null });
     expect(sender).toHaveBeenCalledTimes(2);

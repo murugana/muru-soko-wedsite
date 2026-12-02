@@ -32,13 +32,16 @@ describe("/calendar/:slug", () => {
     await resetDbForTests();
     setPushSender(async () => ({}));
     admin = await loginAs("Admin");
-    guest = await loginAs("Guest");
-    const guests = [{ firstName: "Tia", lastName: "Tagged", phone: "+15550001234", role: "guest", tags: ["vip"] }];
+    const guests = [
+      { firstName: "Tia", lastName: "Tagged", phone: "+15550001234", role: "guest", invitations: ["mehendi", "marriage"] },
+      { firstName: "Wes", lastName: "Wed", phone: "+15550005678", role: "guest", invitations: ["marriage"] },
+    ];
     expect((await upsertGuests(req("POST", "/api/admin/guests/upsert", { cookie: admin, body: { guests } }))).status).toBe(200);
+    guest = await loginAs("Wed", "5678");
     tagged = await loginAs("Tagged", "1234");
     for (const body of [
       eventBody({ slug: "open-dinner", title: "Open, Dinner; with \\ specials", startsAt: "2026-12-09T13:30:00.000Z" }),
-      eventBody({ slug: "vip-brunch", title: "VIP Brunch", audience: ["vip"], startsAt: "2026-12-10T04:00:00.000Z", endsAt: null }),
+      eventBody({ slug: "vip-brunch", title: "VIP Brunch", audience: ["mehendi"], startsAt: "2026-12-10T04:00:00.000Z", endsAt: null }),
       eventBody({ slug: "draft-thing", title: "Draft", published: false }),
     ]) {
       expect((await createEvent(req("POST", "/api/admin/events", { cookie: admin, body }))).status).toBe(201);
@@ -65,7 +68,7 @@ describe("/calendar/:slug", () => {
     expect(ics.split("BEGIN:VEVENT")).toHaveLength(2);
   });
 
-  it("respects audience and published state; 404 for unknown/hidden slugs", async () => {
+  it("respects invitations and published state; 404 for unknown/hidden slugs", async () => {
     useSession(guest);
     expect((await calendar(new Request("http://x/calendar/vip-brunch"), slugCtx("vip-brunch"))).status).toBe(404);
     expect((await calendar(new Request("http://x/calendar/draft-thing"), slugCtx("draft-thing"))).status).toBe(404);

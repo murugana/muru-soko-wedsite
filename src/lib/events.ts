@@ -1,6 +1,7 @@
 /** Pure event/domain helpers shared by server pages and client components. */
 import { CATEGORY_PRIORITY, type GuestProfile, type WeddingEvent } from "./types";
 import { dayKey, formatDayLong, type Instant } from "./time";
+import { DATE_EXTENDING_INVITATIONS } from "./invitations";
 
 export const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60 * 1000;
 
@@ -23,25 +24,17 @@ export function isPast(event: Pick<WeddingEvent, "startsAt" | "endsAt">, now: In
 }
 
 /**
- * Featured "next event" (ARCHITECTURE.md → Domain rules):
- * among upcoming events (end in the future), take those starting on the same calendar day
- * (in `timeZone`, default Asia/Kolkata) as the soonest one; pick the lowest CATEGORY_PRIORITY,
- * then the earliest startsAt. Unpublished events are ignored. Returns null when nothing is upcoming.
+ * Featured "next event" (ARCHITECTURE.md → Domain rules): the soonest upcoming event — the one with the earliest
+ * startsAt among events whose end is still in the future, so an event in progress ("Happening now") comes before
+ * the next one. CATEGORY_PRIORITY only breaks ties between events starting at the same moment.
+ * Unpublished events are ignored. Returns null when nothing is upcoming.
  */
-export function pickFeaturedEvent<E extends WeddingEvent>(
-  events: readonly E[],
-  now: Instant,
-  timeZone = "Asia/Kolkata",
-): E | null {
+export function pickFeaturedEvent<E extends WeddingEvent>(events: readonly E[], now: Instant): E | null {
   const t = ms(now);
   const upcoming = events.filter((e) => e.published !== false && eventEndMs(e) > t);
   if (upcoming.length === 0) return null;
-  const soonest = upcoming.reduce((a, b) => (ms(b.startsAt) < ms(a.startsAt) ? b : a));
-  const day = dayKey(soonest.startsAt, timeZone);
-  const sameDay = upcoming.filter((e) => dayKey(e.startsAt, timeZone) === day);
-  return [...sameDay].sort(
-    (a, b) =>
-      CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category] || ms(a.startsAt) - ms(b.startsAt),
+  return [...upcoming].sort(
+    (a, b) => ms(a.startsAt) - ms(b.startsAt) || CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category],
   )[0];
 }
 
@@ -100,16 +93,22 @@ export interface DayRange {
 type RangeEvent = Pick<WeddingEvent, "startsAt" | "audience"> & { published?: boolean };
 
 /**
- * The days this guest's celebrations span: the wedding dates from content/site.json, widened to include any
- * invite-only event (non-empty audience) the guest can see — guests invited to the Mehendi on Dec 8 get
- * Dec 8 – 10, everyone else keeps Dec 9 – 10. Events open to everyone don't widen it: the couple's own dates
- * already describe those (the Dec 8 welcome mixer is a pre-wedding evening). Unpublished events are ignored.
- * Days come from each event's start in `timeZone`. Pass only events the guest can see (listEventsForGuest).
+ * The days this guest's celebrations span: the wedding dates from content/site.json, widened to include any event
+ * the guest can see that is for an invitation marked `extendsDates` in content/invitations.json (the Mehendi) —
+ * guests invited to the Mehendi on Dec 8 get Dec 8 – 10, everyone else keeps Dec 9 – 10. Other events don't widen it:
+ * the couple's own dates already describe those (the Dec 8 welcome mixer is a pre-wedding evening). Unpublished
+ * events are ignored. Days come from each event's start in `timeZone`. Pass only events the guest can see
+ * (listEventsForGuest).
  */
-export function guestDayRange(events: readonly RangeEvent[], base: DayRange, timeZone: string): DayRange {
+export function guestDayRange(
+  events: readonly RangeEvent[],
+  base: DayRange,
+  timeZone: string,
+  extendingKeys: readonly string[] = DATE_EXTENDING_INVITATIONS,
+): DayRange {
   let { start, end } = base;
   for (const e of events) {
-    if (e.published === false || !e.audience || e.audience.length === 0) continue;
+    if (e.published === false || !(e.audience ?? []).some((k) => extendingKeys.includes(k.toLowerCase()))) continue;
     const day = dayKey(e.startsAt, timeZone);
     if (day < start) start = day;
     if (day > end) end = day;
@@ -154,7 +153,8 @@ export function guestDatesDisplay(
   events: readonly RangeEvent[],
   dates: DayRange & { display: string },
   timeZone: string,
+  extendingKeys: readonly string[] = DATE_EXTENDING_INVITATIONS,
 ): string {
-  const range = guestDayRange(events, dates, timeZone);
+  const range = guestDayRange(events, dates, timeZone, extendingKeys);
   return range.start === dates.start && range.end === dates.end ? dates.display : formatDayRange(range);
 }

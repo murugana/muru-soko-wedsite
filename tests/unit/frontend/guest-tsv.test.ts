@@ -36,18 +36,18 @@ describe("splitTsv", () => {
 describe("parseGuestTsv", () => {
   it("maps headers case-insensitively to the parameters and converts values", () => {
     const text = rows(
-      ["FirstName", "last name", "PHONE", "tags", "hotelName", "stayingOnProperty", "extra_bed", "partySize", "role", "roomNumber"],
-      ["Asha", "Raman", "+91 98400 12345", "family; Bride-Side, vip", "Fortune Beach Resort, ECR Chennai", "Yes", "no", "3", "Admin", "12"],
+      ["FirstName", "last name", "PHONE", "invitations", "hotelName", "stayingOnProperty", "extra_bed", "partySize", "role", "roomNumber"],
+      ["Asha", "Raman", "+91 98400 12345", "mehendi; Marriage, all", "Fortune Beach Resort, ECR Chennai", "Yes", "no", "3", "Admin", "12"],
     );
     const r = parseGuestTsv(text);
     expect(r.error).toBeNull();
-    expect(r.fields).toEqual(["firstName", "lastName", "phone", "tags", "hotelName", "stayingOnProperty", "extraBed", "partySize", "role", "roomNumber"]);
+    expect(r.fields).toEqual(["firstName", "lastName", "phone", "invitations", "hotelName", "stayingOnProperty", "extraBed", "partySize", "role", "roomNumber"]);
     expect(r.guests).toEqual([
       {
         firstName: "Asha",
         lastName: "Raman",
         phone: "+91 98400 12345",
-        tags: ["family", "Bride-Side", "vip"],
+        invitations: ["mehendi", "marriage", "all"],
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
         extraBed: false,
@@ -59,8 +59,8 @@ describe("parseGuestTsv", () => {
   });
 
   it("empty cell = leave unchanged (omitted); '-' = clear (null)", () => {
-    const r = parseGuestTsv(rows(["lastName", "phone", "roomNumber", "tags", "extraBed", "notes"], ["Raman", "2345", "", "-", "-", " "]));
-    expect(r.guests).toEqual([{ lastName: "Raman", phone: "2345", tags: null, extraBed: null }]);
+    const r = parseGuestTsv(rows(["lastName", "phone", "roomNumber", "invitations", "extraBed", "notes"], ["Raman", "2345", "", "-", "-", " "]));
+    expect(r.guests).toEqual([{ lastName: "Raman", phone: "2345", invitations: null, extraBed: null }]);
   });
 
   it("booleans: yes/no/true/false/y/n/1/0; anything else is passed through for the server to reject", () => {
@@ -79,6 +79,11 @@ describe("parseGuestTsv", () => {
     expect(parseGuestTsv(rows(["lastName", "phone"])).error).toMatch(/no rows/);
     expect(parseGuestTsv(rows(["lastName", "phone"], ["A", "1111", "extra"])).error).toMatch(/Row 1 has more cells/);
     expect(parseGuestTsv("  \n").error).toMatch(/Paste the rows/);
+  });
+
+  it("accepts the old tags header (and Invitation) as invitations", () => {
+    expect(parseGuestTsv(rows(["lastName", "phone", "tags"], ["A", "1111", "mehendi"])).guests).toEqual([{ lastName: "A", phone: "1111", invitations: ["mehendi"] }]);
+    expect(parseGuestTsv(rows(["lastName", "phone", "Invitation"], ["A", "1111", "all"])).fields).toEqual(["lastName", "phone", "invitations"]);
   });
 
   it("accepts the old accommodationNotes header as notes", () => {

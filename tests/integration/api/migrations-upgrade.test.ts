@@ -105,6 +105,36 @@ describe("0007_arrival_self_and_recipients on existing data", () => {
   });
 });
 
+describe("0009_party_rooms on existing data", () => {
+  it("adds an empty party_rooms table with a data_versions trigger, leaves guests' own rooms alone, and is idempotent", async () => {
+    const before = migrations.filter((f) => f < "0009");
+    const db = new PGlite();
+    for (const f of before) await apply(db, f);
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,room_number,party_name,party_size,accommodation_notes)
+      values ('a','A','a','1111','1111','101','The A family',5,'3 adults, 2 rooms')`);
+    const file = migrations.find((f) => f.startsWith("0009"))!;
+    await apply(db, file);
+    await apply(db, file); // safe to run twice
+    expect(await rows(db, "select room_number, party_name, party_size, accommodation_notes from guests")).toEqual([
+      { room_number: "101", party_name: "The A family", party_size: 5, accommodation_notes: "3 adults, 2 rooms" },
+    ]);
+    expect(await rows(db, "select * from party_rooms")).toEqual([]);
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'party_rooms'"))[0].version);
+    const v0 = await version();
+    await db.exec(`insert into party_rooms (party_key, room_number, people) values ('the a family', '101', 3), ('the a family', null, 2)`);
+    const v1 = await version();
+    expect(v1).toBeGreaterThan(v0);
+    // One bump per statement (statement-level trigger), also for updates, deletes and truncate.
+    expect(v1).toBe(v0 + 1);
+    await db.exec(`update party_rooms set extra_bed = true; delete from party_rooms where room_number is null; truncate party_rooms`);
+    expect(await version()).toBe(v1 + 3);
+    expect(await rows(db, "select tgname from pg_trigger where tgname like 'party_rooms%' order by tgname")).toEqual([
+      { tgname: "party_rooms_bump_data_version" },
+      { tgname: "party_rooms_truncate_bump_data_version" },
+    ]);
+  });
+});
+
 describe("0005_party_and_arrival on existing data", () => {
   it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
     const db = await dbAt("0004");
@@ -123,5 +153,62 @@ describe("0005_party_and_arrival on existing data", () => {
     const before = await version();
     await db.exec(`update guests set arrival_flight = 'EK 544', arrival_at = now() where last_name = 'A'`);
     expect(await version()).toBeGreaterThan(before);
+  });
+});
+
+describe("0008_invitations on existing data", () => {
+  it("fills empty event audiences by slug (others → marriage), leaves set audiences alone, and is safe to re-run", async () => {
+    const db = await dbAt("0007");
+    const ins = (slug: string, audience: string) =>
+      `insert into events (slug,title,category,venue_name,starts_at,audience) values ('${slug}','${slug}','wedding','Hall','2026-12-09T10:00:00Z',${audience})`;
+    await db.exec(
+      [
+        ins("mehendi", "array['mehendi']"),
+        ins("welcome-mixer", "'{}'"),
+        ins("beach-games", "'{}'"),
+        ins("muhurtham", "'{}'"),
+        ins("wedding-lunch", "'{}'"),
+        ins("reception", "'{}'"),
+        ins("haldi", "'{}'"),
+        ins("cousins-night", "array['family']"),
+      ].join(";"),
+    );
+    const before = await rows<{ updated_at: Date }>(db, "select updated_at from events where slug = 'mehendi'");
+    const file = migrations.find((f) => f.startsWith("0008"))!;
+    await apply(db, file);
+    const audiences = async () =>
+      Object.fromEntries((await rows<{ slug: string; audience: string[] }>(db, "select slug, audience from events")).map((r) => [r.slug, r.audience]));
+    const expected = {
+      mehendi: ["mehendi"],
+      "welcome-mixer": ["resort-events", "social-mixer"],
+      "beach-games": ["resort-events"],
+      muhurtham: ["marriage"],
+      "wedding-lunch": ["marriage"],
+      reception: ["marriage", "reception"],
+      haldi: ["marriage"], // any other event that was open to everyone: the safe default
+      "cousins-night": ["family"], // already had an audience: unchanged
+    };
+    expect(await audiences()).toEqual(expected);
+    expect(await rows(db, "select updated_at from events where slug = 'mehendi'")).toEqual(before);
+    // Running it again changes nothing (only empty audiences are touched).
+    await db.exec("update events set audience = array['reception'] where slug = 'reception'");
+    await apply(db, file);
+    expect(await audiences()).toEqual({ ...expected, reception: ["reception"] });
+    // Writes bump the events data version (cache invalidation) — the trigger from 0002 still applies.
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'events'"))[0].version);
+    const v = await version();
+    await db.exec(ins("new-open-event", "'{}'"));
+    await apply(db, file);
+    expect(await version()).toBeGreaterThan(v);
+    expect((await audiences())["new-open-event"]).toEqual(["marriage"]);
+  });
+
+  it("matches content/seed/events.json for a fresh database", async () => {
+    const seed = JSON.parse(fs.readFileSync(path.join(process.cwd(), "content/seed/events.json"), "utf8")) as { slug: string; audience: string[] }[];
+    const db = await dbAt("0007");
+    for (const e of seed) await db.query("insert into events (slug,title,category,venue_name,starts_at) values ($1,$1,'wedding','Hall',now())", [e.slug]);
+    await db.exec("update events set audience = array['mehendi'] where slug = 'mehendi'");
+    await apply(db, migrations.find((f) => f.startsWith("0008"))!);
+    for (const e of seed) expect((await rows<{ audience: string[] }>(db, `select audience from events where slug = '${e.slug}'`))[0].audience, e.slug).toEqual(e.audience);
   });
 });

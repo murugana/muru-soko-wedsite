@@ -52,7 +52,7 @@ describe("guest upsert procedure", () => {
     const { status, body } = await call({
       dryRun: true,
       guests: [
-        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", tags: ["Family", "bride-side"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" },
+        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi", "marriage"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" },
         { lastName: "guest", phone: "0000", roomNumber: "999", hotelName: HOTEL.toUpperCase() },
         { lastName: "Admin", phone: "+10000000000" },
       ],
@@ -66,7 +66,7 @@ describe("guest upsert procedure", () => {
       action: "create",
       login: { lastName: "Raman", phoneLast4: "2345" },
       hotel: { name: "Brand New Lodge, ECR", status: "new" },
-      changes: { firstName: { from: null, to: "Asha" }, tags: { from: null, to: ["family", "bride-side"] }, roomNumber: { from: null, to: "12" } },
+      changes: { firstName: { from: null, to: "Asha" }, invitations: { from: null, to: ["mehendi", "marriage"] }, roomNumber: { from: null, to: "12" } },
     });
     expect(created.guestId).toBeUndefined();
     expect(updated).toMatchObject({ action: "update", login: { lastName: "Guest", phoneLast4: "0000" }, hotel: { name: HOTEL, status: "existing" } });
@@ -78,7 +78,7 @@ describe("guest upsert procedure", () => {
 
   it("applies the same plan for real; a hotel name with a comma round-trips exactly", async () => {
     const { status, body } = await call({
-      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", tags: ["Family"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" }],
+      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" }],
     });
     expect(status).toBe(200);
     expect(body.results[0]).toMatchObject({ action: "create", hotel: { status: "new" } });
@@ -89,22 +89,44 @@ describe("guest upsert procedure", () => {
     expect((await snapshot()).hotels.map((h) => h.name)).toContain("Brand New Lodge, ECR");
     // Same again → unchanged, nothing written.
     const before = await snapshot();
-    const again = await call({ guests: [{ lastName: "Raman", phone: "2345", hotelName: "brand new lodge, ecr", tags: ["family"] }] });
+    const again = await call({ guests: [{ lastName: "Raman", phone: "2345", hotelName: "brand new lodge, ecr", invitations: ["mehendi"] }] });
     expect(again.body.results[0].action).toBe("unchanged");
     expect((await snapshot()).versions).toEqual(before.versions);
   });
 
+  it("rejects invitation keys that are not on the list (per-field error, nothing saved); `tags` is an alias", async () => {
+    const before = await snapshot();
+    const { status, body } = await call({
+      guests: [
+        { firstName: "Ok", lastName: "Fine", phone: "+1 555 0101", invitations: ["marriage"] },
+        { firstName: "Bad", lastName: "Key", phone: "+1 555 0202", invitations: ["mehendi", "Family"] },
+      ],
+    });
+    expect(status).toBe(400);
+    expect(body.results[0].action).toBe("create");
+    expect(body.results[1]).toMatchObject({
+      action: "error",
+      errors: { invitations: "Unknown invitation “family”. Use one of: all, marriage, reception, resort-events, social-mixer, mehendi" },
+    });
+    expect(await snapshot()).toEqual(before);
+    const legacy = await call({ dryRun: true, guests: [{ firstName: "Old", lastName: "Sheet", phone: "+1 555 0303", tags: ["Reception"] }] });
+    expect(legacy.status).toBe(200);
+    expect(legacy.body.results[0].changes?.invitations).toEqual({ from: null, to: ["reception"] });
+    const both = await call({ dryRun: true, guests: [{ lastName: "Old", phone: "0303", tags: ["all"], invitations: ["all"] }] });
+    expect(both.body.results[0].errors?.tags).toBe("Send invitations (tags is its old name), not both");
+  });
+
   it("partial update changes only the fields present; null clears", async () => {
-    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", roommates: "Jo, Sam", partySize: 3, roomNumber: null, tags: null }] });
+    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", roommates: "Jo, Sam", partySize: 3, roomNumber: null, invitations: null }] });
     expect(body.results[0].action).toBe("update");
     expect(body.results[0].changes).toEqual({
-      tags: { from: ["family"], to: [] },
+      invitations: { from: ["mehendi"], to: [] },
       roomNumber: { from: "12", to: null },
       roommates: { from: null, to: "Jo, Sam" },
       partySize: { from: null, to: 3 },
     });
     const g = (await all()).find((x) => x.lastName === "Raman")!;
-    expect(g).toMatchObject({ firstName: "Asha", tags: [], partySize: 3, accommodation: { hotelName: "Brand New Lodge, ECR", roomNumber: null, roommates: "Jo, Sam" } });
+    expect(g).toMatchObject({ firstName: "Asha", invitations: [], partySize: 3, accommodation: { hotelName: "Brand New Lodge, ECR", roomNumber: null, roommates: "Jo, Sam" } });
   });
 
   it("rows colliding on one login key → error on the later row; any error saves nothing (400)", async () => {
@@ -188,7 +210,7 @@ describe("guest upsert procedure", () => {
     expect(body.results.map((r) => r.action)).toEqual(["update", "update", "create", "create"]);
     const visitor = (await all()).find((x) => x.lastName === "Visitor")!;
     expect(visitor).toMatchObject({
-      tags: ["friends", "college"],
+      invitations: ["mehendi", "marriage"],
       partySize: 3,
       accommodation: { hotelName: "Placeholder Nearby Hotel", stayingOnProperty: false, extraBed: true, notes: "Shuttle pickups from your hotel lobby, 9 AM" },
     });

@@ -5,16 +5,21 @@ import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   buildNotifyPayload,
-  EMPTY_AUDIENCE_OPTIONS,
+  EMPTY_INVITATION_OPTIONS,
   EMPTY_NOTIFY_FORM,
-  type AudienceOptions,
+  notifyReach,
+  type InvitationOptions,
   type NotifyFormValues,
 } from "@/lib/admin-forms";
 import type { BroadcastNotification } from "@/lib/types";
-import { AudiencePicker } from "./AudiencePicker";
+import { InvitationPicker } from "./InvitationPicker";
+import { invitationLabel } from "@/lib/invitations";
 
-/** Send a push notification (+ inbox entry) to everyone, or to the guests carrying chosen tags. */
-export function NotifyForm({ audienceOptions = EMPTY_AUDIENCE_OPTIONS }: { audienceOptions?: AudienceOptions }) {
+/**
+ * Send a push notification (+ inbox entry) to the guests holding the chosen invitations (exact match; "No invitation
+ * set" = guests without one). Nothing is sent until at least one is ticked: the Send button stays disabled.
+ */
+export function NotifyForm({ invitationOptions = EMPTY_INVITATION_OPTIONS }: { invitationOptions?: InvitationOptions }) {
   const router = useRouter();
   const [values, setValues] = useState<NotifyFormValues>(EMPTY_NOTIFY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -25,6 +30,8 @@ export function NotifyForm({ audienceOptions = EMPTY_AUDIENCE_OPTIONS }: { audie
   useEffect(() => setHydrated(true), []);
 
   const set = <K extends keyof NotifyFormValues>(key: K, value: NotifyFormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
+
+  const reach = notifyReach(invitationOptions, values.audience);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,7 +58,7 @@ export function NotifyForm({ audienceOptions = EMPTY_AUDIENCE_OPTIONS }: { audie
       }
       const data = (await res.json()) as { notification: BroadcastNotification };
       const n = data.notification?.recipients ?? 0;
-      const to = payload.audience?.length ? ` (guests tagged ${payload.audience.join(" or ")})` : "";
+      const to = ` (${payload.audience.map((k) => invitationLabel(k, invitationOptions.invitations)).join(" or ")})`;
       setResult({ kind: "ok", text: `Sent to ${n} device${n === 1 ? "" : "s"}${to}.` });
       setValues(EMPTY_NOTIFY_FORM);
       router.refresh();
@@ -83,13 +90,14 @@ export function NotifyForm({ audienceOptions = EMPTY_AUDIENCE_OPTIONS }: { audie
         <span>Link (optional)</span>
         <input className="input" name="url" placeholder="/transport" value={values.url} onChange={(e) => set("url", e.target.value)} />
       </label>
-      <AudiencePicker
+      <InvitationPicker
         legend="Send to"
         name="notify"
-        options={audienceOptions}
-        mode={values.audienceMode}
-        tags={values.audience}
-        onChange={(audienceMode, audience) => setValues((v) => ({ ...v, audienceMode, audience }))}
+        kind="notify"
+        invitations={invitationOptions.invitations}
+        options={invitationOptions}
+        selected={values.audience}
+        onChange={(audience) => setValues((v) => ({ ...v, audience }))}
         error={errors.audience}
       />
       {result ? (
@@ -98,8 +106,8 @@ export function NotifyForm({ audienceOptions = EMPTY_AUDIENCE_OPTIONS }: { audie
         </p>
       ) : null}
       <div>
-        <button type="submit" className="btn btn-gold" disabled={sending}>
-          {sending ? "Sending…" : values.audienceMode === "everyone" ? "Send to all guests" : "Send to selected guests"}
+        <button type="submit" className="btn btn-gold" disabled={sending || values.audience.length === 0}>
+          {sending ? "Sending…" : values.audience.length === 0 ? "Send" : `Send to ${reach} guest${reach === 1 ? "" : "s"}`}
         </button>
       </div>
     </form>

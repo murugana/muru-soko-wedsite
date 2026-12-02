@@ -6,18 +6,19 @@ vi.mock("web-push", () => ({ default: { sendNotification }, sendNotification }))
 import { getDb, resetDbForTests } from "@/server/db";
 import { guests, pushSubscriptions } from "@/server/db/schema";
 import {
-  guestIdsForAudience,
+  guestIdsForEvent,
+  guestIdsForInvitations,
   mapWithConcurrency,
   saveSubscription,
   sendToGuests,
   setPushSender,
 } from "@/server/push";
 
-async function addGuest(lastName: string, tags: string[] = [], role: "guest" | "admin" = "guest") {
+async function addGuest(lastName: string, invitations: string[] = [], role: "guest" | "admin" = "guest") {
   const db = await getDb();
   const [g] = await db
     .insert(guests)
-    .values({ firstName: "T", lastName, lastNameNormalized: lastName.toLowerCase(), phone: "5551234", phoneLast4: "1234", role, tags })
+    .values({ firstName: "T", lastName, lastNameNormalized: lastName.toLowerCase(), phone: "5551234", phoneLast4: "1234", role, invitations })
     .returning();
   return g;
 }
@@ -89,14 +90,29 @@ describe("push sender (mocked web-push)", () => {
     expect(rows[0].guestId).toBe(b.id);
   });
 
-  it("audience selection includes tagged guests and admins", async () => {
-    const fam = await addGuest("Fam", ["family"]);
-    await addGuest("Friend", ["friends"]);
-    const ids = await guestIdsForAudience(["family"]);
+  it("event pushes reach whoever can see the event: `all`, matching effective invitations, admins", async () => {
+    const meh = await addGuest("Meh", ["mehendi"]);
+    const both = await addGuest("Both", ["mehendi", "marriage"]);
+    const none = await addGuest("None", []);
+    const all = await addGuest("All", ["all"]);
+    await addGuest("Mixer", ["social-mixer"]);
+    const db = await getDb();
+    const rows = await db.select().from(guests);
+    const admins = rows.filter((g) => g.role === "admin").map((g) => g.id);
+    const testGuest = rows.find((g) => g.lastName === "Guest")!; // seeded test account: ["all"]
+    expect(new Set(await guestIdsForEvent(["mehendi"]))).toEqual(new Set([meh.id, both.id, all.id, testGuest.id, ...admins]));
+    // No invitation → reception only.
+    expect(new Set(await guestIdsForEvent(["reception"]))).toEqual(new Set([none.id, all.id, testGuest.id, ...admins]));
+  });
+
+  it("notification pushes reach guests holding a chosen key exactly (`none` = no invitation) + admins", async () => {
+    const meh = await addGuest("Meh", ["mehendi"]);
+    await addGuest("All", ["all"]);
+    const none = await addGuest("None", []);
     const db = await getDb();
     const admins = (await db.select().from(guests)).filter((g) => g.role === "admin").map((g) => g.id);
-    expect(new Set(ids)).toEqual(new Set([fam.id, ...admins]));
-    expect(await guestIdsForAudience([])).toBe("all");
+    expect(new Set(await guestIdsForInvitations(["mehendi"]))).toEqual(new Set([meh.id, ...admins]));
+    expect(new Set(await guestIdsForInvitations(["none"]))).toEqual(new Set([none.id, ...admins]));
   });
 });
 

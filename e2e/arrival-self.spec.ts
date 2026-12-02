@@ -38,6 +38,7 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await expect(ownWay).toBeVisible();
     await ownWay.click();
     await expect(page.getByTestId("arrival-banner-done")).toContainText("you'll make your own way");
+    await expect(page.getByTestId("arrival-banner-done").getByRole("link", { name: "Getting There page" })).toHaveAttribute("href", "/travel#arrival");
     await expect(page.getByRole("status").filter({ hasText: "you'll make your own way" })).toBeVisible();
     expect(await page.locator("main#main > *").first().getAttribute("data-testid")).toBe("arrival-banner-done");
     await expect(page.getByTestId("arrival-banner")).toHaveCount(0);

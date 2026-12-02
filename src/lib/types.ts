@@ -38,7 +38,8 @@ export interface WeddingEvent {
   startsAt: string;
   endsAt: string | null;
   dressCode: string | null;
-  /** Guest tags allowed to see this event. Empty array = everyone. */
+  /** Invitation keys (content/invitations.json) whose holders see this event — at least one. Guests invited to
+   *  `all` see every event without it being listed; a guest with no invitation counts as `reception`. */
   audience: string[];
   /** Minutes before startsAt to push a reminder. null = no reminder. */
   reminderMinutesBefore: number | null;
@@ -125,6 +126,8 @@ export interface PartyArrival {
     /** Their flight, or null when they're making their own way (`selfArranged`). */
     arrival: Arrival | null;
     selfArranged: boolean;
+    /** When they last saved their answer (UTC ISO), if known — the "added by …, <when>" line on /travel. */
+    updatedAt?: string | null;
   } | null;
 }
 
@@ -142,7 +145,8 @@ export interface GuestProfile {
   firstName: string;
   lastName: string;
   role: Role;
-  tags: string[];
+  /** Invitation keys (content/invitations.json), stored in `guests.tags`. Empty = no invitation set → reception only. */
+  invitations: string[];
   /** Party (household) name, e.g. "The Sharma family"; the same for everyone in the party. */
   partyName: string | null;
   /** Number of people in the party. */
@@ -167,7 +171,8 @@ export type GuestInput = {
   lastName: string;
   phone: string;
   role?: Role;
-  tags?: string[];
+  /** Invitation keys (legacy alias accepted by the API: `tags`). */
+  invitations?: string[];
   partyName?: string | null;
   partySize?: number | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
@@ -182,7 +187,7 @@ export const GUEST_UPSERT_FIELDS = [
   "lastName",
   "phone",
   "role",
-  "tags",
+  "invitations",
   "hotelName",
   "stayingOnProperty",
   "roomNumber",
@@ -214,6 +219,10 @@ export interface GuestUpsertInput {
   /** Required unless `id` is given. Any format; guests log in with the last 4 digits. */
   phone?: string;
   role?: Role;
+  /** Invitation keys from content/invitations.json (e.g. ["mehendi", "marriage"]); unknown keys are an error.
+   *  `null` / `[]` = no invitation set (→ reception only). */
+  invitations?: string[] | null;
+  /** @deprecated Legacy alias of `invitations` (don't send both). */
   tags?: string[] | null;
   hotelName?: string | null;
   stayingOnProperty?: boolean | null;
@@ -267,6 +276,70 @@ export interface GuestUpsertResponse {
   error?: string;
 }
 
+/**
+ * One room of a party (table `party_rooms`). A party (guests sharing a party name, ignoring case / extra spaces) can
+ * have several rooms; with none, guests see their own room fields (`Accommodation`) as before.
+ */
+export interface PartyRoom {
+  /** null = not assigned yet ("Room to be assigned"). */
+  roomNumber: string | null;
+  /** Who's in it, free text: "Ram, Priya + 2 kids", "Parents: Raghavan & Lakshmi". */
+  occupants: string | null;
+  /** Number of people in the room. */
+  people: number | null;
+  extraBed: boolean;
+  /** Only when different from the party's hotel. */
+  hotelName: string | null;
+  /** YYYY-MM-DD, only when different from the party's dates. */
+  checkIn: string | null;
+  checkOut: string | null;
+  notes: string | null;
+}
+
+/** The fields of a room, in the order of the procedure / admin editor. */
+export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes"] as const;
+export type PartyRoomField = (typeof PARTY_ROOM_FIELDS)[number];
+
+/** One room in POST /api/admin/parties/rooms: omitted fields are empty (`extraBed` false) — the list is replaced. */
+export type PartyRoomInput = { [K in PartyRoomField]?: PartyRoom[K] | null };
+
+/** One party in POST /api/admin/parties/rooms: `rooms` is the party's complete new list (`[]` removes every room). */
+export interface PartyRoomsInput {
+  /** An existing party's name (any capitalisation / spacing). */
+  partyName: string;
+  rooms: PartyRoomInput[];
+}
+
+/** What happens to one room position (room 1, room 2, …) of a party. */
+export interface PartyRoomChange {
+  /** 0-based position in the party's list. */
+  index: number;
+  action: "add" | "update" | "remove" | "unchanged";
+  from: PartyRoom | null;
+  to: PartyRoom | null;
+  /** Fields that change (update only). */
+  changes?: Partial<Record<PartyRoomField, { from: unknown; to: unknown }>>;
+}
+
+export interface PartyRoomsResult {
+  /** Position in the request's `parties` array. */
+  index: number;
+  action: "update" | "unchanged" | "error";
+  /** The party as found: its spelling (most common among members), key and members on the guest list. */
+  party: { name: string; key: string; members: { id: string; firstName: string; lastName: string }[] } | null;
+  rooms: PartyRoomChange[];
+  /** Problems by field ("partyName", "rooms.1.people", "_" = the row). */
+  errors?: Record<string, string>;
+}
+
+export interface PartyRoomsResponse {
+  dryRun: boolean;
+  results: PartyRoomsResult[];
+  summary: { updated: number; unchanged: number; errors: number; roomsAdded: number; roomsUpdated: number; roomsRemoved: number };
+  /** Set when nothing was saved because a party has errors (HTTP 400). */
+  error?: string;
+}
+
 /** An admin API token as listed in /admin (the secret itself is only returned once, on creation). */
 export interface ApiTokenRecord {
   id: string;
@@ -286,9 +359,13 @@ export interface BroadcastNotification {
   body: string;
   url: string | null;
   /** "broadcast" = sent by an admin; "reminder" = automatic event reminder; "event-update" = event changed;
-   *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder";
+   *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only);
+   *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update";
   eventId: string | null;
+  /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
+   *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
+  audience: string[];
   sentAt: string;
   recipients: number;
 }

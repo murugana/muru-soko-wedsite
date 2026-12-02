@@ -5,29 +5,30 @@ import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   buildEventPayload,
-  EMPTY_AUDIENCE_OPTIONS,
   EMPTY_EVENT_FORM,
+  EMPTY_INVITATION_OPTIONS,
   eventToFormValues,
   REMINDER_OPTIONS,
-  type AudienceOptions,
   type EventFormValues,
+  type InvitationOptions,
 } from "@/lib/admin-forms";
 import { CATEGORY_LABEL, EVENT_CATEGORIES, type EventCategory, type WeddingEvent } from "@/lib/types";
-import { AudiencePicker } from "./AudiencePicker";
+import { InvitationPicker } from "./InvitationPicker";
+import { ADMIN_TEST_AUDIENCE } from "@/lib/invitations";
 
 /** Create / edit an event. Times are entered in the wedding zone (IST) and sent as UTC ISO. */
 export function EventForm({
   event,
   timeZone,
   onDone,
-  audienceOptions = EMPTY_AUDIENCE_OPTIONS,
+  invitationOptions = EMPTY_INVITATION_OPTIONS,
 }: {
   /** Existing event to edit; omit to create. */
   event?: WeddingEvent | null;
   timeZone: string;
   onDone?: (saved: WeddingEvent | null) => void;
-  /** Guest tags offered in the Audience picker (from the server). */
-  audienceOptions?: AudienceOptions;
+  /** The invitation list (content/invitations.json) + guest counts, from the server. */
+  invitationOptions?: InvitationOptions;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<EventFormValues>(() =>
@@ -149,15 +150,19 @@ export function EventForm({
           {err("mapUrl")}
         </label>
       </div>
-      <AudiencePicker
-        legend="Audience"
+      <InvitationPicker
+        legend="Invitations"
         name="event"
-        options={audienceOptions}
-        mode={values.audienceMode}
-        tags={values.audience}
-        onChange={(audienceMode, audience) => setValues((v) => ({ ...v, audienceMode, audience }))}
+        kind="event"
+        invitations={invitationOptions.invitations}
+        options={invitationOptions}
+        selected={values.audience}
+        onChange={(audience) => setValues((v) => ({ ...v, audience }))}
         error={errors.audience}
       />
+      {values.audience.includes(ADMIN_TEST_AUDIENCE) ? (
+        <p className="-mt-3 text-sm text-ink-soft">Admin test event: only admins see it.</p>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="field">
           <span>Reminder</span>

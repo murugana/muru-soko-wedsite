@@ -3,6 +3,7 @@
  * summary and the list filters. Everything is derived from the cached admin guest list — no extra queries.
  */
 import { arrivalLine, formatArrival, missingArrivalParties, normalizePartyName, partyArrivalFor, partyKey } from "./arrival";
+import { hasNoInvitation, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_NOTE } from "./invitations";
 import type { GuestRecord } from "./types";
 
 /** An existing party for the picker: its spelling (the most common among members; ties → capitalised first) + size. */
@@ -130,15 +131,22 @@ export interface GuestFilters {
   query: string;
   onlyMissingArrival: boolean;
   onlyNoDevices: boolean;
+  /** Only guests holding this invitation key ("none" = no invitation set); "" / omitted = any. */
+  invitation?: string;
 }
 
-/** Text a guest is found by in the search box: name, phone, tags, hotel, party and the arrival line. */
+/** Whether a guest holds `invitation` exactly ("none" = no invitation set → reception only). */
+export function hasInvitation(g: Pick<GuestRecord, "invitations">, invitation: string): boolean {
+  return invitation === NO_INVITATION ? hasNoInvitation(g.invitations) : knownInvitations(g.invitations).includes(invitation);
+}
+
+/** Text a guest is found by in the search box: name, phone, invitations (keys + labels), hotel, party and the arrival line. */
 export function guestSearchText(g: GuestRecord, all: readonly GuestRecord[], timeZone: string): string {
   return [
     g.firstName,
     g.lastName,
     g.phone,
-    g.tags.join(" "),
+    hasNoInvitation(g.invitations) ? NO_INVITATION_NOTE : g.invitations.map((k) => `${k} ${invitationLabel(k)}`).join(" "),
     g.accommodation.hotelName ?? "",
     g.partyName ?? "",
     arrivalLine(g, all, timeZone).text,
@@ -155,6 +163,7 @@ export function filterGuests(all: readonly GuestRecord[], f: GuestFilters, timeZ
     (g) =>
       (!missing || missing.has(g.id)) &&
       (!f.onlyNoDevices || g.pushSubscriptions === 0) &&
+      (!f.invitation || hasInvitation(g, f.invitation)) &&
       (!q || guestSearchText(g, all, timeZone).includes(q)),
   );
 }

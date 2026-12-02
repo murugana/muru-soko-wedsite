@@ -13,7 +13,7 @@ const asha: GuestRecord = {
   firstName: "Asha",
   lastName: "Raman",
   role: "guest",
-  tags: ["family", "vip"],
+  invitations: ["mehendi", "marriage"],
   partyName: "The Ramans",
   partySize: 3,
   accommodation: { hotelName: "Sea Breeze", stayingOnProperty: false, roomNumber: "214", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
@@ -40,7 +40,7 @@ describe("rowToUpsert (new rows)", () => {
           lastName: "Raman",
           phone: "+91 98400 12345",
           role: "admin",
-          tags: "family, VIP",
+          invitations: "mehendi, Marriage",
           partySize: "3",
           extraBed: "yes",
           stayingOnProperty: "no",
@@ -54,7 +54,7 @@ describe("rowToUpsert (new rows)", () => {
       lastName: "Raman",
       phone: "+91 98400 12345",
       role: "admin",
-      tags: ["family", "VIP"],
+      invitations: ["mehendi", "marriage"],
       partySize: 3,
       extraBed: true,
       stayingOnProperty: false,
@@ -90,7 +90,7 @@ describe("guestToRow + rowToUpsert (loaded guests)", () => {
   it("shows the guest's values (landing time in IST) and sends only the id when nothing changed", () => {
     const r = guestToRow(asha, "Asia/Kolkata");
     expect(r.cells).toMatchObject({
-      tags: "family, vip",
+      invitations: "mehendi, marriage",
       stayingOnProperty: "no",
       extraBed: "yes",
       partySize: "3",
@@ -102,21 +102,21 @@ describe("guestToRow + rowToUpsert (loaded guests)", () => {
     expect(rowToUpsert(r)).toEqual({ id: "g1" });
   });
 
-  it("sends id + changed cells; an emptied cell clears; tag spacing alone is no change", () => {
+  it("sends id + changed cells; an emptied cell clears; invitation spacing alone is no change", () => {
     const r = guestToRow(asha, "Asia/Kolkata");
-    r.cells = { ...r.cells, lastName: "Raman-Iyer", roomNumber: "", tags: "family,vip", extraBed: "no", checkOut: "2026-12-11" };
+    r.cells = { ...r.cells, lastName: "Raman-Iyer", roomNumber: "", invitations: "mehendi,marriage", extraBed: "no", checkOut: "2026-12-11" };
     expect(rowToUpsert(r)).toEqual({ id: "g1", lastName: "Raman-Iyer", roomNumber: null, extraBed: false, checkOut: "2026-12-11" });
   });
 });
 
 describe("normalizeCell", () => {
-  it("tidies yes/no, role, tags and landing times", () => {
+  it("tidies yes/no, role, invitations and landing times", () => {
     expect(normalizeCell("extraBed", " Y ")).toBe("yes");
     expect(normalizeCell("stayingOnProperty", "FALSE")).toBe("no");
     expect(normalizeCell("arrivalSelfArranged", "maybe")).toBe("maybe");
     expect(normalizeCell("role", "Admin")).toBe("admin");
-    expect(normalizeCell("tags", "family; friends ,vip")).toBe("family, friends, vip");
-    expect(normalizeCell("tags", "-")).toBe("-");
+    expect(normalizeCell("invitations", "Mehendi; marriage ,all")).toBe("mehendi, marriage, all");
+    expect(normalizeCell("invitations", "-")).toBe("-");
     expect(normalizeCell("arrivalAt", "2026-12-08 03:35")).toBe("2026-12-08T03:35");
     expect(normalizeCell("arrivalAt", "2026-12-08T03:35:00+05:30")).toBe("2026-12-08T03:35:00+05:30");
     expect(normalizeCell("hotelName", "  Sea Breeze, Kovalam ")).toBe("Sea Breeze, Kovalam");
@@ -146,11 +146,11 @@ describe("pasteIntoRows", () => {
   });
 
   it("a header row maps columns by name (any order); commas stay inside cells", () => {
-    const text = [["Last name", "hotel_name", "extraBed", "tags", "arrivalAt"].join(T), ["Raman", "Sea Breeze, Kovalam", "yes", "family; vip", "2026-12-08 03:35"].join(T)].join("\r\n");
+    const text = [["Last name", "hotel_name", "extraBed", "tags", "arrivalAt"].join(T), ["Raman", "Sea Breeze, Kovalam", "yes", "mehendi; all", "2026-12-08 03:35"].join(T)].join("\r\n");
     const res = pasteIntoRows([emptyRow()], text, { row: 0, field: "notes" })!;
     expect(res.usedHeader).toBe(true);
     expect(res.filledRows).toBe(1);
-    expect(res.rows[0].cells).toMatchObject({ lastName: "Raman", hotelName: "Sea Breeze, Kovalam", extraBed: "yes", tags: "family, vip", arrivalAt: "2026-12-08T03:35", notes: "" });
+    expect(res.rows[0].cells).toMatchObject({ lastName: "Raman", hotelName: "Sea Breeze, Kovalam", extraBed: "yes", invitations: "mehendi, all", arrivalAt: "2026-12-08T03:35", notes: "" });
   });
 
   it("columns past the last one are counted and left out; quoted cells are unquoted", () => {

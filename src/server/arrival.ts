@@ -27,6 +27,7 @@ export const memberOf = (r: MemberRow): PartyMember => {
     partyName: r.partyName,
     arrival,
     arrivalSelfArranged: !arrival && !!r.arrivalSelfArranged,
+    arrivalUpdatedAt: r.arrivalUpdatedAt ? r.arrivalUpdatedAt.toISOString() : null,
   };
 };
 

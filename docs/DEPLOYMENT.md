@@ -93,19 +93,24 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
   spaces, hyphens, apostrophes and accents. A guest is found by (last name, last 4 digits): existing guests are
   updated, new ones created.
-- `role`: `guest` (default) or `admin`. `tags`: e.g. `family`, `mehendi` — events with an audience are only shown /
-  pushed to guests with a matching tag. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
+- `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
+- `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
+  `all` (everything), `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),
+  `social-mixer`, `mehendi`. Several are fine (`mehendi; marriage` in a spreadsheet cell, a list in JSON). A guest with
+  **no invitation** sees the **reception only**. Unknown keys are an error on that row (nothing is saved). The old
+  name `tags` (parameter / column header) is still accepted. To add or rename an invitation, edit
+  `content/invitations.json` (and redeploy); then tick it on events in **Admin → Events**.
 - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
   matter; a different capitalisation is saved with the existing party's spelling, and the preview marks names that
   start a **new party** so typos stand out); once one member enters their flight or says they'll make their own way,
   the whole party counts as done. `partySize`: 1–50.
-- Arrival (usually entered by guests themselves on the Travel page, but you can set it too): `arrivalFlight` (e.g.
+- Arrival (usually entered by guests themselves on the Getting There page, but you can set it too): `arrivalFlight` (e.g.
   `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
   (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
   "own way" and vice versa; `-` in `arrivalFlight` clears the arrival.
@@ -138,7 +143,7 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
    curl -sS https://muru-soko-wedsite.vercel.app/api/admin/guests/upsert \
      -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
      -d '{"dryRun": true, "guests": [
-           {"firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "tags": ["family"],
+           {"firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "invitations": ["mehendi", "marriage"],
             "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214"},
            {"lastName": "Guest", "phone": "0000", "roomNumber": null}
          ]}'
@@ -150,6 +155,36 @@ firstName  lastName  phone  role  tags  hotelName  stayingOnProperty  roomNumber
    response is `400` and nothing is saved. Up to 500 guests per request.
 
 Wrong or revoked tokens get `401` (and count towards the login rate limit), a token whose admin was demoted gets `403`.
+
+### Parties with more than one room
+
+A party (everyone with the same `partyName`) can have several rooms — e.g. the son's family in one room and his parents
+in another. Rooms are set **per party** with their own procedure, `POST /api/admin/parties/rooms` (same admin login or
+API token, same preview-then-apply rule). In the admin site: **Admin → Guests → By party → Edit rooms** (or **Add
+rooms**) on the party's card → fill one block per room → **Preview changes** → **Save rooms**.
+
+```bash
+curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"dryRun": true, "parties": [
+        {"partyName": "The Sharma family", "rooms": [
+          {"roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true},
+          {"occupants": "Parents: Raghavan & Lakshmi", "people": 2, "notes": "Ground floor"}
+        ]}
+      ]}'
+```
+
+- `rooms` is the party's **whole** room list, in the order guests see it; sending it again replaces the list, `[]`
+  removes all rooms. Fields (all optional): `roomNumber` (leave out = "Room to be assigned"), `occupants` (who's in it,
+  free text), `people`, `extraBed` (true/false), and only if different from the party's: `hotelName`, `checkIn`,
+  `checkOut` (`YYYY-MM-DD`), plus `notes`.
+- `partyName` must match an existing party (case doesn't matter) — a typo is an error, nothing is created.
+- The response shows each party's room changes (`add` / `update` with `from` → `to` / `remove` / `unchanged`) and a
+  `summary`. If it looks right, send the **same body without `dryRun`**. All-or-nothing: any party in error → `400`,
+  nothing saved. `GET /api/admin/parties/rooms` lists every party's rooms.
+- Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
+  room number, else by their first name in "who's in it"). Parties without rooms keep showing each guest's own room as
+  before; notes like "3 adults, 2 rooms" are not read automatically.
 Don't insert rows straight into the `guests` table (e.g. a Supabase dashboard upload): the login columns
 `last_name_normalized` and `phone_last4` are computed by the procedure, and guests without them can't sign in.
 
@@ -175,8 +210,11 @@ sends a push and an inbox message, linking to the arrival form, **only** to thos
 with an API token: `POST /api/admin/notify/arrival-reminder` with `{"dryRun": true}` to preview, then `{}` (or
 `{"title": "…", "body": "…"}`) to send.
 
-Admins can send a message to everyone from **Admin → Notify**; creating/editing an event with
-"notify guests" ticked pushes an update to that event's audience. Phones that uninstalled the app or revoked
+Admins send messages from **Admin → Notify** by ticking which invitations get it (exact match on the guests' own
+invitations — ticking "Mehendi" does *not* include guests invited to "Everything"; "No invitation set" reaches guests
+without one). Nothing can be sent until at least one is ticked; the form shows how many guests it reaches. Creating /
+editing an event with "notify guests" ticked pushes an update to everyone who can see that event, and automatic
+reminders go to the same people. Phones that uninstalled the app or revoked
 permission are cleaned up automatically.
 
 ## 8. Local development

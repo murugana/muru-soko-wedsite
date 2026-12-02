@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
-import { arrivalLine, missingArrivalParties, partyLabel } from "@/lib/arrival";
+import { arrivalLine, missingArrivalParties, partyKey, partyLabel } from "@/lib/arrival";
 import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type PartyGroup } from "@/lib/guest-groups";
-import type { GuestRecord } from "@/lib/types";
+import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_LABEL, NO_INVITATION_NOTE, unknownInvitations, type Invitation } from "@/lib/invitations";
+import type { GuestRecord, PartyRoom } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
+import { PartyRooms } from "./PartyRooms";
 
 const devicesLabel = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
@@ -17,20 +19,26 @@ const devicesLabel = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
  */
 export function GuestList({
   guests,
+  invitations = INVITATIONS,
   timeZone = "Asia/Kolkata",
   onEdit,
   onRemoved,
   reminderDefaults,
+  partyRooms = {},
 }: {
   guests: GuestRecord[];
+  /** The invitation list (content/invitations.json): labels for the chips and the Invitation filter. */
+  invitations?: readonly Invitation[];
   timeZone?: string;
   onEdit?: (g: GuestRecord) => void;
   onRemoved?: (g: GuestRecord) => void;
   reminderDefaults?: ReminderDefaults;
+  /** Every party's rooms by party key (party rooms); shown and edited in the "By party" view. */
+  partyRooms?: Record<string, PartyRoom[]>;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<GuestFilters>({ query: "", onlyMissingArrival: false, onlyNoDevices: false });
+  const [filters, setFilters] = useState<GuestFilters>({ query: "", onlyMissingArrival: false, onlyNoDevices: false, invitation: "" });
   const [view, setView] = useState<"guests" | "parties">("guests");
 
   const missing = useMemo(() => missingArrivalParties(guests), [guests]);
@@ -53,7 +61,7 @@ export function GuestList({
   }
 
   const missingGuests = missing.reduce((n, p) => n + p.guests.length, 0);
-  const filtered = filters.query.trim() !== "" || filters.onlyMissingArrival || filters.onlyNoDevices;
+  const filtered = filters.query.trim() !== "" || filters.onlyMissingArrival || filters.onlyNoDevices || !!filters.invitation;
 
   return (
     <div className="grid gap-4">
@@ -88,6 +96,18 @@ export function GuestList({
             <input type="checkbox" checked={filters.onlyNoDevices} onChange={(e) => setFilter("onlyNoDevices", e.target.checked)} />
             Show only guests with no devices
           </label>
+          <label className="field">
+            <span className="sr-only">Invitation</span>
+            <select className="input py-1" aria-label="Invitation" value={filters.invitation ?? ""} onChange={(e) => setFilter("invitation", e.target.value)}>
+              <option value="">Any invitation</option>
+              {invitations.map((i) => (
+                <option key={i.key} value={i.key}>
+                  {i.label}
+                </option>
+              ))}
+              <option value={NO_INVITATION}>{NO_INVITATION_LABEL}</option>
+            </select>
+          </label>
         </div>
         <div role="group" aria-label="View" className="flex flex-wrap gap-2">
           <button type="button" className={`btn btn-sm ${view === "guests" ? "btn-gold" : "btn-outline"}`} aria-pressed={view === "guests"} onClick={() => setView("guests")}>
@@ -120,12 +140,12 @@ export function GuestList({
                   </p>
                   <p className="text-sm text-ink-soft">
                     <span className="tabular-nums">{g.phone}</span>
-                    {g.tags.length ? ` · ${g.tags.join(", ")}` : ""}
                     {g.accommodation.hotelName ? ` · ${g.accommodation.hotelName}` : ""}
                     {g.accommodation.roomNumber ? ` #${g.accommodation.roomNumber}` : ""}
                     {` · ${devicesLabel(g.pushSubscriptions)}`}
                     {g.lastLoginAt ? " · signed in" : ""}
                   </p>
+                  <InvitationChips guest={g} invitations={invitations} />
                   {party || g.accommodation.extraBed ? (
                     <p className="text-sm text-ink-soft">
                       {party ? `Party: ${party}` : ""}
@@ -160,7 +180,7 @@ export function GuestList({
         <ul className="grid gap-4" aria-label="Parties">
           {groups.length === 0 ? <li className="card p-5 text-ink-soft italic">{filtered ? "No parties match." : "No guests yet."}</li> : null}
           {groups.map((p) => (
-            <PartyCard key={p.key} party={p} onEdit={onEdit} />
+            <PartyCard key={p.key} party={p} onEdit={onEdit} invitations={invitations} rooms={(p.partyName && partyRooms[partyKey(p.partyName)!]) || []} />
           ))}
         </ul>
       )}
@@ -168,12 +188,12 @@ export function GuestList({
   );
 }
 
-/** One party in the "By party" view: members, size vs. members on the list, extra beds, arrival, notifications. */
-function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: GuestRecord) => void }) {
+/** One party in the "By party" view: members, size vs. members on the list, extra beds, rooms, arrival, notifications. */
+function PartyCard({ party: p, onEdit, invitations, rooms }: { party: PartyGroup; onEdit?: (g: GuestRecord) => void; invitations: readonly Invitation[]; rooms: PartyRoom[] }) {
   const title = p.partyName ?? `${p.members[0].firstName} ${p.members[0].lastName}`;
   const n = p.members.length;
   return (
-    <li className="card p-4 sm:p-5" data-testid="party-group" data-party={p.partyName ?? ""} data-arrival={p.arrival.status}>
+    <li className="card p-4 sm:p-5" data-testid="party-group" data-party={p.partyName ?? ""} data-arrival={p.arrival.status} data-rooms={rooms.length}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xl">
           {title}
@@ -192,6 +212,7 @@ function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: Guest
               {m.firstName} {m.lastName}
               <span className="text-ink-soft"> · {devicesLabel(m.pushSubscriptions)}</span>
               {m.accommodation.extraBed ? <span className="text-ink-soft"> · extra bed</span> : null}
+              <InvitationChips guest={m} invitations={invitations} />
             </span>
             {onEdit ? (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => onEdit(m)} aria-label={`Edit ${m.firstName} ${m.lastName}`}>
@@ -201,6 +222,7 @@ function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: Guest
           </li>
         ))}
       </ul>
+      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} /> : null}
       <p className={`mt-2 text-sm ${p.arrival.status === "missing" ? "text-ink-soft italic" : "text-ink-soft"}`} data-testid="party-arrival">
         {p.arrival.text}
       </p>
@@ -209,5 +231,36 @@ function PartyCard({ party: p, onEdit }: { party: PartyGroup; onEdit?: (g: Guest
         {p.extraBeds ? ` · Extra bed${p.extraBeds === 1 ? "" : `s: ${p.extraBeds}`}` : ""}
       </p>
     </li>
+  );
+}
+
+/**
+ * A guest's invitations as chips (labels; the key in the tooltip). No invitation → "No invitation set → reception
+ * only". Keys that are not on the invitation list (old free-form tags) are flagged: they are ignored.
+ */
+function InvitationChips({ guest, invitations }: { guest: Pick<GuestRecord, "invitations">; invitations: readonly Invitation[] }) {
+  const keys = invitations.map((i) => i.key);
+  const known = knownInvitations(guest.invitations, keys);
+  const unknown = unknownInvitations(guest.invitations, keys);
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-1 text-sm" data-testid="guest-invitations" data-invitations={known.join(",")}>
+      <span className="sr-only">Invitation: </span>
+      {hasNoInvitation(guest.invitations) ? (
+        <span className="chip" data-testid="invitation-chip" data-invitation={NO_INVITATION}>
+          {NO_INVITATION_NOTE}
+        </span>
+      ) : (
+        known.map((k) => (
+          <span key={k} className="chip" data-testid="invitation-chip" data-invitation={k} title={k}>
+            {invitationLabel(k, invitations)}
+          </span>
+        ))
+      )}
+      {unknown.map((k) => (
+        <span key={k} className="chip chip-logistics" title="Not on the invitation list — ignored. Edit the guest to remove it.">
+          {k} (not an invitation)
+        </span>
+      ))}
+    </span>
   );
 }
