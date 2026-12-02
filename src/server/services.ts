@@ -12,10 +12,11 @@ import { listGuestsDb } from "./guests";
 import { listHotelsDb } from "./hotels";
 import { listAllNotifications, listNotificationsForGuest } from "./notifications";
 import { cached } from "./cache";
+import { effectiveInvitations, knownInvitations } from "@/lib/invitations";
 
-/** Cache id for audience-filtered data: guests with the same role and tags see the same list. */
-export function audienceKey(guest: Pick<GuestProfile, "role" | "tags">): string {
-  return `${guest.role}|${[...guest.tags].map((t) => t.toLowerCase()).sort().join(",")}`;
+/** Cache id for invitation-filtered events: guests with the same role and effective invitations see the same list. */
+export function audienceKey(guest: Pick<GuestProfile, "role" | "invitations">): string {
+  return `${guest.role}|${[...effectiveInvitations(guest.invitations)].sort().join(",")}`;
 }
 
 /**
@@ -28,7 +29,7 @@ export const getCurrentGuest = perRequest(async (): Promise<GuestProfile | null>
   return getGuestFromCookieValue(store.get(SESSION_COOKIE)?.value);
 });
 
-/** Published events visible to this guest (audience-filtered), sorted by startsAt asc. Admins see all published. */
+/** Published events this guest is invited to, sorted by startsAt asc. Admins see all published. */
 export async function listEventsForGuest(guest: GuestProfile): Promise<WeddingEvent[]> {
   return cached("guestEvents", audienceKey(guest), () => listEventsForGuestDb(guest));
 }
@@ -59,7 +60,7 @@ export async function listHotels(): Promise<HotelRecord[]> {
 export async function listNotifications(limit = 50, guest?: GuestProfile): Promise<BroadcastNotification[]> {
   return guest
     ? // Per guest: notifications can be addressed to specific guests (recipient_guest_ids), not only by audience.
-      cached("guestNotifications", `${guest.id}|${audienceKey(guest)}|${limit}`, () => listNotificationsForGuest(guest, limit))
+      cached("guestNotifications", `${guest.id}|${guest.role}|${knownInvitations(guest.invitations).join(",")}|${limit}`, () => listNotificationsForGuest(guest, limit))
     : cached("allNotifications", String(limit), () => listAllNotifications(limit));
 }
 

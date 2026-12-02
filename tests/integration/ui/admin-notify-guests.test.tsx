@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GuestForm, GuestList } from "@/components/admin/GuestAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
-import { buildAudienceOptions } from "@/lib/admin-forms";
+import { buildInvitationOptions } from "@/lib/admin-forms";
 import type { GuestRecord } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
@@ -17,130 +17,96 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("NotifyForm", () => {
-  it("posts title/body/url and shows the recipient count", async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ notification: { id: "n1", recipients: 12 } }), { status: 200 }),
-    );
-    const user = userEvent.setup();
-    render(<NotifyForm />);
-    await user.type(screen.getByLabelText("Title"), "Shuttle update");
-    await user.type(screen.getByLabelText("Message"), "Buses leave at 6:15 PM");
-    await user.type(screen.getByLabelText(/Link/), "/transport");
-    await user.click(screen.getByRole("button", { name: "Send to all guests" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Sent to 12 devices.");
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/admin/notify");
-    expect(JSON.parse(init.body)).toEqual({ title: "Shuttle update", body: "Buses leave at 6:15 PM", url: "/transport" });
-    expect(nav.refresh).toHaveBeenCalled();
-  });
-
-  it("omits url when empty and validates", async () => {
-    const user = userEvent.setup();
-    render(<NotifyForm />);
-    await user.click(screen.getByRole("button", { name: "Send to all guests" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/title and a message/);
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ notification: { recipients: 1 } }), { status: 200 }));
-    await user.type(screen.getByLabelText("Title"), "Hi");
-    await user.type(screen.getByLabelText("Message"), "Hello");
-    await user.click(screen.getByRole("button", { name: "Send to all guests" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Hi", body: "Hello" });
-  });
-});
-
-describe("NotifyForm audience", () => {
-  const manyTags = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
-  const options = buildAudienceOptions([
-    { role: "guest", tags: ["mehendi", "family"] },
-    { role: "guest", tags: ["mehendi"] },
-    { role: "guest", tags: ["family"] },
-    { role: "guest", tags: [] },
-    { role: "admin", tags: [] },
+  const options = buildInvitationOptions([
+    { role: "guest", invitations: ["mehendi", "marriage"] },
+    { role: "guest", invitations: ["mehendi"] },
+    { role: "guest", invitations: ["marriage"] },
+    { role: "guest", invitations: ["all"] },
+    { role: "guest", invitations: [] },
+    { role: "admin", invitations: ["all"] },
   ]);
+  const send = () => screen.getByRole("button", { name: /^Send/ });
 
-  it("offers Everyone plus every guest tag with counts, and sends to the ticked tags", async () => {
+  it("offers every invitation (incl. all) + “No invitation set” with exact counts; Send stays disabled until one is ticked", async () => {
+    render(<NotifyForm invitationOptions={options} />);
+    const group = screen.getByRole("group", { name: "Send to" });
+    expect(within(group).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
+      "Everything (1 guest)",
+      "Wedding + reception (2 guests)",
+      "Reception only (0 guests)",
+      "Resort events (mixer, games…) (0 guests)",
+      "Social mixer (0 guests)",
+      "Mehendi (2 guests)",
+      "No invitation set (1 guest)",
+    ]);
+    expect(within(group).getAllByRole("checkbox").every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    expect(group).toHaveAccessibleDescription(/Tick at least one invitation to send to/);
+    expect(send()).toBeDisabled();
+    expect(send()).toHaveTextContent("Send");
+  });
+
+  it("shows the recipient count before sending and sends to the ticked invitations", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ notification: { id: "n1", recipients: 3 } }), { status: 200 }));
     const user = userEvent.setup();
-    render(<NotifyForm audienceOptions={options} />);
+    render(<NotifyForm invitationOptions={options} />);
     const group = screen.getByRole("group", { name: "Send to" });
-    expect(within(group).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
-    expect(within(group).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
-      "family (2 guests)",
-      "mehendi (2 guests)",
-    ]);
-    expect(within(group).queryByLabelText("Find a tag")).toBeNull();
-    expect(group).toHaveAccessibleDescription(/Reaches 4 guests\..*Guests tab/);
-
     await user.type(screen.getByLabelText("Title"), "Mehendi tonight");
     await user.type(screen.getByLabelText("Message"), "4 PM on the lawn");
-    await user.click(within(group).getByRole("checkbox", { name: "mehendi (2 guests)" }));
-    expect(within(group).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
-    expect(screen.getByTestId("notify-audience-reach")).toHaveTextContent("Reaches 2 guests tagged mehendi.");
-    await user.click(within(group).getByRole("checkbox", { name: "family (2 guests)" }));
-    expect(screen.getByTestId("notify-audience-reach")).toHaveTextContent("Reaches 3 guests tagged mehendi or family.");
-    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Sent to 3 devices (guests tagged mehendi or family).");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Mehendi tonight", body: "4 PM on the lawn", audience: ["mehendi", "family"] });
-    // Back to Everyone after sending.
-    expect(within(group).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Send to all guests" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Link/), "/#event-mehendi");
+    await user.click(within(group).getByRole("checkbox", { name: "Mehendi (2 guests)" }));
+    // Exact match: the "all" guest is not included.
+    expect(screen.getByTestId("notify-invitation-reach")).toHaveTextContent("Reaches 2 guests.");
+    expect(send()).toHaveTextContent("Send to 2 guests");
+    await user.click(within(group).getByRole("checkbox", { name: "No invitation set (1 guest)" }));
+    expect(screen.getByTestId("notify-invitation-reach")).toHaveTextContent("Reaches 3 guests.");
+    await user.click(send());
+    expect(await screen.findByRole("status")).toHaveTextContent("Sent to 3 devices (Mehendi or No invitation set).");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/admin/notify");
+    expect(JSON.parse(init.body)).toEqual({ title: "Mehendi tonight", body: "4 PM on the lawn", url: "/#event-mehendi", audience: ["mehendi", "none"] });
+    expect(nav.refresh).toHaveBeenCalled();
+    // Cleared after sending: nothing ticked, Send disabled again.
+    expect(within(group).getAllByRole("checkbox").every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    expect(send()).toBeDisabled();
   });
 
-  it("needs a tag in 'Only guests with these tags' mode; Everyone clears the ticks", async () => {
+  it("validates the title and message; unticking everything disables Send again", async () => {
     const user = userEvent.setup();
-    render(<NotifyForm audienceOptions={options} />);
+    render(<NotifyForm invitationOptions={options} />);
+    await user.click(screen.getByRole("checkbox", { name: "Everything (1 guest)" }));
+    await user.click(send());
+    expect(screen.getByRole("alert")).toHaveTextContent(/title and a message/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: "Everything (1 guest)" }));
+    expect(send()).toBeDisabled();
     await user.type(screen.getByLabelText("Title"), "Hi");
     await user.type(screen.getByLabelText("Message"), "Hello");
-    await user.click(screen.getByRole("radio", { name: "Only guests with these tags" }));
-    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Please choose who to send it to.");
-    expect(screen.getByText("Choose at least one tag, or Everyone")).toBeInTheDocument();
+    await user.click(send()); // disabled: nothing happens
     expect(fetchMock).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("checkbox", { name: "family (2 guests)" }));
-    await user.click(screen.getByRole("radio", { name: "Everyone (4 guests)" }));
-    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).not.toBeChecked();
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ notification: { recipients: 5 } }), { status: 200 }));
-    await user.click(screen.getByRole("button", { name: "Send to all guests" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Hi", body: "Hello" });
   });
 
-  it("shows the API's message for a tag nobody has", async () => {
+  it("shows the API's message on a 400", async () => {
     fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: "Invalid input", issues: { audience: "No guest has the tag “mehendi”." } }), { status: 400 }),
+      new Response(JSON.stringify({ error: "Choose who to send it to", issues: { audience: "Pick at least one invitation" } }), { status: 400 }),
     );
     const user = userEvent.setup();
-    render(<NotifyForm audienceOptions={options} />);
+    render(<NotifyForm invitationOptions={options} />);
     await user.type(screen.getByLabelText("Title"), "Hi");
     await user.type(screen.getByLabelText("Message"), "Hello");
-    await user.click(screen.getByRole("checkbox", { name: "mehendi (2 guests)" }));
-    await user.click(screen.getByRole("button", { name: "Send to selected guests" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid input — No guest has the tag “mehendi”.");
+    await user.click(screen.getByRole("checkbox", { name: "Mehendi (2 guests)" }));
+    await user.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose who to send it to — Pick at least one invitation");
   });
 
-  it("filters a long tag list, keeping ticked tags visible", async () => {
+  it("is keyboard usable (Tab to the invitations, Space ticks)", async () => {
     const user = userEvent.setup();
-    render(<NotifyForm audienceOptions={buildAudienceOptions([...manyTags, "mehendi"].map((t) => ({ role: "guest" as const, tags: [t] })))} />);
-    await user.click(screen.getByRole("checkbox", { name: "alpha (1 guest)" }));
-    await user.type(screen.getByLabelText("Find a tag"), "meh");
-    expect(screen.getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["alpha", "mehendi"]);
-    await user.clear(screen.getByLabelText("Find a tag"));
-    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
-    await user.click(screen.getByRole("checkbox", { name: "alpha (1 guest)" }));
-    await user.type(screen.getByLabelText("Find a tag"), "zzz");
-    expect(screen.getByText("No tag matches “zzz”.")).toBeInTheDocument();
-  });
-
-  it("is keyboard usable (Tab to the tags, Space ticks)", async () => {
-    const user = userEvent.setup();
-    render(<NotifyForm audienceOptions={options} />);
-    screen.getByRole("radio", { name: "Everyone (4 guests)" }).focus();
-    await user.tab(); // the radio group is one tab stop, so Tab lands on the first tag
-    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).toHaveFocus();
+    render(<NotifyForm invitationOptions={options} />);
+    screen.getByLabelText(/Link/).focus();
+    await user.tab();
+    expect(screen.getByRole("checkbox", { name: "Everything (1 guest)" })).toHaveFocus();
     await user.keyboard(" ");
-    expect(screen.getByRole("checkbox", { name: "family (2 guests)" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Everything (1 guest)" })).toBeChecked();
+    expect(send()).toBeEnabled();
   });
 });
 
@@ -155,7 +121,10 @@ describe("GuestForm", () => {
     await user.type(screen.getByLabelText("First name"), "Asha");
     await user.type(screen.getByLabelText("Last name"), "Raman");
     await user.type(screen.getByLabelText(/^Phone/), "+91 98400 12345");
-    await user.type(screen.getByLabelText(/^Tags/), "family");
+    const invitation = screen.getByRole("group", { name: "Invitation" });
+    expect(invitation).toHaveAccessibleDescription(/No invitation set → reception only/);
+    await user.click(within(invitation).getByRole("checkbox", { name: "Mehendi" }));
+    await user.click(within(invitation).getByRole("checkbox", { name: "Wedding + reception" }));
     await user.type(screen.getByLabelText("Hotel"), "Nearby Hotel, ECR");
     await user.click(screen.getByLabelText("Staying at the resort"));
     await user.click(screen.getByRole("button", { name: "Add guest" }));
@@ -163,7 +132,7 @@ describe("GuestForm", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/admin/guests/upsert");
     expect(JSON.parse(init.body)).toEqual({
-      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", tags: ["family"], hotelName: "Nearby Hotel, ECR" }],
+      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["marriage", "mehendi"], hotelName: "Nearby Hotel, ECR" }],
     });
     expect(nav.refresh).toHaveBeenCalled();
   });
@@ -194,7 +163,7 @@ describe("GuestList", () => {
       firstName: "Asha",
       lastName: "Raman",
       role: "guest",
-      tags: ["family"],
+      invitations: ["mehendi", "marriage", "family"],
       partyName: "The Raman family",
       partySize: 3,
       accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: true, notes: null },
@@ -210,7 +179,7 @@ describe("GuestList", () => {
       firstName: "Ben",
       lastName: "Lee",
       role: "admin",
-      tags: [],
+      invitations: [],
       partyName: null,
       partySize: null,
       accommodation: { hotelName: null, stayingOnProperty: false, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
@@ -230,6 +199,40 @@ describe("GuestList", () => {
     await user.type(screen.getByPlaceholderText("Search guests"), "lee");
     expect(screen.queryByText(/Asha Raman/)).not.toBeInTheDocument();
     expect(screen.getByText(/Ben Lee/)).toBeInTheDocument();
+  });
+
+  it("shows each guest's invitations as chips, flags old tags, and says when there is none", () => {
+    render(<GuestList guests={guests} />);
+    const [asha, ben] = screen.getAllByTestId("guest-invitations");
+    expect(within(asha).getAllByTestId("invitation-chip").map((c) => c.textContent)).toEqual(["Wedding + reception", "Mehendi"]);
+    expect(asha).toHaveTextContent("family (not an invitation)");
+    expect(within(ben).getByTestId("invitation-chip")).toHaveTextContent("No invitation set → reception only");
+  });
+
+  it("filters by invitation (exact, “No invitation set”) and searches invitation names", async () => {
+    const user = userEvent.setup();
+    render(<GuestList guests={guests} />);
+    const list = screen.getByRole("list", { name: "Guest list" });
+    await user.selectOptions(screen.getByLabelText("Invitation"), "mehendi");
+    expect(within(list).getByText(/Asha Raman/)).toBeInTheDocument();
+    expect(within(list).queryByText(/Ben Lee/)).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Invitation"), "none");
+    expect(within(list).queryByText(/Asha Raman/)).toBeNull();
+    expect(within(list).getByText(/Ben Lee/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Invitation"), "all");
+    expect(within(list).getByText("No guests match.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Invitation"), "");
+    await user.type(screen.getByPlaceholderText("Search guests"), "wedding + reception");
+    expect(within(list).getByText(/Asha Raman/)).toBeInTheDocument();
+    expect(within(list).queryByText(/Ben Lee/)).toBeNull();
+  });
+
+  it("the By party view shows invitations too", async () => {
+    const user = userEvent.setup();
+    render(<GuestList guests={guests} />);
+    await user.click(screen.getByRole("button", { name: "By party" }));
+    const card = screen.getAllByTestId("party-group").find((c) => c.getAttribute("data-party") === "The Raman family")!;
+    expect(within(card).getByTestId("guest-invitations")).toHaveAttribute("data-invitations", "marriage,mehendi");
   });
 
   it("deletes a guest after confirmation", async () => {

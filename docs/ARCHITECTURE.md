@@ -22,6 +22,7 @@ Everything a couple/organiser would edit lives in **`content/`** — never hard-
 ```
 content/
   site.json              couple names, dates, venue, transport coordinator, donation link, timezones
+  invitations.json       the invitation list, in order: { key, label, description, extendsDates? } (see Invitations)
   pages/*.md             menu pages (frontmatter: title, summary, order) — travel, accommodation,
                          packing, activities, gifts, transport
   seed/events.json       initial events, loaded into the DB by `npm run db:seed` (afterwards events are
@@ -76,8 +77,8 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
 | `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
 | `GET /api/admin/events` | admin | → `{ events }` (all) |
-| `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }` |
-| `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`) |
+| `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }`; `400` (`issues.audience`) when `audience` is missing / empty ("Choose at least one invitation"), holds `all`, or a key that isn't an invitation |
+| `PATCH /api/admin/events/:id` | admin | `Partial<EventInput> & { notify?: boolean }` → `{ event }` (changing `startsAt` or `reminderMinutesBefore` resets `reminderSentAt`; `audience` follows the same rules as on create) |
 | `DELETE /api/admin/events/:id` | admin | → `204` |
 | `GET /api/admin/guests` | admin | → `{ guests: GuestRecord[] }` |
 | `POST /api/admin/guests/upsert` | admin / token | **The guest procedure.** `{ guests: GuestUpsertInput[] (1–500), dryRun?: boolean }` → `GuestUpsertResponse`; `200`, or `400` (nothing saved) when a row has errors and it wasn't a dry run. See below |
@@ -91,7 +92,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
 | `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
-| `POST /api/admin/notify` | admin | `{ title, body, url?, audience?: string[] }` → `{ notification: BroadcastNotification }`. `audience` = guest tags (omitted / `[]` = everyone); push goes to guests carrying any of the tags (+ admins) and the inbox entry is audience-filtered. `400` (`issues.audience`) if it isn't a list of tags or a tag is on no guest |
+| `POST /api/admin/notify` | admin | `{ title, body, url?, audience: string[] }` → `{ notification: BroadcastNotification }`. `audience` = invitation keys, **required, at least one** (no implicit "everyone"), plus `none` for guests with no invitation set. Exact match on each guest's own keys (`mehendi` does not include `all` holders); push goes to those guests (+ admins) and only their inboxes show it. `400` (`issues.audience`) when it is missing / empty ("Pick at least one invitation …") or holds a key that isn't an invitation |
 | `POST /api/admin/notify/arrival-reminder` | admin / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
@@ -107,7 +108,7 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 ```jsonc
 // POST /api/admin/guests/upsert
 { "dryRun": true, "guests": [
-  { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "tags": ["family"],
+  { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "invitations": ["mehendi", "marriage"],
     "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214" },
   { "lastName": "Guest", "phone": "0000", "roomNumber": null }
 ] }
@@ -123,7 +124,8 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 ```
 
 - **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
-  (`guest`/`admin`), `tags` (string[]), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
+  (`guest`/`admin`), `invitations` (string[] of keys from `content/invitations.json`; a key not on the list is a
+  per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
   `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, `arrivalFlight`, `arrivalAt`,
   `arrivalSelfArranged`, and optional `id`.
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
@@ -140,8 +142,9 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 - **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
-- **Fields**: omitted = unchanged (a new guest gets the default: role guest, no tags, `false`, empty); `null` = clear.
-  `firstName` is required for a new guest. Tags are lower-cased and de-duplicated.
+- **Fields**: omitted = unchanged (a new guest gets the default: role guest, no invitation, `false`, empty); `null` =
+  clear. `firstName` is required for a new guest. Invitations are lower-cased and de-duplicated. The single-guest
+  routes (`POST /api/admin/guests`, `PATCH /api/admin/guests/:id`) take `invitations` too (alias `tags`).
 - **Results**: `action` = `create` | `update` | `unchanged` | `error`; `changes` lists only fields that really change
   (`from` → `to`); `errors` maps field → message (`_` = the row). Rows of one request that share a login key (or
   target the same guest) → `error` on the later row.
@@ -184,16 +187,38 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
-  party "Guest" of 1). The party name/size are only filled in where still empty, so admin edits stick.
-- **Audience**: event/notification visible if `audience` is empty or shares a tag with the guest. Admins see all
-  (except notifications addressed to specific other guests via `recipient_guest_ids`, see **Arrival reminder**).
-  Admins pick audiences from the tags that exist on guests (Audience / "Send to" pickers in `/admin`); a new tag is
-  created by tagging guests (Guests tab or the upsert procedure).
-  Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
-  not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
-- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
-  invite-only event (non-empty audience) the guest can see — Mehendi invitees get "December 8 – 10, 2026", everyone
-  else the couple's own `dates.display`. Open events don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
+  party "Guest" of 1), both invited to `all`. The party name/size and invitations are only filled in where still empty,
+  so admin edits stick. (`scripts/seed.ts` honours `SEED_GUEST_INVITATIONS` to set the Guest's invitations — the e2e
+  server uses it, see docs/TESTING.md.)
+- **Invitations** (replace the old free-form tags; rules in `src/lib/invitations.ts`, applied by `src/server/audience.ts`):
+  - The list lives in `content/invitations.json` (ordered `{ key, label, description, extendsDates? }`): `all`
+    ("Everything"), `marriage` ("Wedding + reception"), `reception` ("Reception only"), `resort-events` ("Resort events
+    (mixer, games…)"), `social-mixer`, `mehendi`. `all` and `reception` must exist; `none` and `admin-test` are
+    reserved. Server code reads it via `INVITATIONS` (bundled), pages via `getInvitations()` (`src/lib/content.ts`).
+  - **Guests** hold zero or more keys (column `guests.tags`, `invitations` in the API and types). Their *effective*
+    invitations are their keys that are on the list; **no invitation → `["reception"]`** (keys no longer on the list,
+    e.g. old tags, are ignored and flagged in the admin list).
+  - **Events**: `events.audience` = the keys whose holders see it, **at least one** (no "everyone"; validated by the
+    API and the event form). `all` is implicit — never listed on events. **A guest sees an event iff their effective
+    invitations include `all` or share a key with its audience** (`canSeeEvent`). Admins see every event. Events with
+    the reserved audience `admin-test` (Admin → Test) are seen by admins only, not even `all` holders.
+    drizzle/0008 filled the empty ("everyone") audiences of existing events: welcome-mixer → resort-events +
+    social-mixer, beach-games → resort-events, muhurtham + wedding-lunch → marriage, reception → marriage + reception,
+    any other → marriage (safe default); an event's empty audience that still turns up (direct SQL) is seen only by
+    `all` holders and admins.
+  - Everything per event follows the event rule: schedule, featured event + countdown, `/api/events`, `.ics` downloads
+    (404 when not invited), the header dates, automatic reminders and event-update pushes (`guestIdsForEvent`), and
+    their inbox entries. The event cache key (`audienceKey`) is role + effective invitations.
+  - **Notifications** from Admin → Notify go to an explicit selection of keys (exact match on the guest's own keys,
+    `none` = guests with no invitation set; `guestIdsForInvitations`, admins always get a copy); the inbox shows a
+    broadcast by the same rule. Notifications recorded before invitations (empty audience) stay visible to everyone.
+    The arrival reminder uses `recipient_guest_ids` (unchanged).
+  - Admins see all events and every notification in their inbox (except notifications addressed to specific other
+    guests via `recipient_guest_ids`, see **Arrival reminder**).
+- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any event the
+  guest can see that is for an invitation marked `extendsDates` in `content/invitations.json` (the Mehendi) — Mehendi
+  invitees (and `all`) get "December 8 – 10, 2026", everyone else the couple's own `dates.display`. Other events (e.g.
+  the welcome mixer) don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
 - **Featured "next event" hero**: the soonest event among upcoming events (`endsAt ?? startsAt+2h` in the
   future), i.e. earliest `startsAt` — an event in progress stays featured until it ends. `CATEGORY_PRIORITY`
   only breaks exact start-time ties. Countdown targets its `startsAt`.
@@ -219,7 +244,10 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   the very top linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
   with Undo, or which party member answered.
 - **Admin Guests tab** (all from the cached `listGuests()`; helpers in `src/lib/guest-groups.ts`): each row's arrival
-  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet");
+  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet") and
+  invitations as chips (`guest-invitations`; "No invitation set → reception only"; keys not on the list flagged);
+  an **Invitation** filter (any / one key / "No invitation set", exact) and the search also matches invitation keys
+  and labels;
   "N parties haven't added arrival details" (`missingArrivalParties`) with **Remind missing guests**; "N of M guests have
   notifications on" (≥1 push subscription; every guest counts, test accounts included — they're deleted before launch);
   filters "Show only missing arrival" and "Show only guests with no devices" (combine with each other and the search,
@@ -264,7 +292,7 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   `ms_role` cookie (also set at login, cleared at logout) in sync so the static menu can show the Admin link.
   Authorization never relies on `ms_role`.
 - The header's date range is per guest (see **Guest dates** below) but lives in the static layout, so it comes from
-  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so tag/event edits
+  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so invitation/event edits
   show up), cleared at logout and by the proxy when there is no valid session. An inline script applies it before
   first paint; without the cookie the header shows `site.json` `dates.display`. Display only, never authorization.
 - Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,

@@ -1,4 +1,4 @@
-import { expect, loginViaApi, test, uid } from "./support/fixtures";
+import { E2E_EVENT_INVITATION, expect, loginViaApi, test, uid } from "./support/fixtures";
 import { E2E_ENV } from "./support/env";
 
 const auth = (secret: string) => ({ Authorization: `Bearer ${secret}` });
@@ -10,13 +10,13 @@ test.describe("cron reminders", () => {
     expect((await request.get("/api/cron/reminders", { headers: { Authorization: E2E_ENV.CRON_SECRET } })).status()).toBe(401);
   });
 
-  test("a due reminder is sent once and lands in the audience's inbox", async ({ page, request, makeGuest, createEvent }) => {
-    const g = await makeGuest();
+  test("a due reminder is sent once and lands in the inbox of guests invited to the event", async ({ page, request, makeGuest, createEvent }) => {
+    const g = await makeGuest({ invitations: [E2E_EVENT_INVITATION] });
     // Starts in 20 minutes with a 30-minute reminder → due right now (real server clock).
     const startsAt = new Date(Date.now() + 20 * 60_000).toISOString();
-    const ev = await createEvent({ title: `Haldi ${uid()}`, startsAt, reminderMinutesBefore: 30, audience: [g.tag], venueName: "Garden" });
+    const ev = await createEvent({ title: `Haldi ${uid()}`, startsAt, reminderMinutesBefore: 30, venueName: "Garden" }) // for E2E_EVENT_INVITATION;
     // A far-future reminder for the same audience must NOT be sent.
-    const later = await createEvent({ title: `Later ${uid()}`, startsAt: new Date(Date.now() + 5 * 3600_000).toISOString(), reminderMinutesBefore: 30, audience: [g.tag] });
+    const later = await createEvent({ title: `Later ${uid()}`, startsAt: new Date(Date.now() + 5 * 3600_000).toISOString(), reminderMinutesBefore: 30 });
 
     const first = await request.get("/api/cron/reminders", { headers: auth(E2E_ENV.CRON_SECRET) });
     expect(first.status()).toBe(200);
@@ -44,7 +44,7 @@ test.describe("cron reminders", () => {
     await expect(item).toBeVisible();
     await expect(item).toContainText("Reminder");
 
-    // The seeded Guest (not in the audience) does not get it.
+    // The seeded Guest (not invited to social-mixer events) does not get it.
     await page.context().clearCookies();
     await loginViaApi(page, "Guest");
     const guestInbox = (await (await page.request.get("/api/notifications")).json()).notifications as { title: string }[];

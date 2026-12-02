@@ -5,7 +5,7 @@
  * invite-only event outside the wedding dates (the Dec 8 Mehendi) should still see their own range there, so:
  * - the server computes the guest's date line (guestDatesDisplay in src/lib/events.ts) and stores it in the
  *   non-HttpOnly `ms_dates` cookie at login; the (dynamic) home page re-syncs it on every visit, so admin
- *   changes to tags/events show up; logout and the proxy (no valid session) clear it;
+ *   changes to invitations/events show up; logout and the proxy (no valid session) clear it;
  * - the header's <SiteDates> shows the cookie's text, falling back to content/site.json `dates.display`.
  * Display only — never used for authorization or to decide what data a guest gets.
  */

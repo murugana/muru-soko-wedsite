@@ -61,7 +61,7 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   lastName: "lastName",
   phone: "phone",
   role: "role",
-  tags: "tags",
+  invitations: "invitations",
   hotelName: "hotelName",
   stayingOnProperty: "stayingOnProperty",
   roomNumber: "roomNumber",
@@ -77,7 +77,7 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   arrivalSelfArranged: "arrivalSelfArranged",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
-  tags: [],
+  invitations: [],
   stayingOnProperty: false,
   extraBed: false,
   role: "guest",

@@ -26,7 +26,10 @@
     "startsAt": "2026-12-09T19:00:00+05:30",
     "endsAt": "2026-12-09T22:00:00+05:30",
     "dressCode": "Party wear",
-    "audience": [],
+    "audience": [
+      "resort-events",
+      "social-mixer"
+    ],
     "reminderMinutesBefore": 60
   },
   {
@@ -39,7 +42,9 @@
     "startsAt": "2026-12-09T15:00:00+05:30",
     "endsAt": "2026-12-09T18:00:00+05:30",
     "dressCode": "Sports / swimwear",
-    "audience": [],
+    "audience": [
+      "resort-events"
+    ],
     "reminderMinutesBefore": 30
   },
   {
@@ -52,7 +57,9 @@
     "startsAt": "2026-12-10T07:30:00+05:30",
     "endsAt": "2026-12-10T09:30:00+05:30",
     "dressCode": "Indian traditional",
-    "audience": [],
+    "audience": [
+      "marriage"
+    ],
     "reminderMinutesBefore": 90
   },
   {
@@ -65,7 +72,9 @@
     "startsAt": "2026-12-10T11:30:00+05:30",
     "endsAt": "2026-12-10T13:30:00+05:30",
     "dressCode": "Indian traditional",
-    "audience": [],
+    "audience": [
+      "marriage"
+    ],
     "reminderMinutesBefore": 15
   },
   {
@@ -80,7 +89,10 @@
     "startsAt": "2026-12-10T19:00:00+05:30",
     "endsAt": "2026-12-10T23:00:00+05:30",
     "dressCode": "Indo-western, Indian or Western formal",
-    "audience": [],
+    "audience": [
+      "marriage",
+      "reception"
+    ],
     "reminderMinutesBefore": 60
   }
 ]

@@ -106,9 +106,9 @@ describe("auth API", () => {
     const admin = await loginAs("Admin");
     const guestCookie = await loginAs("Guest", "0001");
     const guest = (await (await me(req("GET", "/api/me", { cookie: guestCookie }))).json()).guest;
-    await patchGuest(req("PATCH", "/x", { cookie: admin, body: { role: "admin", tags: ["family"] } }), ctx(guest.id));
+    await patchGuest(req("PATCH", "/x", { cookie: admin, body: { role: "admin", invitations: ["all"] } }), ctx(guest.id));
     const after = (await (await me(req("GET", "/api/me", { cookie: guestCookie }))).json()).guest;
     expect(after.role).toBe("admin");
-    expect(after.tags).toEqual(["family"]);
+    expect(after.invitations).toEqual(["all"]);
   });
 });

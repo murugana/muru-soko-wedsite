@@ -1,0 +1,33 @@
+[
+  {
+    "key": "all",
+    "label": "Everything",
+    "description": "Invited to every event, including the Mehendi and the resort events."
+  },
+  {
+    "key": "marriage",
+    "label": "Wedding + reception",
+    "description": "The wedding ceremony, the wedding lunch and the reception."
+  },
+  {
+    "key": "reception",
+    "label": "Reception only",
+    "description": "The reception. Guests with no invitation set get this."
+  },
+  {
+    "key": "resort-events",
+    "label": "Resort events (mixer, games…)",
+    "description": "The social mixer, the beach games and the other get-togethers at the resort."
+  },
+  {
+    "key": "social-mixer",
+    "label": "Social mixer",
+    "description": "The welcome mixer and social dinner."
+  },
+  {
+    "key": "mehendi",
+    "label": "Mehendi",
+    "description": "The Mehendi at the family home on December 8.",
+    "extendsDates": true
+  }
+]

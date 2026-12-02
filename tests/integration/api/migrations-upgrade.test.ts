@@ -125,3 +125,60 @@ describe("0005_party_and_arrival on existing data", () => {
     expect(await version()).toBeGreaterThan(before);
   });
 });
+
+describe("0008_invitations on existing data", () => {
+  it("fills empty event audiences by slug (others → marriage), leaves set audiences alone, and is safe to re-run", async () => {
+    const db = await dbAt("0007");
+    const ins = (slug: string, audience: string) =>
+      `insert into events (slug,title,category,venue_name,starts_at,audience) values ('${slug}','${slug}','wedding','Hall','2026-12-09T10:00:00Z',${audience})`;
+    await db.exec(
+      [
+        ins("mehendi", "array['mehendi']"),
+        ins("welcome-mixer", "'{}'"),
+        ins("beach-games", "'{}'"),
+        ins("muhurtham", "'{}'"),
+        ins("wedding-lunch", "'{}'"),
+        ins("reception", "'{}'"),
+        ins("haldi", "'{}'"),
+        ins("cousins-night", "array['family']"),
+      ].join(";"),
+    );
+    const before = await rows<{ updated_at: Date }>(db, "select updated_at from events where slug = 'mehendi'");
+    const file = migrations.find((f) => f.startsWith("0008"))!;
+    await apply(db, file);
+    const audiences = async () =>
+      Object.fromEntries((await rows<{ slug: string; audience: string[] }>(db, "select slug, audience from events")).map((r) => [r.slug, r.audience]));
+    const expected = {
+      mehendi: ["mehendi"],
+      "welcome-mixer": ["resort-events", "social-mixer"],
+      "beach-games": ["resort-events"],
+      muhurtham: ["marriage"],
+      "wedding-lunch": ["marriage"],
+      reception: ["marriage", "reception"],
+      haldi: ["marriage"], // any other event that was open to everyone: the safe default
+      "cousins-night": ["family"], // already had an audience: unchanged
+    };
+    expect(await audiences()).toEqual(expected);
+    expect(await rows(db, "select updated_at from events where slug = 'mehendi'")).toEqual(before);
+    // Running it again changes nothing (only empty audiences are touched).
+    await db.exec("update events set audience = array['reception'] where slug = 'reception'");
+    await apply(db, file);
+    expect(await audiences()).toEqual({ ...expected, reception: ["reception"] });
+    // Writes bump the events data version (cache invalidation) — the trigger from 0002 still applies.
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'events'"))[0].version);
+    const v = await version();
+    await db.exec(ins("new-open-event", "'{}'"));
+    await apply(db, file);
+    expect(await version()).toBeGreaterThan(v);
+    expect((await audiences())["new-open-event"]).toEqual(["marriage"]);
+  });
+
+  it("matches content/seed/events.json for a fresh database", async () => {
+    const seed = JSON.parse(fs.readFileSync(path.join(process.cwd(), "content/seed/events.json"), "utf8")) as { slug: string; audience: string[] }[];
+    const db = await dbAt("0007");
+    for (const e of seed) await db.query("insert into events (slug,title,category,venue_name,starts_at) values ($1,$1,'wedding','Hall',now())", [e.slug]);
+    await db.exec("update events set audience = array['mehendi'] where slug = 'mehendi'");
+    await apply(db, migrations.find((f) => f.startsWith("0008"))!);
+    for (const e of seed) expect((await rows<{ audience: string[] }>(db, `select audience from events where slug = '${e.slug}'`))[0].audience, e.slug).toEqual(e.audience);
+  });
+});

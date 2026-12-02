@@ -3,12 +3,12 @@ import { getSite } from "@/lib/content";
 import { guestDatesDisplay } from "@/lib/events";
 import { DATES_COOKIE, datesCookieValue } from "@/lib/site-dates";
 import type { GuestProfile, WeddingEvent } from "@/lib/types";
-import { TEST_AUDIENCE_TAG } from "./admin-tools";
+import { ADMIN_TEST_AUDIENCE, DATE_EXTENDING_INVITATIONS } from "@/lib/invitations";
 import { SESSION_MAX_AGE_SECONDS } from "./session-token";
 import { listEventsForGuest } from "./services";
 
-/** Admin "Test" tab events (private tag, scheduled around "now") never widen anyone's dates. */
-const isTestEvent = (e: Pick<WeddingEvent, "audience">) => e.audience.includes(TEST_AUDIENCE_TAG);
+/** Admin "Test" tab events (private audience, scheduled around "now") never widen anyone's dates. */
+const isTestEvent = (e: Pick<WeddingEvent, "audience">) => e.audience.includes(ADMIN_TEST_AUDIENCE);
 
 /** Date line from events the guest can see (as listed by listEventsForGuest). */
 export async function datesDisplayFor(events: readonly WeddingEvent[]): Promise<string> {
@@ -17,6 +17,7 @@ export async function datesDisplayFor(events: readonly WeddingEvent[]): Promise<
     events.filter((e) => !isTestEvent(e)),
     site.dates,
     site.timezone,
+    DATE_EXTENDING_INVITATIONS,
   );
 }
 

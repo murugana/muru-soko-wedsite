@@ -3,6 +3,14 @@ import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
 import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName, parseArrivalAt } from "@/lib/arrival";
 import siteJson from "../../content/site.json";
+import {
+  ADMIN_TEST_AUDIENCE,
+  ALL_INVITATION,
+  EVENT_INVITATION_KEYS,
+  INVITATION_KEYS,
+  normalizeInvitations,
+  unknownInvitationMessage,
+} from "@/lib/invitations";
 import { digitsOnly, normalizeLastName } from "./normalize";
 
 /** Wall-clock arrival times without a zone are read in the wedding time zone (content/site.json `timezone`, IST). */
@@ -18,10 +26,34 @@ const optText = z
   .max(2000)
   .nullish()
   .transform((v) => (v ? v : null));
-const tagList = z
-  .array(z.string().trim().min(1).max(50))
+/** A guest's invitation keys: each must be on content/invitations.json (lower-cased, de-duplicated). */
+const invitationList = z
+  .array(z.string({ message: "Each invitation must be text" }).trim().min(1, "Invitations can't be empty").max(50, "An invitation is too long"), {
+    message: "Invitations must be a list of invitation keys",
+  })
+  .max(50, "Too many invitations")
+  .transform((keys) => normalizeInvitations(keys))
+  .superRefine((keys, ctx) => {
+    const unknown = keys.filter((k) => !INVITATION_KEYS.includes(k));
+    if (unknown.length) ctx.addIssue({ code: "custom", message: unknownInvitationMessage(unknown) });
+  });
+
+export const EVENT_AUDIENCE_REQUIRED = "Choose at least one invitation";
+/**
+ * An event's audience: at least one invitation key (no implicit "everyone"). `all` is implicit — its holders see every
+ * event — so it isn't accepted here. `admin-test` (admin Test tab events, admins only) is allowed too.
+ */
+const eventAudience = z
+  .array(z.string({ message: "Each invitation must be text" }).trim().min(1).max(50), { message: "Audience must be a list of invitation keys" })
   .max(50)
-  .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]);
+  .transform((keys) => normalizeInvitations(keys))
+  .superRefine((keys, ctx) => {
+    if (keys.length === 0) return void ctx.addIssue({ code: "custom", message: EVENT_AUDIENCE_REQUIRED });
+    if (keys.includes(ALL_INVITATION))
+      return void ctx.addIssue({ code: "custom", message: "Guests invited to “all” see every event already — choose the other invitations" });
+    const unknown = keys.filter((k) => !EVENT_INVITATION_KEYS.includes(k) && k !== ADMIN_TEST_AUDIENCE);
+    if (unknown.length) ctx.addIssue({ code: "custom", message: unknownInvitationMessage(unknown, EVENT_INVITATION_KEYS) });
+  });
 const ymd = z
   .string()
   .trim()
@@ -53,7 +85,7 @@ const eventFields = {
   startsAt: isoDateTime,
   endsAt: isoDateTime.nullish().transform((v) => v ?? null),
   dressCode: optText,
-  audience: tagList.default([]),
+  audience: eventAudience,
   reminderMinutesBefore: z.number().int().min(0).max(7 * 24 * 60).nullish().transform((v) => v ?? null),
   published: z.boolean().default(true),
   notify: z.boolean().optional(),
@@ -79,7 +111,7 @@ export const eventPatchSchema = z.object({
   startsAt: isoDateTime.optional(),
   endsAt: isoDateTime.nullish(),
   dressCode: optText.optional(),
-  audience: tagList.optional(),
+  audience: eventAudience.optional(),
   reminderMinutesBefore: z.number().int().min(0).max(7 * 24 * 60).nullish(),
   published: z.boolean().optional(),
   notify: z.boolean().optional(),
@@ -122,11 +154,13 @@ export const guestCreateSchema = z.object({
   lastName: z.string().trim().min(1, "Last name is required").max(100),
   phone,
   role: z.enum(["guest", "admin"]).default("guest"),
-  tags: tagList.default([]),
+  invitations: invitationList.optional(),
+  /** @deprecated alias of `invitations`. */
+  tags: invitationList.optional(),
   partyName,
   partySize,
   accommodation: accommodationSchema.default({}),
-});
+}).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags ?? [] }));
 export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
 
 export const guestPatchSchema = z.object({
@@ -134,11 +168,13 @@ export const guestPatchSchema = z.object({
   lastName: z.string().trim().min(1).max(100).optional(),
   phone: phone.optional(),
   role: z.enum(["guest", "admin"]).optional(),
-  tags: tagList.optional(),
+  invitations: invitationList.optional(),
+  /** @deprecated alias of `invitations`. */
+  tags: invitationList.optional(),
   partyName,
   partySize,
   accommodation: accommodationSchema.optional(),
-});
+}).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags }));
 export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
 
 /** Arrival times must fall in this window (UTC) — catches typos like the wrong year. */
@@ -241,12 +277,16 @@ export const notifySchema = z.object({
     .nullish()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || v.startsWith("/") || /^https?:\/\//i.test(v), "Must be a path like /schedule or an http(s) URL"),
-  /** Guest tags to send to; empty / omitted = everyone. Each tag must be on at least one guest (checked by broadcast()). */
+  /**
+   * Invitation keys to send to (exact match on guests' keys; `none` = guests with no invitation set). Required, at
+   * least one — there is no implicit "everyone" (checked by broadcast(), which also rejects unknown keys).
+   */
   audience: z
-    .array(z.string().trim().min(1, "Tags can't be empty").max(50), "Audience must be a list of guest tags")
+    .array(z.string().trim().min(1, "Invitations can't be empty").max(50), {
+      message: "Audience must be a list of invitation keys — pick at least one invitation (or “none”) to send to",
+    })
     .max(50)
-    .default([])
-    .transform((tags) => [...new Set(tags.map((t) => t.toLowerCase()))]),
+    .transform((keys) => normalizeInvitations(keys)),
 });
 
 /** POST /api/admin/notify/arrival-reminder. Omitted title/body → defaults from content/ui.json. */
@@ -315,14 +355,9 @@ export const guestUpsertItemSchema = z
       .refine((p) => digitsOnly(p).length >= 4, "Phone must contain at least 4 digits")
       .optional(),
     role: z.enum(["guest", "admin"], { message: 'Role must be "guest" or "admin"' }).optional(),
-    tags: z
-      .array(z.string({ message: "Each tag must be text" }).trim().min(1, "Tags can't be empty").max(50, "A tag is too long"), {
-        message: "Tags must be a list of words",
-      })
-      .max(50, "Too many tags")
-      .nullable()
-      .transform((tags) => [...new Set((tags ?? []).map((t) => t.toLowerCase()))])
-      .optional(),
+    invitations: invitationList.nullable().transform((v) => v ?? []).optional(),
+    /** @deprecated legacy alias of `invitations` (merged into it below; sending both is an error). */
+    tags: invitationList.nullable().transform((v) => v ?? []).optional(),
     hotelName: clearableText(200, "Hotel"),
     stayingOnProperty: clearableBool("stayingOnProperty"),
     roomNumber: clearableText(100, "Room number"),
@@ -360,7 +395,12 @@ export const guestUpsertItemSchema = z
       .optional(),
     arrivalSelfArranged: clearableBool("arrivalSelfArranged"),
   })
-  .strict();
+  .strict()
+  .superRefine((g, ctx) => {
+    if (g.invitations !== undefined && g.tags !== undefined)
+      ctx.addIssue({ code: "custom", path: ["tags"], message: "Send invitations (tags is its old name), not both" });
+  })
+  .transform(({ tags, ...g }) => (tags !== undefined && g.invitations === undefined ? { ...g, invitations: tags } : g));
 export type GuestUpsertItem = z.infer<typeof guestUpsertItemSchema>;
 
 export const guestUpsertBodySchema = z

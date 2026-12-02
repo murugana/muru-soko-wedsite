@@ -167,7 +167,7 @@ describe("admin guests: party fields", () => {
   it("GuestList shows party, extra bed and arrival (own or via a party member)", () => {
     const base = {
       role: "guest" as const,
-      tags: [],
+      invitations: [],
       phone: "+1",
       createdAt: "2026-11-01T00:00:00Z",
       lastLoginAt: null,

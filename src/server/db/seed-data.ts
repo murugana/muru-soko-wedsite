@@ -8,16 +8,18 @@ import { normalizeLastName, phoneLast4, slugify } from "../normalize";
 
 type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-/** The always-present test accounts (log in with last name + "0000"). */
+/** The always-present test accounts (log in with last name + "0000"). Both are invited to everything (`all`). */
 export const TEST_ACCOUNTS = [
-  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2 },
-  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1 },
+  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2, invitations: ["all"] },
+  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1, invitations: ["all"] },
 ];
 
-/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size where
- *  still empty (existing rows from before those columns existed). Other fields — and admin edits — are left alone.
- *  Skipped when DISABLE_TEST_ACCOUNTS=true. */
-export async function ensureTestAccounts(db: AnyDb): Promise<void> {
+/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size and
+ *  invitations where still empty (existing rows from before those existed). Other fields — and admin edits — are left
+ *  alone. Skipped when DISABLE_TEST_ACCOUNTS=true.
+ *  `guestInvitations` replaces the Guest account's invitations (the e2e server uses it to give the shared Guest a
+ *  fixed set that never includes the invitation e2e tests create their events for). */
+export async function ensureTestAccounts(db: AnyDb, opts: { guestInvitations?: string[] } = {}): Promise<void> {
   await ensureVenueHotel(db);
   // Opt-out for production once real admins exist (then delete the test accounts in the admin UI).
   if (process.env.DISABLE_TEST_ACCOUNTS === "true") return;
@@ -33,6 +35,7 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
         role: a.role,
         partyName: a.partyName,
         partySize: a.partySize,
+        invitations: a.role === "guest" && opts.guestInvitations ? opts.guestInvitations : a.invitations,
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
         checkIn: "2026-12-08",
@@ -45,6 +48,10 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
           role: a.role,
           partyName: sql`coalesce(${schema.guests.partyName}, excluded.party_name)`,
           partySize: sql`coalesce(${schema.guests.partySize}, excluded.party_size)`,
+          invitations:
+            a.role === "guest" && opts.guestInvitations
+              ? sql`excluded.tags`
+              : sql`case when cardinality(${schema.guests.invitations}) = 0 then excluded.tags else ${schema.guests.invitations} end`,
         },
       });
   }

@@ -8,7 +8,9 @@ import { ensureTestAccounts, seedEventsIfEmpty } from "../src/server/db/seed-dat
 
 async function main() {
   const handle = await createDb({ migrate: true, seedEvents: false });
-  await ensureTestAccounts(handle.db);
+  // SEED_GUEST_INVITATIONS="marriage,resort-events" (e2e) sets the Guest test account's invitations.
+  const guestInvitations = process.env.SEED_GUEST_INVITATIONS?.split(",").map((s) => s.trim()).filter(Boolean);
+  await ensureTestAccounts(handle.db, { guestInvitations });
   const n = await seedEventsIfEmpty(handle.db);
   console.log(
     `[seed] ${handle.kind}: test accounts ensured; ${n ? `inserted ${n} events` : "events table not empty — events left unchanged"}`,

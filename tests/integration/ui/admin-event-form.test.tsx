@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { EventForm } from "@/components/admin/EventForm";
 import { EventManager } from "@/components/admin/EventManager";
-import { buildAudienceOptions } from "@/lib/admin-forms";
+import { buildInvitationOptions } from "@/lib/admin-forms";
 import type { WeddingEvent } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
@@ -23,7 +23,7 @@ const existing: WeddingEvent = {
   startsAt: "2026-12-10T02:00:00.000Z",
   endsAt: "2026-12-10T05:00:00.000Z",
   dressCode: "Indian traditional",
-  audience: [],
+  audience: ["marriage"],
   reminderMinutesBefore: 90,
   reminderSentAt: null,
   published: true,
@@ -43,12 +43,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-// Tags as they exist on guests (the admin page builds these from listGuests()).
-const options = buildAudienceOptions([
-  { role: "guest", tags: ["family"] },
-  { role: "guest", tags: ["family", "friends"] },
-  { role: "guest", tags: ["mehendi"] },
-  { role: "guest", tags: [] },
+// The invitation list + guest counts (the admin page builds these from getInvitations() + listGuests()).
+const options = buildInvitationOptions([
+  { role: "guest", invitations: ["marriage"] },
+  { role: "guest", invitations: ["marriage", "mehendi"] },
+  { role: "guest", invitations: ["all"] },
+  { role: "guest", invitations: [] },
 ]);
 
 const setDateTime = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -56,7 +56,7 @@ const setDateTime = (label: RegExp, value: string) => fireEvent.change(screen.ge
 describe("admin EventForm", () => {
   it("creates an event with every field, converting IST to UTC", async () => {
     const user = userEvent.setup();
-    render(<EventForm timeZone={IST} audienceOptions={options} />);
+    render(<EventForm timeZone={IST} invitationOptions={options} />);
     const form = screen.getByTestId("admin-event-form");
     await user.type(within(form).getByLabelText("Title"), "Sangeet");
     await user.type(within(form).getByLabelText("Description"), "Music and dancing");
@@ -67,13 +67,14 @@ describe("admin EventForm", () => {
     await user.type(within(form).getByLabelText("Venue"), "Banquet Hall");
     await user.type(within(form).getByLabelText("Venue address"), "ECR");
     await user.type(within(form).getByLabelText("Map link"), "https://maps.example/x");
-    const audience = within(form).getByRole("group", { name: "Audience" });
-    expect(within(audience).getByRole("radio", { name: "Everyone (4 guests)" })).toBeChecked();
-    expect(within(audience).getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["family", "friends", "mehendi"]);
-    await user.click(within(audience).getByRole("checkbox", { name: "family (2 guests)" }));
-    expect(within(audience).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
-    await user.click(within(audience).getByRole("checkbox", { name: "friends (1 guest)" }));
-    expect(within(audience).getByTestId("event-audience-reach")).toHaveTextContent("Reaches 2 guests tagged family or friends.");
+    const audience = within(form).getByRole("group", { name: "Invitations" });
+    expect(within(audience).getAllByRole("checkbox").filter((c) => (c as HTMLInputElement).checked)).toHaveLength(0);
+    await user.click(within(audience).getByRole("checkbox", { name: "Mehendi" }));
+    // The Mehendi invitee + the "all" guest.
+    expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 2 guests. Guests invited to “all” always see this.");
+    await user.click(within(audience).getByRole("checkbox", { name: "Reception only" }));
+    // + the guest with no invitation (reception only); still not the "marriage"-only guest.
+    expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 3 guests.");
     await user.selectOptions(within(form).getByLabelText("Reminder"), "120");
     await user.click(within(form).getByLabelText("At the resort")); // untick
     await user.click(within(form).getByLabelText("Published")); // untick → draft
@@ -96,7 +97,7 @@ describe("admin EventForm", () => {
       startsAt: "2026-12-09T10:30:00.000Z",
       endsAt: "2026-12-09T16:30:00.000Z",
       dressCode: "Bright colours",
-      audience: ["family", "friends"],
+      audience: ["reception", "mehendi"],
       reminderMinutesBefore: 120,
       published: false,
       notify: true,
@@ -132,39 +133,41 @@ describe("admin EventForm", () => {
     expect(body).not.toHaveProperty("notify");
   });
 
-  it("keeps an existing event's tags ticked (even one no guest has any more) and can switch to Everyone", async () => {
+  it("an existing event's invitations are ticked; old tags are dropped; saving needs at least one", async () => {
     const user = userEvent.setup();
-    render(<EventForm event={{ ...existing, audience: ["mehendi", "old-tag"] }} timeZone={IST} audienceOptions={options} />);
-    const audience = screen.getByRole("group", { name: "Audience" });
-    expect(within(audience).getByRole("radio", { name: "Only guests with these tags" })).toBeChecked();
-    expect(within(audience).getByRole("checkbox", { name: "mehendi (1 guest)" })).toBeChecked();
-    expect(within(audience).getByRole("checkbox", { name: "old-tag (0 guests)" })).toBeChecked();
-    expect(within(audience).getByRole("checkbox", { name: "family (2 guests)" })).not.toBeChecked();
-    await user.click(within(audience).getByRole("checkbox", { name: "old-tag (0 guests)" }));
+    render(<EventForm event={{ ...existing, audience: ["mehendi", "old-tag"] }} timeZone={IST} invitationOptions={options} />);
+    const group = screen.getByRole("group", { name: "Invitations" });
+    expect(within(group).getByRole("checkbox", { name: "Mehendi" })).toBeChecked();
+    expect(within(group).queryByRole("checkbox", { name: /old-tag/ })).toBeNull();
+    expect(within(group).getByRole("checkbox", { name: "Wedding + reception" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).audience).toEqual(["mehendi"]);
 
-    await user.click(within(audience).getByRole("radio", { name: "Everyone (4 guests)" }));
-    expect(within(audience).getByRole("checkbox", { name: "mehendi (1 guest)" })).not.toBeChecked();
+    await user.click(within(group).getByRole("checkbox", { name: "Mehendi" }));
+    expect(within(group).getByTestId("event-invitation-reach")).toHaveTextContent("Tick at least one invitation.");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).audience).toEqual([]);
+    expect(screen.getByText("Choose at least one invitation")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("requires a tag when 'Only guests with these tags' is chosen", async () => {
+  it("offers every invitation except `all`, and says `all` guests always see it", () => {
+    render(<EventForm timeZone={IST} invitationOptions={options} />);
+    const group = screen.getByRole("group", { name: "Invitations" });
+    expect(within(group).getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
+    expect(group).toHaveAccessibleDescription(/Guests invited to “all” always see this/);
+  });
+
+  it("a new event can't be created without an invitation", async () => {
     const user = userEvent.setup();
-    render(<EventForm event={existing} timeZone={IST} audienceOptions={options} />);
-    await user.click(screen.getByRole("radio", { name: "Only guests with these tags" }));
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(screen.getByText("Choose at least one tag, or Everyone")).toBeInTheDocument();
+    render(<EventForm timeZone={IST} invitationOptions={options} />);
+    const form = screen.getByTestId("admin-event-form");
+    await user.type(within(form).getByLabelText("Title"), "Sangeet");
+    await user.type(within(form).getByLabelText("Venue"), "Hall");
+    setDateTime(/^Starts/, "2026-12-09T16:00");
+    await user.click(within(form).getByRole("button", { name: "Create event" }));
+    expect(screen.getByText("Choose at least one invitation")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("explains how to create a tag when no guest has one", () => {
-    render(<EventForm timeZone={IST} />);
-    expect(screen.getByText("No guest has a tag yet.")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Audience" })).toHaveAccessibleDescription(/add it to guests in the Guests tab/);
   });
 
   it("shows API validation errors", async () => {

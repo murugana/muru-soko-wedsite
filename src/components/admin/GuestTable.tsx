@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeTags } from "@/lib/admin-forms";
+import { INVITATIONS, NO_INVITATION_NOTE, type Invitation } from "@/lib/invitations";
 import { normalizePartyName } from "@/lib/arrival";
 import { partyHint, partyOptions } from "@/lib/guest-groups";
 import { duplicateRow, emptyRow, guestToRow, isBlankRow, pasteIntoRows, rowsToUpsert, TABLE_FIELDS, type GuestTableRow } from "@/lib/guest-table";
@@ -18,7 +18,7 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   lastName: { label: "Last name", help: "Used to log in", kind: "text", width: 9 },
   phone: { label: "Phone", help: "With country code; last 4 digits log in", kind: "tel", width: 10.5 },
   role: { label: "Role", help: "Empty = guest", kind: "role", width: 7.5 },
-  tags: { label: "Tags", help: "Comma separated", kind: "text", width: 10 },
+  invitations: { label: "Invitation", help: "Keys, comma separated; empty = reception only", kind: "text", width: 11 },
   hotelName: { label: "Hotel", help: "Pick or type a new one", kind: "hotel", width: 13 },
   stayingOnProperty: { label: "At the resort", help: "Staying on property", kind: "check", width: 6.5 },
   roomNumber: { label: "Room", help: "Room number", kind: "text", width: 6 },
@@ -65,12 +65,15 @@ interface Preview {
  */
 export function GuestTable({
   guests = [],
+  invitations = INVITATIONS,
   hotelNames = [],
   timeZone = "Asia/Kolkata",
   example = "",
 }: {
-  /** All guests: party suggestions, tags in use, and "Load existing guests". */
+  /** All guests: party suggestions and "Load existing guests". */
   guests?: GuestRecord[];
+  /** The invitation list (content/invitations.json): the keys the Invitation column accepts. */
+  invitations?: readonly Invitation[];
   hotelNames?: string[];
   timeZone?: string;
   /** The documented sample sheet (TAB-separated, header row on top) offered as a download. */
@@ -88,7 +91,6 @@ export function GuestTable({
   useEffect(() => setHydrated(true), []);
 
   const parties = useMemo(() => partyOptions(guests), [guests]);
-  const tagsInUse = useMemo(() => normalizeTags(guests.flatMap((g) => g.tags)).sort(), [guests]);
 
   const focusCell = (row: number, field: GuestUpsertField) =>
     tableRef.current?.querySelector<HTMLElement>(`[data-row="${row}"][data-field="${field}"]`)?.focus();
@@ -459,7 +461,9 @@ export function GuestTable({
           <option key={p.key} value={p.name} label={`${p.name} (${p.members})`} />
         ))}
       </datalist>
-      {tagsInUse.length ? <p className="text-sm text-ink-soft">Tags in use: {tagsInUse.join(", ")}</p> : null}
+      <p className="text-sm text-ink-soft" data-testid="guest-table-invitations">
+        Invitation keys: {invitations.map((i) => `${i.key} (${i.label})`).join(", ")}. A guest may have several (e.g. “mehendi, marriage”); {NO_INVITATION_NOTE.toLowerCase()}.
+      </p>
 
       {summary ? (
         <p role="status" data-testid="guest-preview-summary" className="text-ocean-deep">

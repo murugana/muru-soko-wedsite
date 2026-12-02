@@ -43,7 +43,7 @@ export function eventBody(overrides: Record<string, unknown> = {}) {
     startsAt: "2026-12-09T13:30:00.000Z",
     endsAt: "2026-12-09T16:00:00.000Z",
     dressCode: null,
-    audience: [],
+    audience: ["marriage"],
     reminderMinutesBefore: 30,
     published: true,
     ...overrides,

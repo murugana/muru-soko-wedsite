@@ -19,7 +19,10 @@ describe("admin events API", () => {
     await resetDbForTests();
     setPushSender(sender);
     admin = await loginAs("Admin");
-    guest = await loginAs("Guest");
+    // A wedding guest (invitation "marriage"): sees the events for "marriage" only.
+    const res = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "M", lastName: "Marr", phone: "555-1111", invitations: ["marriage"] } }));
+    expect(res.status).toBe(201);
+    guest = await loginAs("Marr", "1111");
   });
   afterAll(() => setPushSender(null));
 
@@ -54,19 +57,41 @@ describe("admin events API", () => {
     expect((await bad.json()).issues.endsAt).toBeTruthy();
   });
 
-  it("guest listing is published-only, audience-filtered and sorted", async () => {
+  it("an event needs at least one invitation from the list (no implicit everyone, no `all`)", async () => {
+    const issue = async (body: Record<string, unknown>) => {
+      const res = await create(req("POST", "/x", { cookie: admin, body: eventBody(body) }));
+      expect(res.status).toBe(400);
+      return (await res.json()).issues.audience as string;
+    };
+    expect(await issue({ audience: [] })).toBe("Choose at least one invitation");
+    const missing = { ...eventBody() } as Record<string, unknown>;
+    delete missing.audience;
+    const res = await create(req("POST", "/x", { cookie: admin, body: missing }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).issues.audience).toBeTruthy();
+    expect(await issue({ audience: ["family"] })).toBe("Unknown invitation “family”. Use one of: marriage, reception, resort-events, social-mixer, mehendi");
+    expect(await issue({ audience: ["all"] })).toMatch(/“all” see every event already/);
+    const { event } = await (await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Valid", audience: ["Mehendi", "mehendi"] }) }))).json();
+    expect(event.audience).toEqual(["mehendi"]);
+    const p = await patch(req("PATCH", "/x", { cookie: admin, body: { audience: [] } }), ctx(event.id));
+    expect(p.status).toBe(400);
+    expect((await p.json()).issues.audience).toBe("Choose at least one invitation");
+    expect((await del(req("DELETE", "/x", { cookie: admin }), ctx(event.id))).status).toBe(204);
+  });
+
+  it("guest listing is published-only, invitation-filtered and sorted", async () => {
     await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Secret", published: false, startsAt: "2026-12-08T01:00:00Z", endsAt: null }) }));
-    await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Family Only", audience: ["Family"], startsAt: "2026-12-08T02:00:00Z", endsAt: null }) }));
+    await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Mehendi Only", audience: ["mehendi"], startsAt: "2026-12-08T02:00:00Z", endsAt: null }) }));
     await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Early", startsAt: "2026-12-07T02:00:00Z", endsAt: null }) }));
 
     const g = (await (await guestEvents(req("GET", "/api/events", { cookie: guest }))).json()).events;
     const titles = g.map((e: { title: string }) => e.title);
     expect(titles).not.toContain("Secret");
-    expect(titles).not.toContain("Family Only");
+    expect(titles).not.toContain("Mehendi Only");
     expect(titles[0]).toBe("Early");
 
     const a = (await (await guestEvents(req("GET", "/api/events", { cookie: admin }))).json()).events;
-    expect(a.map((e: { title: string }) => e.title)).toContain("Family Only");
+    expect(a.map((e: { title: string }) => e.title)).toContain("Mehendi Only");
     expect(a.map((e: { title: string }) => e.title)).not.toContain("Secret");
 
     const all = (await (await listAdmin(req("GET", "/x", { cookie: admin }))).json()).events;
@@ -74,12 +99,14 @@ describe("admin events API", () => {
     const starts = all.map((e: { startsAt: string }) => e.startsAt);
     expect([...starts].sort()).toEqual(starts);
 
-    // a family-tagged guest sees it
-    const fam = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "F", lastName: "Fam", phone: "555-4321", tags: ["family"] } }));
+    // a Mehendi invitee sees it (legacy field name `tags` still accepted), and so does the seeded Guest ("all")
+    const fam = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "F", lastName: "Fam", phone: "555-4321", tags: ["mehendi"] } }));
     expect(fam.status).toBe(201);
     const famCookie = await loginAs("Fam", "4321");
     const f = (await (await guestEvents(req("GET", "/api/events", { cookie: famCookie }))).json()).events;
-    expect(f.map((e: { title: string }) => e.title)).toContain("Family Only");
+    expect(f.map((e: { title: string }) => e.title)).toEqual(["Mehendi Only"]); // NOT the "marriage" events
+    const everything = (await (await guestEvents(req("GET", "/api/events", { cookie: await loginAs("Guest") }))).json()).events;
+    expect(everything.map((e: { title: string }) => e.title)).toContain("Mehendi Only");
   });
 
   it("PATCH updates, resets reminderSentAt on time/reminder change, and 404s", async () => {
@@ -123,8 +150,8 @@ describe("admin events API", () => {
     expect(payload).toMatchObject({ title: "New: Surprise", url: `/#event-${event.slug}` });
 
     sender.mockClear();
-    await patch(req("PATCH", "/x", { cookie: admin, body: { audience: ["vip"], notify: true } }), ctx(event.id));
-    expect(sender).not.toHaveBeenCalled(); // guest isn't in "vip"
+    await patch(req("PATCH", "/x", { cookie: admin, body: { audience: ["mehendi"], notify: true } }), ctx(event.id));
+    expect(sender).not.toHaveBeenCalled(); // the wedding guest isn't invited to the Mehendi
 
     const inbox = (await (await guestNotifications(req("GET", "/x", { cookie: guest }))).json()).notifications;
     expect(inbox).toHaveLength(1);

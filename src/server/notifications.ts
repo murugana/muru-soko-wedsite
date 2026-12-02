@@ -4,12 +4,15 @@ import { missingArrivalParties } from "@/lib/arrival";
 import type { ArrivalReminderResponse, BroadcastNotification, GuestProfile, MissingArrivalParty, PushPayload, WeddingEvent } from "@/lib/types";
 import { listPartyMembersDb } from "./arrival";
 import { getDb } from "./db";
-import { guests, notifications } from "./db/schema";
-import { cached } from "./cache";
+import { notifications } from "./db/schema";
 import { HttpError } from "./http";
 import { toNotification } from "./mappers";
-import { sendToAudience, sendToGuests, type SendResult } from "./push";
-import { audienceMatches } from "./audience";
+import { guestIdsForEvent, guestIdsForInvitations, sendToGuests, type SendResult } from "./push";
+import { notificationAudienceMatches } from "./audience";
+import { INVITATION_KEYS, NO_INVITATION, normalizeInvitations, unknownInvitationMessage } from "@/lib/invitations";
+
+/** Error for a notification without an audience (API `issues.audience`; the Notify form says the same). */
+export const NOTIFY_AUDIENCE_REQUIRED = "Pick at least one invitation (or “No invitation set”) to send to";
 
 export async function recordNotification(input: {
   title: string;
@@ -41,48 +44,39 @@ export async function recordNotification(input: {
   return toNotification(row);
 }
 
-/** Push to an audience and record the notification. `recipients` = distinct guests reached. */
+/**
+ * Push and record the notification. `recipients` = distinct guests reached. Who gets the push depends on the kind:
+ * event updates and reminders go to everyone who can see the event (`audience` = the event's audience, event rule);
+ * admin broadcasts go to guests holding one of the chosen invitation keys exactly (+ admins).
+ */
 export async function sendAndRecord(input: {
   title: string;
   body: string;
   url: string | null;
-  kind: BroadcastNotification["kind"];
+  kind: "broadcast" | "event-update" | "reminder";
   eventId?: string | null;
-  audience?: string[];
+  audience: string[];
   tag?: string;
 }): Promise<{ notification: BroadcastNotification; result: SendResult }> {
   const payload: PushPayload = { title: input.title, body: input.body };
   if (input.url) payload.url = input.url;
   if (input.tag) payload.tag = input.tag;
-  const result = await sendToAudience(input.audience ?? [], payload);
+  const ids = input.kind === "broadcast" ? await guestIdsForInvitations(input.audience) : await guestIdsForEvent(input.audience);
+  const result = await sendToGuests(ids, payload);
   const notification = await recordNotification({ ...input, recipients: result.guests });
   return { notification, result };
 }
 
-/** Every tag carried by at least one guest (lower-case, sorted), via the version-checked cache. */
-export async function listGuestTags(): Promise<string[]> {
-  return cached("allGuests", "tags", async () => {
-    const db = await getDb();
-    const rows = await db.select({ tags: guests.tags }).from(guests);
-    return [...new Set(rows.flatMap((r) => (r.tags ?? []).map((t) => t.toLowerCase())))].sort();
-  });
-}
-
 /**
- * Admin broadcast to everyone (`audience` empty) or to the guests carrying one of the tags (admins always get a
- * copy). Throws 400 if a tag isn't on any guest: almost certainly a mistake, and it would reach nobody.
+ * Admin broadcast to the guests holding one of the chosen invitation keys (exact match; `none` = guests with no
+ * invitation set). Admins always get a copy. An empty selection is refused: there is no implicit "everyone".
  */
-export async function broadcast(input: { title: string; body: string; url: string | null; audience?: string[] }) {
-  const audience = input.audience ?? [];
-  if (audience.length) {
-    const known = new Set(await listGuestTags());
-    const unknown = audience.filter((t) => !known.has(t));
-    if (unknown.length) {
-      throw new HttpError(400, "Invalid input", {
-        audience: `No guest has the tag${unknown.length === 1 ? "" : "s"} ${unknown.map((t) => `“${t}”`).join(", ")}. Tag guests in the Guests tab first.`,
-      });
-    }
-  }
+export async function broadcast(input: { title: string; body: string; url: string | null; audience: string[] }) {
+  const audience = normalizeInvitations(input.audience);
+  if (audience.length === 0) throw new HttpError(400, "Choose who to send it to", { audience: NOTIFY_AUDIENCE_REQUIRED });
+  const allowed = new Set([...INVITATION_KEYS, NO_INVITATION]);
+  const unknown = audience.filter((k) => !allowed.has(k));
+  if (unknown.length) throw new HttpError(400, "Invalid input", { audience: unknownInvitationMessage(unknown, [...INVITATION_KEYS, NO_INVITATION]) });
   return sendAndRecord({ ...input, audience, kind: "broadcast", tag: `broadcast-${Date.now()}` });
 }
 
@@ -134,15 +128,16 @@ export async function listAllNotifications(limit = 50): Promise<BroadcastNotific
 }
 
 /**
- * Whether a notification belongs in a guest's inbox: its audience matches (admins match every audience) AND it has
+ * Whether a notification belongs in a guest's inbox: its audience matches (notificationAudienceMatches: broadcasts by
+ * exact invitation, event updates / reminders by who can see the event, admins match every audience) AND it has
  * no recipient list or the guest is on it. Admins don't see notifications addressed to other guests in their inbox
  * (the admin Notify history lists everything).
  */
 export function notificationVisibleTo(
-  n: { audience: readonly string[]; recipientGuestIds: readonly string[] },
-  guest: Pick<GuestProfile, "id" | "role" | "tags">,
+  n: { kind: BroadcastNotification["kind"]; audience: readonly string[]; recipientGuestIds: readonly string[] },
+  guest: Pick<GuestProfile, "id" | "role" | "invitations">,
 ): boolean {
-  if (!audienceMatches(n.audience, guest)) return false;
+  if (!notificationAudienceMatches(n, guest)) return false;
   return n.recipientGuestIds.length === 0 || n.recipientGuestIds.includes(guest.id);
 }
 
@@ -150,7 +145,7 @@ export function notificationVisibleTo(
 export async function listNotificationsForGuest(guest: GuestProfile, limit = 50): Promise<BroadcastNotification[]> {
   const rows = await listNotificationRows(Math.max(limit * 2, 100), guest.id);
   return rows
-    .filter((r) => notificationVisibleTo({ audience: r.audience ?? [], recipientGuestIds: r.recipientGuestIds ?? [] }, guest))
+    .filter((r) => notificationVisibleTo({ kind: r.kind, audience: r.audience ?? [], recipientGuestIds: r.recipientGuestIds ?? [] }, guest))
     .slice(0, limit)
     .map(toNotification);
 }

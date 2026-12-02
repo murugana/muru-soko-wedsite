@@ -40,11 +40,15 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 - `ics.ts` — `buildIcs(events, { calendarName })`
 - `admin-forms.ts` — `buildEventPayload(values, tz)` (IST → UTC), `buildNotifyPayload`, `buildGuestPayload`, `guestToForm`,
   `buildGuestUpsert(values, original?)` (guest form → upsert parameters: filled-in fields when adding, `id` + changed fields when editing), `parseTags`, `REMINDER_OPTIONS`,
-  audience helpers `buildAudienceOptions(guests)` (tags on guests + counts; admin page derives it from the cached `listGuests()`),
-  `audienceReach`, `audienceFromForm`
+  invitation helpers `buildInvitationOptions(guests, invitations)` (the invitation list + exact guest counts per key and
+  for "No invitation set"; the admin page derives it from `getInvitations()` + the cached `listGuests()`),
+  `notifyReach` (exact match) / `eventReach` (event rule: `all`, no invitation = reception)
+- `invitations.ts` — the invitation list (`INVITATIONS` from `content/invitations.json`, `parseInvitations`) and the
+  rules: `effectiveInvitations` (none → `["reception"]`), `canSeeEvent`, `inNotificationAudience` (exact, `none`),
+  `knownInvitations` / `unknownInvitations`, `invitationLabel`; see ARCHITECTURE → Invitations
 - `push.ts` — `urlBase64ToUint8Array`, `isIos`, `isStandalone`, `detectPushSupport`
 - `guest-tsv.ts` — `parseGuestTsv(text)`: rows pasted from a spreadsheet (TAB-separated, header row = `GUEST_UPSERT_FIELDS`,
-  case-insensitive, unknown headers rejected; empty cell = unchanged, `-` = clear; tags split on `;`/`,`; yes/no booleans)
+  case-insensitive, unknown headers rejected; empty cell = unchanged, `-` = clear; invitations split on `;`/`,` (the old `tags` header still maps to `invitations`); yes/no booleans)
   → upsert parameters; `splitTsv`, `cellValue(field, raw)`, `headerField(h)`, `GUEST_TSV_HEADER`, `displayValue`
 - `guest-table.ts` — the admin guest table's rows (one string cell per upsert parameter, columns `TABLE_FIELDS` = the
   TSV header order): `rowToUpsert` / `rowsToUpsert` (new row: filled cells only, `-` clears; row loaded from a guest:
@@ -63,7 +67,7 @@ home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `Even
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, `CityPair`: Space Needle — wave — ♥ — wave — gopuram), `admin/*` (`AdminTabs`, `EventManager`,
-`EventForm`, `NotifyForm`, `AudiencePicker` (Everyone / tag checkboxes with guest counts, filter box from 8 tags), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestTable` ("Add guests (table)": spreadsheet-like grid, one row per guest / one column per upsert parameter with header help, sticky header + first-name column, scrolls inside its own box; Add row / Duplicate / Remove, Enter moves down a column, a spreadsheet block pasted into any cell fills the grid, "Load existing guests" for bulk edits; "Preview changes" = dry run → per-row status chip + changed cells ("was: …") + "new hotel" / "new party" badges + errors on the exact cell; "Save N guests" only after a clean preview, any edit drops the preview), `ApiTokens`). `ArrivalForm` (/travel): with nothing entered, the empty form. Once the party has an answer, a settled read-only
+`EventForm`, `NotifyForm`, `InvitationPicker` (invitation checkboxes from `content/invitations.json`: `event` = every key but `all` + "Seen by N guests. Guests invited to “all” always see this."; `notify` = every key incl. `all` + "No invitation set", each with its exact guest count, "Reaches N guests."; `guest` = the guest's own, "No invitation set → reception only" when none), `GuestAdmin` → `GuestManager` (`GuestList` with Edit, arrival count + `ArrivalReminder` ("Remind missing guests": dry run → confirm with names + editable message → send), device summary, filters "Show only missing arrival" / "Show only guests with no devices", views Guests / By party; `GuestForm` add/edit with `PartyNameField` (datalist of existing parties + Joins / Will join / New party hint)), `GuestTable` ("Add guests (table)": spreadsheet-like grid, one row per guest / one column per upsert parameter with header help, sticky header + first-name column, scrolls inside its own box; Add row / Duplicate / Remove, Enter moves down a column, a spreadsheet block pasted into any cell fills the grid, "Load existing guests" for bulk edits; "Preview changes" = dry run → per-row status chip + changed cells ("was: …") + "new hotel" / "new party" badges + errors on the exact cell; "Save N guests" only after a clean preview, any edit drops the preview), `ApiTokens`). `ArrivalForm` (/travel): with nothing entered, the empty form. Once the party has an answer, a settled read-only
 summary (`arrival-summary`, below a fine rule): the guest's own flight ("EK 544 · Tue, Dec 8, 3:35 AM IST" + "Added by
 Priya Sharma · Wed, Dec 2, 10:15 AM IST") with **Edit** (→ the form pre-filled, focus on Flight number; **Cancel** returns
 without saving, focus back on Edit; **Save** returns to the updated summary and focuses it); "own way" with **Edit** (blank
@@ -92,6 +96,8 @@ your flight". Confirmations go to an always-present `role="status"` live region 
 | `arrival-banner` | Home page, first child of `main#main` (above the hero) while the guest's party has no arrival answer; region "Important When do you land?"; actions in `arrival-banner-actions`: "Add flight details" (link) / "We'll get there ourselves" | `data-hydrated="true"` once live |
 | `arrival-banner-done` | Brief confirmation (`role="status"`) that replaces the banner, in the same top spot, after "We'll get there ourselves" | |
 | `guest-arrival` | `/admin` Guests tab, one per guest row (list `aria-label="Guest list"`) | `data-filled`, `data-arrival`: `flight` / `self` / `missing` |
+| `guest-invitations` | `/admin` Guests tab, per guest row and per member in "By party": the guest's invitation chips (`invitation-chip`, `data-invitation`: key, or `none` for "No invitation set → reception only") | `data-invitations`: valid keys, comma-separated |
+| `guest-table-invitations` | "Add guests (table)": the list of invitation keys the Invitation column accepts | |
 | `arrival-missing-count` | `/admin` Guests tab: "N parties haven't added arrival details" | `data-count` |
 | `device-summary` | `/admin` Guests tab: "N of M guests have notifications on" | `data-with-devices`, `data-total` |
 | `arrival-reminder` | `/admin` Guests tab, "Remind missing guests" (disabled at 0); confirm form `arrival-reminder-confirm` (reach line `arrival-reminder-reach` with `data-guests`/`data-parties`, names `arrival-reminder-recipients` under "Who gets it", "Reminder title", "Reminder message", "Send to N guests", "Cancel") | `data-hydrated` |
@@ -110,9 +116,12 @@ Accessible names worth using: login fields "Last name" and "Last 4 digits of you
 menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends (IST, optional)", "Venue",
 "Category", "Reminder", checkboxes "At the resort", "Published", "Notify guests about this change", submit
 "Create event" / "Save changes"; per-row buttons "Edit <title>", "Delete <title>" (uses `window.confirm`);
-notify form "Title", "Message", "Link (optional)", group "Send to", submit "Send to all guests" (Everyone) / "Send to selected guests" (tags);
-event form group "Audience". Both pickers: radios "Everyone (N guests)" / "Only guests with these tags", one checkbox per tag
-named "<tag> (N guest[s])", "Find a tag" filter (8+ tags), reach line `data-testid="notify|event-audience-reach"`; guest rows "Edit <first> <last>" / "Remove <first> <last>", guest form submit
+notify form "Title", "Message", "Link (optional)", group "Send to" with one checkbox per invitation named "<label> (N guest[s])"
+(e.g. "Mehendi (2 guests)", "Everything (1 guest)") plus "No invitation set (N guests)", submit "Send" — **disabled while nothing is ticked** —
+then "Send to N guest(s)"; event form group "Invitations" (checkboxes named by label: "Wedding + reception", "Reception only",
+"Resort events (mixer, games…)", "Social mixer", "Mehendi"; no "Everything"); guest form group "Invitation" (every label incl.
+"Everything"); reach lines `data-testid="notify-invitation-reach"` / `event-invitation-reach` / `guest-invitation-reach`;
+Guests tab select "Invitation" ("Any invitation", each label, "No invitation set"); guest rows "Edit <first> <last>" / "Remove <first> <last>", guest form submit
 "Add guest" / "Save changes", "+ Add instead"; guest table "Add row", "Load existing guests", "Copy header row", link "Download sample", per row "Duplicate row N" / "Remove row N",
 "Preview changes", "Save N guest(s)"; API access "Token name", "Create token", "Revoke <name>".
 
@@ -131,8 +140,8 @@ The login submit button is disabled until hydration (prevents a native GET submi
 
 ## Tests
 
-- `tests/unit/frontend/**` — helpers (featured-event priority & IST-day edge cases, time zones, ics, admin payloads,
+- `tests/unit/frontend/**` — helpers (invitation counts / reach, featured-event priority & IST-day edge cases, time zones, ics, admin payloads,
   push detection) and components (Countdown with fake timers, LoginForm, Menu, EnableNotifications, RefreshOnFocus).
 - `tests/integration/ui/**` — login flow against a fake API, admin EventForm/EventManager payloads (IST → UTC, PATCH vs POST, delete),
-  NotifyForm, GuestForm (via the upsert procedure), GuestList, GuestManager edit flow, GuestTable (type / paste a block → preview with cell errors → save gated on a clean preview, keyboard, duplicate/remove, load existing), ApiTokens.
+  NotifyForm (invitation picker, Send disabled until one is ticked, recipient count), GuestForm (via the upsert procedure, invitation checkboxes), GuestList (chips, Invitation filter), GuestManager edit flow, GuestTable (type / paste a block → preview with cell errors → save gated on a clean preview, keyboard, duplicate/remove, load existing), ApiTokens.
 - `next/navigation` is mocked via `nav-mock.ts` in each folder.

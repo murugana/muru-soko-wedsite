@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { cache } from "react";
 import matter from "gray-matter";
+import { parseInvitations, type Invitation } from "./invitations";
 
 export interface SiteConfig {
   couple: { displayNames: string; fullNames: string; hashtag: string };
@@ -102,6 +103,16 @@ export const getSite = cache(async (): Promise<SiteConfig> => {
 export const getUi = cache(async (): Promise<UiCopy> => {
   const raw = await fs.readFile(path.join(contentDir(), "ui.json"), "utf8");
   return JSON.parse(raw) as UiCopy;
+});
+
+/**
+ * The invitation list (content/invitations.json), in the couple's order, validated (see src/lib/invitations.ts).
+ * Server code that needs the keys synchronously (API validation, visibility rules) uses the same file through
+ * `INVITATIONS` in src/lib/invitations.ts (bundled at build time — the same deploy, so always identical).
+ */
+export const getInvitations = cache(async (): Promise<Invitation[]> => {
+  const raw = await fs.readFile(path.join(contentDir(), "invitations.json"), "utf8");
+  return parseInvitations(JSON.parse(raw));
 });
 
 export const getPage = cache(async (slug: string): Promise<ContentPage | null> => {

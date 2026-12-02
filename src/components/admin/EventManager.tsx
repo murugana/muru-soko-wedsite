@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { apiErrorMessage, EMPTY_AUDIENCE_OPTIONS, type AudienceOptions } from "@/lib/admin-forms";
+import { apiErrorMessage, EMPTY_INVITATION_OPTIONS, type InvitationOptions } from "@/lib/admin-forms";
+import { invitationLabel } from "@/lib/invitations";
 import { formatDateTimeShort } from "@/lib/time";
 import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { EventForm } from "./EventForm";
@@ -11,12 +12,12 @@ import { EventForm } from "./EventForm";
 export function EventManager({
   events,
   timeZone,
-  audienceOptions = EMPTY_AUDIENCE_OPTIONS,
+  invitationOptions = EMPTY_INVITATION_OPTIONS,
 }: {
   events: WeddingEvent[];
   timeZone: string;
-  /** Guest tags for the event form's Audience picker. */
-  audienceOptions?: AudienceOptions;
+  /** The invitation list + guest counts for the event form's Invitations picker. */
+  invitationOptions?: InvitationOptions;
 }) {
   const router = useRouter();
   // null = the form creates a new event; otherwise it edits this one.
@@ -53,7 +54,7 @@ export function EventManager({
           key={editing ? editing.id + editing.updatedAt : "new"}
           event={editing}
           timeZone={timeZone}
-          audienceOptions={audienceOptions}
+          invitationOptions={invitationOptions}
           onDone={editing ? () => setEditing(null) : undefined}
         />
       </section>
@@ -78,7 +79,7 @@ export function EventManager({
               </p>
               <p className="text-sm text-ink-soft">
                 {formatDateTimeShort(e.startsAt, timeZone)} IST · {CATEGORY_LABEL[e.category]} · {e.venueName}
-                {e.audience.length ? ` · ${e.audience.join(", ")}` : ""}
+                {` · ${e.audience.length ? e.audience.map((k) => invitationLabel(k, invitationOptions.invitations)).join(", ") : "no invitation (only “all”)"}`}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">

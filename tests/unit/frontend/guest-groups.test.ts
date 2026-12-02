@@ -19,7 +19,7 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
     firstName: first,
     lastName: last,
     role: "guest",
-    tags: [],
+    invitations: [],
     partyName: null,
     partySize: null,
     accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },

@@ -4,7 +4,7 @@ import type { GuestProfile, WeddingEvent } from "@/lib/types";
 import { getDb } from "./db";
 import { events, type EventRow } from "./db/schema";
 import { toWeddingEvent } from "./mappers";
-import { audienceMatches } from "./audience";
+import { eventVisibleTo } from "./audience";
 import { slugify, uniqueSlug } from "./normalize";
 import { HttpError } from "./http";
 import { notifyEventChange } from "./notifications";
@@ -16,15 +16,15 @@ export async function listAllEventsDb(): Promise<WeddingEvent[]> {
   return rows.map(toWeddingEvent);
 }
 
-/** Published events visible to the guest (audience-filtered; admins see all published), startsAt asc. */
-export async function listEventsForGuestDb(guest: Pick<GuestProfile, "role" | "tags">): Promise<WeddingEvent[]> {
+/** Published events the guest is invited to (see eventVisibleTo; admins see all published), startsAt asc. */
+export async function listEventsForGuestDb(guest: Pick<GuestProfile, "role" | "invitations">): Promise<WeddingEvent[]> {
   const db = await getDb();
   const rows = await db
     .select()
     .from(events)
     .where(eq(events.published, true))
     .orderBy(asc(events.startsAt), asc(events.title));
-  return rows.filter((r) => audienceMatches(r.audience, guest)).map(toWeddingEvent);
+  return rows.filter((r) => eventVisibleTo(r.audience, guest)).map(toWeddingEvent);
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

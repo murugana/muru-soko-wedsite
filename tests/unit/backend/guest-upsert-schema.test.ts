@@ -8,9 +8,26 @@ describe("guestUpsertItemSchema", () => {
     expect(Object.keys(guestUpsertItemSchema.parse({}))).toEqual([]);
   });
 
-  it("normalises tags (lower case, unique) and null tags → []", () => {
-    expect(guestUpsertItemSchema.parse({ tags: [" Family", "family", "VIP"] }).tags).toEqual(["family", "vip"]);
-    expect(guestUpsertItemSchema.parse({ tags: null }).tags).toEqual([]);
+  it("normalises invitations (lower case, unique) and null → []", () => {
+    expect(guestUpsertItemSchema.parse({ invitations: [" Mehendi", "mehendi", "MARRIAGE"] }).invitations).toEqual(["mehendi", "marriage"]);
+    expect(guestUpsertItemSchema.parse({ invitations: null }).invitations).toEqual([]);
+  });
+
+  it("rejects invitation keys that are not on content/invitations.json", () => {
+    const r = guestUpsertItemSchema.safeParse({ invitations: ["mehendi", "family"] });
+    expect(r.success).toBe(false);
+    expect(upsertIssues(r.error!).invitations).toBe(
+      "Unknown invitation “family”. Use one of: all, marriage, reception, resort-events, social-mixer, mehendi",
+    );
+  });
+
+  it("accepts the legacy `tags` name as an alias of `invitations` (not both)", () => {
+    const g = guestUpsertItemSchema.parse({ tags: ["All"] });
+    expect(g).toEqual({ invitations: ["all"] });
+    expect(upsertIssues(guestUpsertItemSchema.safeParse({ tags: ["vip"] }).error!).tags).toMatch(/^Unknown invitation “vip”/);
+    expect(upsertIssues(guestUpsertItemSchema.safeParse({ tags: ["all"], invitations: ["all"] }).error!).tags).toBe(
+      "Send invitations (tags is its old name), not both",
+    );
   });
 
   it("accepts booleans, dates, party fields and a guest id", () => {
@@ -26,7 +43,7 @@ describe("guestUpsertItemSchema", () => {
       lastName: "--",
       phone: "12",
       role: "boss",
-      tags: "family",
+      invitations: "family",
       stayingOnProperty: "yes",
       checkIn: "08/12/2026",
       partySize: 0,
@@ -40,7 +57,7 @@ describe("guestUpsertItemSchema", () => {
       lastName: "Last name must contain letters",
       phone: "Phone must contain at least 4 digits",
       role: 'Role must be "guest" or "admin"',
-      tags: "Tags must be a list of words",
+      invitations: "Invitations must be a list of invitation keys",
       stayingOnProperty: "stayingOnProperty must be true or false (yes / no)",
       checkIn: "Check-in must be a date like 2026-12-08",
       partySize: "Number of people must be at least 1",

@@ -10,8 +10,9 @@ import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
-import { buildAudienceOptions } from "@/lib/admin-forms";
-import { getSite, getUi } from "@/lib/content";
+import { buildInvitationOptions } from "@/lib/admin-forms";
+import { getInvitations, getSite, getUi } from "@/lib/content";
+import { invitationLabel } from "@/lib/invitations";
 import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
@@ -31,9 +32,10 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, ui, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
+  const [site, ui, invitations, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens] = await Promise.all([
     getSite(),
     getUi(),
+    getInvitations(),
     listAllEvents(),
     listGuests(),
     listHotels(),
@@ -44,8 +46,8 @@ export default async function AdminPage() {
     listApiTokens(),
   ]);
 
-  // Tags on guests (+ counts) for the Audience pickers; derived from the cached guest list, no extra query.
-  const audienceOptions = buildAudienceOptions(guests);
+  // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
+  const invitationOptions = buildInvitationOptions(guests, invitations);
 
   const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update", "arrival-reminder": "Arrival reminder", "arrival-update": "Arrival update" } as const;
 
@@ -55,7 +57,7 @@ export default async function AdminPage() {
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <AdminTabs
           tabs={[
-            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} audienceOptions={audienceOptions} /> },
+            { id: "events", label: "Events", content: <EventManager events={events} timeZone={site.timezone} invitationOptions={invitationOptions} /> },
             {
               id: "notify",
               label: "Notify",
@@ -65,7 +67,7 @@ export default async function AdminPage() {
                     <h2 id="notify-title" className="mb-5 text-2xl">
                       Send a notification
                     </h2>
-                    <NotifyForm audienceOptions={audienceOptions} />
+                    <NotifyForm invitationOptions={invitationOptions} />
                   </section>
                   <section aria-labelledby="history-title">
                     <h2 id="history-title" className="mb-4 text-2xl">
@@ -83,6 +85,9 @@ export default async function AdminPage() {
                           </div>
                           <p className="mt-2 text-lg">{n.title}</p>
                           <p className="text-ink-soft">{n.body}</p>
+                          {n.audience.length && n.kind === "broadcast" ? (
+                            <p className="text-sm text-ink-soft">To: {n.audience.map((k) => invitationLabel(k, invitations)).join(", ")}</p>
+                          ) : null}
                           {n.url ? <p className="text-sm text-ink-soft">{n.url}</p> : null}
                         </li>
                       ))}
@@ -98,6 +103,7 @@ export default async function AdminPage() {
                 <div className="grid gap-10">
                   <GuestManager
                     guests={guests}
+                    invitations={invitations}
                     hotelNames={hotels.map((h) => h.name)}
                     timeZone={site.timezone}
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
@@ -106,7 +112,7 @@ export default async function AdminPage() {
                     <h2 id="bulk-title" className="mb-5 text-2xl">
                       Add guests (table)
                     </h2>
-                    <GuestTable guests={guests} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} example={example} />
+                    <GuestTable guests={guests} invitations={invitations} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} example={example} />
                   </section>
                 </div>
               ),

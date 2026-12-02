@@ -8,7 +8,7 @@ interface ApiGuest {
   id: string;
   firstName: string;
   lastName: string;
-  tags: string[];
+  invitations: string[];
   partyName: string | null;
   partySize: number | null;
   accommodation: { hotelName: string | null; stayingOnProperty: boolean; roomNumber: string | null; checkIn: string | null; checkOut: string | null; extraBed: boolean };
@@ -18,7 +18,6 @@ interface ApiGuest {
 test.describe("admin guest table (UI)", () => {
   test("add two guests by typing into the table → preview → save → saved exactly (API)", async ({ page, admin }) => {
     const last = `Tbl${uid()}`;
-    const tag = `e2e${uid()}`;
     const party = `The ${last} family`;
     const phone1 = phoneEnding("2468");
     const phone2 = phoneEnding("1357");
@@ -31,7 +30,7 @@ test.describe("admin guest table (UI)", () => {
     await cell(1, "First name").fill("Meera");
     await cell(1, "Last name").fill(last);
     await cell(1, "Phone").fill(phone1);
-    await cell(1, "Tags").fill(`family, ${tag}`);
+    await cell(1, "Invitation").fill("Mehendi; marriage");
     await cell(1, "Hotel").fill(VENUE);
     await cell(1, "At the resort").check();
     await cell(1, "Room").fill("118");
@@ -78,7 +77,8 @@ test.describe("admin guest table (UI)", () => {
     const meera = saved.find((g) => g.firstName === "Meera")!;
     const arjun = saved.find((g) => g.firstName === "Arjun")!;
     expect(saved).toHaveLength(2);
-    expect(meera.tags.sort()).toEqual(["family", tag].sort());
+    expect(meera.invitations).toEqual(["mehendi", "marriage"]);
+    expect(arjun.invitations).toEqual(["mehendi", "marriage"]); // duplicated row
     expect(meera.partyName).toBe(party);
     expect(meera.partySize).toBe(2);
     expect(meera.accommodation).toMatchObject({ hotelName: VENUE, stayingOnProperty: true, roomNumber: "118", checkIn: "2026-12-08", checkOut: "2026-12-11", extraBed: true });
@@ -110,6 +110,7 @@ test.describe("admin guest table (UI)", () => {
     await cell(2, "First name").fill("Bad");
     await cell(2, "Phone").fill("12");
     await cell(2, "People in party").fill("99");
+    await cell(2, "Invitation").fill("mehendi, family");
 
     await table.getByRole("button", { name: "Preview changes" }).click();
     await expect(table.getByTestId("guest-preview-summary")).toContainText("1 new · 0 to update · 0 unchanged · 1 with errors");
@@ -117,6 +118,9 @@ test.describe("admin guest table (UI)", () => {
     await expect(bad).toHaveAttribute("data-status", "error");
     await expect(bad.locator('td[data-field="phone"]')).toHaveAttribute("data-error", "true");
     await expect(bad.locator('td[data-field="partySize"]')).toHaveAttribute("data-error", "true");
+    // An invitation that isn't on the list (content/invitations.json) is an error on its cell, with the valid keys.
+    await expect(bad.locator('td[data-field="invitations"]')).toHaveAttribute("data-error", "true");
+    await expect(table.getByTestId("guest-table-errors")).toContainText("Unknown invitation “family”. Use one of: all, marriage");
     await expect(cell(2, "Phone")).toHaveAttribute("aria-invalid", "true");
     await expect(bad.locator('td[data-field="firstName"]')).not.toHaveAttribute("data-error", "true");
     await expect(table.getByTestId("guest-table-errors")).toContainText("Row 2 · Phone");
@@ -128,6 +132,7 @@ test.describe("admin guest table (UI)", () => {
 
     await cell(2, "Phone").fill(phoneEnding("2222"));
     await cell(2, "People in party").fill("2");
+    await cell(2, "Invitation").fill("mehendi");
     await expect(cell(2, "Phone")).not.toHaveAttribute("aria-invalid", "true");
     await table.getByRole("button", { name: "Preview changes" }).click();
     await expect(table.getByTestId("guest-preview-summary")).toContainText("2 new · 0 to update · 0 unchanged · 0 with errors");

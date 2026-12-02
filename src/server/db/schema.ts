@@ -51,7 +51,8 @@ export const guests = pgTable(
     phone: text("phone").notNull(),
     phoneLast4: text("phone_last4").notNull(),
     role: text("role", { enum: ["guest", "admin"] }).notNull().default("guest"),
-    tags: text("tags").array().notNull().default([]),
+    /** Invitation keys (content/invitations.json); the column keeps its old name `tags`. Empty = reception only. */
+    invitations: text("tags").array().notNull().default([]),
     hotelName: text("hotel_name").references(() => hotels.name, { onDelete: "set null", onUpdate: "cascade" }),
     stayingOnProperty: boolean("staying_on_property").notNull().default(false),
     roomNumber: text("room_number"),
@@ -95,6 +96,8 @@ export const events = pgTable(
     startsAt: ts("starts_at").notNull(),
     endsAt: ts("ends_at"),
     dressCode: text("dress_code"),
+    /** Invitation keys whose holders see the event (≥1; `all` holders see every event). drizzle/0008 filled the
+     *  empty audiences of the old "everyone" model. */
     audience: text("audience").array().notNull().default([]),
     reminderMinutesBefore: integer("reminder_minutes_before"),
     reminderSentAt: ts("reminder_sent_at"),
@@ -133,7 +136,8 @@ export const notifications = pgTable(
     url: text("url"),
     kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
-    /** Guest tags this notification was addressed to (empty = everyone). Used to filter the guest inbox. */
+    /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
+     *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */
     audience: text("audience").array().notNull().default([]),
     /** Addressed to exactly these guests (e.g. the arrival reminder). Empty = everyone in `audience`. The guest inbox
      *  shows a notification only if the audience matches AND (this is empty OR it contains the guest). */

@@ -7,6 +7,8 @@ import { partyHint, partyOptions, type PartyOption } from "@/lib/guest-groups";
 import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse } from "@/lib/types";
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
+import { InvitationPicker } from "./InvitationPicker";
+import { INVITATIONS, type Invitation } from "@/lib/invitations";
 
 export { GuestList };
 
@@ -31,11 +33,14 @@ export async function callUpsert(
 /** Guest list + the add / edit form (Edit on a row loads that guest into the form). */
 export function GuestManager({
   guests,
+  invitations = INVITATIONS,
   hotelNames = [],
   timeZone = "Asia/Kolkata",
   reminderDefaults,
 }: {
   guests: GuestRecord[];
+  /** The invitation list (content/invitations.json). */
+  invitations?: readonly Invitation[];
   hotelNames?: string[];
   timeZone?: string;
   /** Default title / message of "Remind missing guests" (content/ui.json). */
@@ -47,6 +52,7 @@ export function GuestManager({
     <>
       <GuestList
         guests={guests}
+        invitations={invitations}
         timeZone={timeZone}
         reminderDefaults={reminderDefaults}
         onEdit={(g) => {
@@ -68,7 +74,7 @@ export function GuestManager({
             </button>
           ) : null}
         </div>
-        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} />
+        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} invitations={invitations} />
       </section>
     </>
   );
@@ -79,8 +85,11 @@ export function GuestForm({
   hotelNames = [],
   guest = null,
   guests = [],
+  invitations = INVITATIONS,
 }: {
   hotelNames?: string[];
+  /** The invitation list (content/invitations.json): one checkbox each. */
+  invitations?: readonly Invitation[];
   guest?: GuestRecord | null;
   /** All guests: the party name field suggests their parties and says whether a name joins one or starts a new one. */
   guests?: GuestRecord[];
@@ -169,7 +178,6 @@ export function GuestForm({
           </select>
           {errors.role ? <span className="error-text">{errors.role}</span> : null}
         </label>
-        {text("tags", "Tags (comma separated)")}
         <PartyNameField
           value={v.partyName}
           onChange={(val) => set("partyName", val)}
@@ -190,6 +198,15 @@ export function GuestForm({
         {text("checkOut", "Check-out", { type: "date" })}
       </div>
       {text("notes", "Accommodation notes")}
+      <InvitationPicker
+        legend="Invitation"
+        name="guest"
+        kind="guest"
+        invitations={invitations}
+        selected={v.invitations}
+        onChange={(keys) => set("invitations", keys)}
+        error={errors.invitations ?? errors.tags}
+      />
       <label className="check">
         <input type="checkbox" checked={v.stayingOnProperty} onChange={(e) => set("stayingOnProperty", e.target.checked)} />
         Staying at the resort

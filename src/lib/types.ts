@@ -38,7 +38,8 @@ export interface WeddingEvent {
   startsAt: string;
   endsAt: string | null;
   dressCode: string | null;
-  /** Guest tags allowed to see this event. Empty array = everyone. */
+  /** Invitation keys (content/invitations.json) whose holders see this event — at least one. Guests invited to
+   *  `all` see every event without it being listed; a guest with no invitation counts as `reception`. */
   audience: string[];
   /** Minutes before startsAt to push a reminder. null = no reminder. */
   reminderMinutesBefore: number | null;
@@ -144,7 +145,8 @@ export interface GuestProfile {
   firstName: string;
   lastName: string;
   role: Role;
-  tags: string[];
+  /** Invitation keys (content/invitations.json), stored in `guests.tags`. Empty = no invitation set → reception only. */
+  invitations: string[];
   /** Party (household) name, e.g. "The Sharma family"; the same for everyone in the party. */
   partyName: string | null;
   /** Number of people in the party. */
@@ -169,7 +171,8 @@ export type GuestInput = {
   lastName: string;
   phone: string;
   role?: Role;
-  tags?: string[];
+  /** Invitation keys (legacy alias accepted by the API: `tags`). */
+  invitations?: string[];
   partyName?: string | null;
   partySize?: number | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
@@ -184,7 +187,7 @@ export const GUEST_UPSERT_FIELDS = [
   "lastName",
   "phone",
   "role",
-  "tags",
+  "invitations",
   "hotelName",
   "stayingOnProperty",
   "roomNumber",
@@ -216,6 +219,10 @@ export interface GuestUpsertInput {
   /** Required unless `id` is given. Any format; guests log in with the last 4 digits. */
   phone?: string;
   role?: Role;
+  /** Invitation keys from content/invitations.json (e.g. ["mehendi", "marriage"]); unknown keys are an error.
+   *  `null` / `[]` = no invitation set (→ reception only). */
+  invitations?: string[] | null;
+  /** @deprecated Legacy alias of `invitations` (don't send both). */
   tags?: string[] | null;
   hotelName?: string | null;
   stayingOnProperty?: boolean | null;
@@ -292,6 +299,9 @@ export interface BroadcastNotification {
    *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only). */
   kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update";
   eventId: string | null;
+  /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
+   *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
+  audience: string[];
   sentAt: string;
   recipients: number;
 }

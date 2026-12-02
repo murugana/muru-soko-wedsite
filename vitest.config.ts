@@ -31,6 +31,10 @@ export default defineConfig({
           environment: "node",
           include: ["tests/unit/backend/**/*.test.ts"],
           env: { PGLITE_DIR: "memory://", AUTH_SECRET: "test-secret-test-secret-test-secret" },
+          // Some backend unit tests (push.test.ts) build a fresh migrated PGlite per test; on a busy machine that can
+          // exceed the 10 s default — same budget as the integration project.
+          testTimeout: 30000,
+          hookTimeout: 30000,
         },
       },
       {

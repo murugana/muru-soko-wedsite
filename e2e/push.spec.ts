@@ -160,7 +160,7 @@ test.describe("push notifications", () => {
       expect(sub.status()).toBe(201);
 
       const title = `Rain plan ${uid()}`;
-      const res = await admin.post("/api/admin/notify", { data: { title, body: "Reception moves indoors.", url: "/#event-reception" } });
+      const res = await admin.post("/api/admin/notify", { data: { title, body: "Reception moves indoors.", url: "/#event-reception", audience: ["none"] } }); // the guest has no invitation
       expect(res.status()).toBe(200);
       expect((await res.json()).notification.recipients).toBeGreaterThanOrEqual(1);
 
@@ -180,11 +180,11 @@ test.describe("push notifications", () => {
 
       // The push service now says the subscription is gone → the server deletes it and stops sending.
       svc.respondWith = 410;
-      await admin.post("/api/admin/notify", { data: { title: `${title} (2)`, body: "Second" } });
+      await admin.post("/api/admin/notify", { data: { title: `${title} (2)`, body: "Second", audience: ["none"] } });
       const guests = (await (await admin.get("/api/admin/guests")).json()).guests as { lastName: string; pushSubscriptions: number }[];
       expect(guests.find((x) => x.lastName === g.lastName)?.pushSubscriptions).toBe(0);
       const before = svc.received.length;
-      await admin.post("/api/admin/notify", { data: { title: `${title} (3)`, body: "Third" } });
+      await admin.post("/api/admin/notify", { data: { title: `${title} (3)`, body: "Third", audience: ["none"] } });
       expect(mine().some((m) => m.payload.title === `${title} (3)`)).toBe(false);
       expect(svc.received.slice(before).filter((r) => endpoint.endsWith(r.path))).toHaveLength(0);
     } finally {
