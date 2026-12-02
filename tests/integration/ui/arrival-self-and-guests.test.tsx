@@ -43,6 +43,11 @@ const FORM_COPY = {
   selfArranged: "You told us you'll make your own way.",
   selfArrangedUndo: "Undo",
   selfArrangedUndone: "Got it. Please add your flight.",
+  summaryBy: "Added by {name} · {when}",
+  summaryByNoDate: "Added by {name}",
+  summaryEdit: "Edit",
+  summaryAddOwn: "Flying separately? Add your flight",
+  summaryCancel: "Cancel",
 };
 
 describe("ArrivalBanner: We'll get there ourselves", () => {
@@ -94,8 +99,10 @@ describe("ArrivalForm: making our own way", () => {
     expect(screen.queryByTestId("arrival-party-done")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ selfArranged: false });
-    expect(await screen.findByRole("status")).toHaveTextContent("Got it. Please add your flight.");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Got it. Please add your flight."));
     expect(screen.queryByTestId("arrival-self-arranged")).toBeNull();
+    // Nothing entered any more → the empty form, focused on the flight number.
+    expect(screen.getByLabelText(/^Flight number/)).toHaveFocus();
   });
 
   it("saving a flight replaces the 'own way' note", async () => {
@@ -109,12 +116,16 @@ describe("ArrivalForm: making our own way", () => {
     const user = userEvent.setup();
     render(<ArrivalForm copy={FORM_COPY} timeZone={TZ} />);
     await screen.findByTestId("arrival-self-arranged");
+    expect(screen.queryByRole("form", { name: "Arrival details" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText(/^Flight number/)).toHaveValue("");
     await user.type(screen.getByLabelText(/^Flight number/), "EK 544");
     await user.type(screen.getByLabelText(/^Arrival date/), "2026-12-08");
     await user.type(screen.getByLabelText(/^Landing time/), "03:35");
     await user.click(screen.getByRole("button", { name: "Save arrival details" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved!");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved!"));
     expect(screen.queryByTestId("arrival-self-arranged")).toBeNull();
+    expect(screen.getByTestId("arrival-summary")).toHaveAttribute("data-kind", "flight");
   });
 
   it("says when another party member said the party makes its own way", async () => {

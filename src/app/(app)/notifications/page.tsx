@@ -9,7 +9,7 @@ import { listNotifications } from "@/server/services";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-const KIND_LABEL = { broadcast: "From us", reminder: "Reminder", "event-update": "Schedule update", "arrival-reminder": "From us" } as const;
+const KIND_LABEL = { broadcast: "From us", reminder: "Reminder", "event-update": "Schedule update", "arrival-reminder": "From us", "arrival-update": "Arrival update" } as const;
 
 export default async function NotificationsPage() {
   const guest = await requireGuest();

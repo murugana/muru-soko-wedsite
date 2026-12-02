@@ -125,6 +125,8 @@ export interface PartyArrival {
     /** Their flight, or null when they're making their own way (`selfArranged`). */
     arrival: Arrival | null;
     selfArranged: boolean;
+    /** When they last saved their answer (UTC ISO), if known — the "added by …, <when>" line on /travel. */
+    updatedAt?: string | null;
   } | null;
 }
 
@@ -286,8 +288,9 @@ export interface BroadcastNotification {
   body: string;
   url: string | null;
   /** "broadcast" = sent by an admin; "reminder" = automatic event reminder; "event-update" = event changed;
-   *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder";
+   *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only);
+   *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update";
   eventId: string | null;
   sentAt: string;
   recipients: number;

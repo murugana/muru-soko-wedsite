@@ -98,7 +98,7 @@ export function ArrivalReminder({ missingParties, defaults }: { missingParties: 
           <p role="status" data-testid="arrival-reminder-reach" data-guests={preview.counts.guests} data-parties={preview.counts.parties}>
             {preview.counts.guests === 0
               ? "Nobody is missing arrival details now — nothing to send."
-              : `This reminder goes to ${guestsLabel(preview.counts.guests)} in ${partiesLabel(preview.counts.parties)} that haven't added arrival details, as a push notification and in their Notifications inbox (linking to the arrival form on the Travel page).`}
+              : `This reminder goes to ${guestsLabel(preview.counts.guests)} in ${partiesLabel(preview.counts.parties)} that haven't added arrival details, as a push notification and in their Notifications inbox (linking to the arrival form on the Getting There page).`}
           </p>
           {preview.counts.guests > 0 ? (
             <details>
