@@ -2,8 +2,12 @@ import Link from "next/link";
 import type { SiteConfig, UiCopy } from "@/lib/content";
 import { Menu, type MenuLink } from "./Menu";
 import { CityPair, OrnamentRule, WaveRule } from "./ornaments";
+import { SiteDates } from "./SiteDates";
 
-/** `isAdmin` is optional: when omitted (static pages) the menu reads the UI-only role cookie in the browser. */
+/**
+ * `isAdmin` is optional: when omitted (static pages) the menu reads the UI-only role cookie in the browser.
+ * The date range is the guest's own (UI-only `ms_dates` cookie, see src/lib/site-dates.ts), else site.json's.
+ */
 export function SiteHeader({ site, links, isAdmin }: { site: SiteConfig; links: MenuLink[]; isAdmin?: boolean }) {
   return (
     <header
@@ -18,7 +22,7 @@ export function SiteHeader({ site, links, isAdmin }: { site: SiteConfig; links: 
           {site.couple.displayNames}
         </Link>
         <div className="flex items-center gap-3">
-          <span className="eyebrow hidden text-[0.68rem] sm:inline">{site.dates.display}</span>
+          <SiteDates fallback={site.dates.display} className="eyebrow hidden text-[0.68rem] sm:inline" />
           <Menu links={links} isAdmin={isAdmin} coupleNames={site.couple.displayNames} />
         </div>
       </div>

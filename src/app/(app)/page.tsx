@@ -3,10 +3,12 @@ import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedEvent } from "@/components/FeaturedEvent";
 import { OrnamentRule } from "@/components/ornaments";
+import { SyncSiteDates } from "@/components/SiteDates";
 import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
 import { getRequestNow } from "@/server/clock";
+import { datesDisplayFor } from "@/server/guest-dates";
 import { listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
 
@@ -19,9 +21,12 @@ export default async function HomePage() {
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
   const featured = pickFeaturedEvent(events, now, site.timezone);
   const days = groupEventsByDay(events, site.timezone);
+  // This guest's dates (Dec 8 – 10 for Mehendi invitees, else the wedding dates); also kept in sync for the header.
+  const dates = await datesDisplayFor(events);
 
   return (
     <>
+      <SyncSiteDates display={dates} />
       {/* Hero — echoes the gold engraved card */}
       <section aria-labelledby="hero-title" className="relative px-5 pt-12 text-center sm:pt-20">
         <p className="eyebrow anim-rise">{ui.eyebrow}</p>
@@ -35,7 +40,7 @@ export default async function HomePage() {
         <p className="anim-rise-3 mx-auto mt-6 max-w-md text-[1.35rem] leading-snug text-ink-soft italic sm:text-2xl">
           {site.tagline}
         </p>
-        <p className="anim-rise-3 eyebrow mt-6 text-[0.8rem] tracking-[0.34em]">{site.dates.display}</p>
+        <p className="anim-rise-3 eyebrow mt-6 text-[0.8rem] tracking-[0.34em]">{dates}</p>
         <p className="anim-rise-3 mt-1 text-ink-soft">
           {site.venue.shortName} <span className="text-gold" aria-hidden="true">·</span> {site.weddingCity}
         </p>
@@ -84,7 +89,7 @@ export default async function HomePage() {
       {/* Schedule */}
       <section aria-labelledby="schedule-title" className="mx-auto mt-20 max-w-3xl px-4 sm:px-6">
         <header className="text-center">
-          <p className="eyebrow">{site.dates.display}</p>
+          <p className="eyebrow">{dates}</p>
           <h2 id="schedule-title" className="mt-2 text-4xl font-normal sm:text-5xl">
             {ui.scheduleTitle}
           </h2>

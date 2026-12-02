@@ -102,6 +102,11 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin), `Guest` / `0000` (role guest).
 - **Audience**: event visible if `audience` is empty or shares a tag with the guest. Admins see all.
+  Everything per event follows it: schedule, featured event + countdown, `/api/events`, `.ics` downloads (404 when
+  not invited), reminders and event-update pushes (`guestIdsForAudience`), and the notifications inbox.
+- **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any
+  invite-only event (non-empty audience) the guest can see — Mehendi invitees get "December 8 – 10, 2026", everyone
+  else the couple's own `dates.display`. Open events don't widen it. `guestDatesDisplay` in `src/lib/events.ts`.
 - **Featured "next event" hero**: among upcoming events (`endsAt ?? startsAt+2h` in the future), take
   those starting on the same calendar day (Asia/Kolkata) as the soonest one; choose the lowest
   `CATEGORY_PRIORITY` then earliest `startsAt`. Wedding beats games/social. Countdown targets its `startsAt`.
@@ -128,6 +133,10 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   to `/login` before any page is served. It does not touch the database. It also keeps the UI-only, non-HttpOnly
   `ms_role` cookie (also set at login, cleared at logout) in sync so the static menu can show the Admin link.
   Authorization never relies on `ms_role`.
+- The header's date range is per guest (see **Guest dates** below) but lives in the static layout, so it comes from
+  the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so tag/event edits
+  show up), cleared at logout and by the proxy when there is no valid session. An inline script applies it before
+  first paint; without the cookie the header shows `site.json` `dates.display`. Display only, never authorization.
 - Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).

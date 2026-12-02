@@ -1,31 +1,35 @@
-import { expect, loginViaApi, test } from "./support/fixtures";
+import { expect, loginViaApi, test, type CsvGuest } from "./support/fixtures";
 
-/** Seeded schedule (content/seed/events.json), grouped by IST day. */
+/**
+ * Seeded schedule (content/seed/events.json) for a guest without tags (the shared `Guest` account), by IST day.
+ * The Mehendi (Dec 8, 4 PM, at the family home) is invite-only: audience tag `mehendi`.
+ */
 const SEED_DAYS: Record<string, string[]> = {
   "2026-12-08": ["welcome-mixer"],
-  "2026-12-09": ["beach-games", "mehendi-sangeet"],
+  "2026-12-09": ["beach-games"],
   "2026-12-10": ["muhurtham", "wedding-lunch", "reception"],
 };
 const ALL_SLUGS = Object.values(SEED_DAYS).flat();
+const WEDDING_DATES = "December 9 – 10, 2026"; // content/site.json dates.display
+const MEHENDI_DATES = "December 8 – 10, 2026";
 
 test.describe("home", () => {
   test.beforeEach(async ({ page }) => {
     await loginViaApi(page, "Guest");
   });
 
-  test("Dec 9 08:00 IST: Mehendi & Sangeet (wedding) is featured over same-day Beach Games", async ({ page, setNow }) => {
+  test("Dec 9 08:00 IST: Beach Games is the next event", async ({ page, setNow }) => {
     await setNow("2026-12-09T08:00:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
-    await expect(featured).toHaveAttribute("data-event-slug", "mehendi-sangeet");
-    await expect(featured).toContainText("Mehendi & Sangeet");
-    await expect(featured).toContainText("4:00 PM IST");
-    await expect(featured).toContainText("Seattle 2:30 AM Wed");
+    await expect(featured).toHaveAttribute("data-event-slug", "beach-games");
+    await expect(featured).toContainText("9:30 AM IST");
+    await expect(featured).toContainText("Seattle 8:00 PM Tue");
     const cd = featured.getByTestId("countdown");
     await expect(cd).toHaveAttribute("data-state", "counting");
     await expect(cd.locator('[data-unit="days"]')).toHaveText("0");
-    await expect(cd.locator('[data-unit="hours"]')).toHaveText("08");
-    await expect(cd.locator('[data-unit="minutes"]')).toHaveText("00");
+    await expect(cd.locator('[data-unit="hours"]')).toHaveText("01");
+    await expect(cd.locator('[data-unit="minutes"]')).toHaveText("30");
   });
 
   test("Dec 10 05:00 IST: Muhurtham is featured", async ({ page, setNow }) => {
@@ -49,10 +53,10 @@ test.describe("home", () => {
   });
 
   test("during an event the featured card says Happening now", async ({ page, setNow }) => {
-    await setNow("2026-12-09T17:00:00+05:30");
+    await setNow("2026-12-10T08:00:00+05:30");
     await page.goto("/");
     const featured = page.getByTestId("featured-event");
-    await expect(featured).toHaveAttribute("data-event-slug", "mehendi-sangeet");
+    await expect(featured).toHaveAttribute("data-event-slug", "muhurtham");
     const cd = featured.getByTestId("countdown");
     await expect(cd).toHaveAttribute("data-state", "live");
     await expect(cd).toContainText("Happening now");
@@ -62,13 +66,13 @@ test.describe("home", () => {
   });
 
   test("the countdown ticks over into Happening now when the event starts", async ({ page, context, baseURL }) => {
-    const iso = "2026-12-09T15:59:57+05:30";
+    const iso = "2026-12-10T07:29:57+05:30";
     await context.addCookies([{ name: "ms_test_now", value: encodeURIComponent(iso), url: baseURL! }]);
     await page.clock.install({ time: new Date(Date.parse(iso) - 10_000) });
     await page.clock.pauseAt(new Date(iso)); // time only moves when the test says so
     await page.goto("/");
     const cd = page.getByTestId("featured-event").getByTestId("countdown");
-    await expect(page.getByTestId("featured-event")).toHaveAttribute("data-event-slug", "mehendi-sangeet");
+    await expect(page.getByTestId("featured-event")).toHaveAttribute("data-event-slug", "muhurtham");
     await expect(cd).toHaveAttribute("data-state", "counting");
     await expect(cd.locator('[data-unit="seconds"]')).toHaveText("03");
     await page.clock.runFor(1000);
@@ -158,5 +162,110 @@ test.describe("home", () => {
     for (let i = 0; i < 3; i++) {
       await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     }
+  });
+});
+
+test.describe("invite-only Mehendi (audience tag `mehendi`)", () => {
+  test("an invited guest sees the Mehendi first on Dec 8, with transport info, and Dec 8 – 10 everywhere", async ({ page, makeGuest, setNow }) => {
+    const g = await makeGuest({ firstName: "Mina", tags: ["mehendi"] }); // staying at the resort
+    await loginViaApi(page, g.lastName, g.last4);
+    await setNow("2026-12-01T12:00:00+05:30");
+    await page.goto("/");
+
+    // Schedule: the Mehendi opens Dec 8, before the welcome mixer.
+    const dec8 = page.locator('section[aria-labelledby="day-2026-12-08"]').getByTestId("event-card");
+    await expect(dec8).toHaveCount(2);
+    await expect(dec8.nth(0)).toHaveAttribute("data-event-slug", "mehendi");
+    await expect(dec8.nth(1)).toHaveAttribute("data-event-slug", "welcome-mixer");
+    await expect(page.getByTestId("event-card")).toHaveCount(ALL_SLUGS.length + 1);
+    const card = page.locator("#event-mehendi");
+    await expect(card).toContainText("4:00 – 7:00 PM");
+    await expect(card).toContainText("Seattle 2:30 AM Tue");
+    await expect(card).toContainText("Kalaimagal Nagar");
+    await expect(card.getByRole("link", { name: "Open in Maps" })).toHaveAttribute("href", /google\.com\/maps/);
+    // Off-property → transport info even for a guest staying at the resort.
+    await expect(card.getByTestId("transport-info")).toBeVisible();
+    await expect(card.getByRole("link", { name: /^Add to calendar/ })).toHaveAttribute("href", "/calendar/mehendi");
+
+    // Next event + countdown come from the guest's own events: the Mehendi (wedding) beats the same-day mixer.
+    const featured = page.getByTestId("featured-event");
+    await expect(featured).toHaveAttribute("data-event-slug", "mehendi");
+    await expect(featured.locator('[data-unit="days"]')).toHaveText("7");
+    await expect(featured.locator('[data-unit="hours"]')).toHaveText("04");
+
+    // Dates: header, hero and schedule heading.
+    await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
+    await expect(page.locator('section[aria-labelledby="hero-title"]')).toContainText(MEHENDI_DATES);
+    await expect(page.locator('section[aria-labelledby="schedule-title"] header')).toContainText(MEHENDI_DATES);
+
+    // Pre-built content pages show the guest's range too (UI-only cookie, applied before first paint).
+    await page.goto("/travel");
+    await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
+
+    const ics = await page.request.get("/calendar/mehendi");
+    expect(ics.status()).toBe(200);
+    expect(await ics.text()).toContain("DTSTART:20261208T103000Z");
+    expect((await page.request.get("/calendar/all").then((r) => r.text())).match(/BEGIN:VEVENT/g)).toHaveLength(ALL_SLUGS.length + 1);
+  });
+
+  test("a guest without the tag doesn't see it anywhere and keeps the wedding dates", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/");
+    await expect(page.getByTestId("event-card")).toHaveCount(ALL_SLUGS.length);
+    await expect(page.locator("#event-mehendi")).toHaveCount(0);
+    await expect(page.getByText("Mehendi")).toHaveCount(0);
+    await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);
+    await expect(page.locator('section[aria-labelledby="hero-title"]')).toContainText(WEDDING_DATES);
+    await page.goto("/packing");
+    await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);
+
+    expect((await page.request.get("/calendar/mehendi")).status()).toBe(404);
+    expect(await (await page.request.get("/calendar/all")).text()).not.toContain("Mehendi");
+    const { events } = await (await page.request.get("/api/events")).json();
+    expect(events.map((e: { slug: string }) => e.slug)).not.toContain("mehendi");
+  });
+
+  test("admins see the Mehendi", async ({ page }) => {
+    await loginViaApi(page, "Admin");
+    await page.goto("/");
+    await expect(page.locator("#event-mehendi")).toBeVisible();
+    // Admins see every invite-only event, including ones other tests create (some around "now"), so only the
+    // end is fixed here; on the real site this is December 8 – 10.
+    await expect(page.getByTestId("site-dates")).toHaveText(/^(November|December) \d+ – (December )?10, 2026$/);
+    await expect(page.getByTestId("site-dates")).not.toHaveText(WEDDING_DATES);
+  });
+
+  test("logging in through the form shows the invited guest's dates straight away", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ tags: ["mehendi"] });
+    await page.goto("/login");
+    await page.getByLabel("Last name").fill(g.lastName);
+    await page.getByLabel("Last 4 digits of your phone").fill(g.last4);
+    await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
+    await page.getByRole("button", { name: "Enter" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("#event-mehendi")).toBeVisible();
+    await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
+  });
+
+  test("when an admin adds or removes the tag, the guest's schedule and header follow", async ({ page, makeGuest, importGuests }) => {
+    const g = await makeGuest();
+    const row: CsvGuest = { firstName: g.firstName, lastName: g.lastName, phone: g.phone, tags: [g.tag] };
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);
+    await expect(page.locator("#event-mehendi")).toHaveCount(0);
+
+    await importGuests([{ ...row, tags: [g.tag, "mehendi"] }]);
+    await page.reload();
+    await expect(page.locator("#event-mehendi")).toBeVisible();
+    await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
+    await page.goto("/gifts");
+    await expect(page.getByTestId("site-dates")).toHaveText(MEHENDI_DATES);
+
+    await importGuests([row]);
+    await page.goto("/");
+    await expect(page.locator("#event-mehendi")).toHaveCount(0);
+    await expect(page.getByTestId("site-dates")).toHaveText(WEDDING_DATES);
+    expect((await page.request.get("/calendar/mehendi")).status()).toBe(404);
   });
 });

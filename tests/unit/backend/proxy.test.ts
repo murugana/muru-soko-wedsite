@@ -45,6 +45,23 @@ describe("proxy (login gate)", () => {
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 
+  it("clears the UI-only role and dates cookies without a valid session", async () => {
+    const redirected = await request("/travel", { ms_role: "admin", ms_dates: "December%208%20%E2%80%93%2010%2C%202026" });
+    expect(redirected.status).toBe(307);
+    expect(redirected.cookies.get("ms_dates")?.value).toBe("");
+    expect(redirected.cookies.get("ms_role")?.value).toBe("");
+
+    const login = await request("/login", { ms_dates: "x" });
+    expect(login.headers.get("x-middleware-next")).toBe("1");
+    expect(login.cookies.get("ms_dates")?.value).toBe("");
+    expect((await request("/login")).headers.get("set-cookie")).toBeNull();
+  });
+
+  it("leaves the dates cookie alone for a valid session (the server keeps it current)", async () => {
+    const res = await request("/travel", { ms_session: await token("guest"), ms_role: "guest", ms_dates: "x" });
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
   it("matcher skips API routes, Next internals and files", () => {
     const re = new RegExp(`^${config.matcher[0]}$`);
     for (const p of ["/", "/travel", "/admin", "/calendar/x", "/login"]) expect(re.test(p), p).toBe(true);

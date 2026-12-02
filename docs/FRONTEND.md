@@ -32,7 +32,9 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 ## Library (`src/lib`, pure + unit tested)
 
 - `events.ts` — `pickFeaturedEvent(events, now, tz)`, `needsTransport(guest, event)`, `groupEventsByDay`,
-  `isHappeningNow`, `isPast`, `eventEndMs` (endsAt ?? start+2h), `telHref`, `whatsappHref`
+  `isHappeningNow`, `isPast`, `eventEndMs` (endsAt ?? start+2h), `telHref`, `whatsappHref`,
+  `guestDayRange` / `guestDatesDisplay` / `formatDayRange` (the guest's own date line, see ARCHITECTURE → Guest dates)
+- `site-dates.ts` — UI-only `ms_dates` cookie helpers + the pre-paint inline script for the header's `SiteDates`
 - `time.ts` — Intl formatting (`formatTime`, `formatDualTime` → `{ primary: "7:30 AM IST", secondary: "Seattle 6:00 PM Wed" }`,
   `formatTimeRange`, `dayKey`, `tzAbbreviation`), `zonedLocalToUtcIso` / `utcIsoToZonedLocal` (datetime-local ⇄ UTC), `countdown`
 - `ics.ts` — `buildIcs(events, { calendarName })`
@@ -41,7 +43,8 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 
 ## Components (`src/components`)
 
-`SiteChrome` (header, footer, page header), `Menu`, `FeaturedEvent`, `Countdown`, `EventCard`, `TransportInfo`
+`SiteChrome` (header, footer, page header), `SiteDates` (header date range from `ms_dates`; `SyncSiteDates` on the
+home page keeps the cookie current), `Menu`, `FeaturedEvent`, `Countdown`, `EventCard`, `TransportInfo`
 (`TransportInline`, `CoordinatorCard`), `EnableNotifications`, `LoginForm`, `LoginView`, `Markdown`, `ContentPage`,
 `RefreshOnFocus` (router.refresh on focus/visibility, throttled 5 s), `ServiceWorkerRegister`, `ornaments`
 (rings / heart / kolam rules, waves, Space Needle + gopuram icons), `admin/*` (`AdminTabs`, `EventManager`,
@@ -54,6 +57,7 @@ section titles, login intro, transport note, story photos + captions). Loaded by
 | `featured-event` | Home hero card | `data-event-slug` |
 | `countdown` | Inside featured card | `data-state`: `pending` (pre-hydration) / `counting` / `live` ("Happening now") / `over`; unit cells have `data-unit="days|hours|minutes|seconds"` |
 | `event-card` | One per event in the schedule | `data-event-slug`; element id `event-<slug>` |
+| `site-dates` | Header date range (hidden below `sm`, still has text) | |
 | `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/transport` | |
 | `menu-button` | Header burger (`aria-label="Menu"`, `aria-expanded`, `aria-controls="site-menu"`) | |
 | `menu-panel` | Slide-in `role="dialog"` (only in the DOM while open; portalled to `<body>`) | |

@@ -90,3 +90,71 @@ export function whatsappHref(number: string, text?: string): string {
   const digits = number.replace(/\D/g, "");
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
+
+/** A span of calendar days, "YYYY-MM-DD" inclusive. */
+export interface DayRange {
+  start: string;
+  end: string;
+}
+
+type RangeEvent = Pick<WeddingEvent, "startsAt" | "audience"> & { published?: boolean };
+
+/**
+ * The days this guest's celebrations span: the wedding dates from content/site.json, widened to include any
+ * invite-only event (non-empty audience) the guest can see — guests invited to the Mehendi on Dec 8 get
+ * Dec 8 – 10, everyone else keeps Dec 9 – 10. Events open to everyone don't widen it: the couple's own dates
+ * already describe those (the Dec 8 welcome mixer is a pre-wedding evening). Unpublished events are ignored.
+ * Days come from each event's start in `timeZone`. Pass only events the guest can see (listEventsForGuest).
+ */
+export function guestDayRange(events: readonly RangeEvent[], base: DayRange, timeZone: string): DayRange {
+  let { start, end } = base;
+  for (const e of events) {
+    if (e.published === false || !e.audience || e.audience.length === 0) continue;
+    const day = dayKey(e.startsAt, timeZone);
+    if (day < start) start = day;
+    if (day > end) end = day;
+  }
+  return { start, end };
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "December 8 – 10, 2026" · "November 30 – December 2, 2026" · "December 31, 2026 – January 1, 2027" · "December 9, 2026" */
+export function formatDayRange({ start, end }: DayRange): string {
+  const parse = (d: string) => {
+    const [y, m, day] = d.split("-").map(Number);
+    return { y, m, day, month: MONTHS[m - 1] };
+  };
+  const a = parse(start);
+  const b = parse(end);
+  if (start === end) return `${a.month} ${a.day}, ${a.y}`;
+  if (a.y !== b.y) return `${a.month} ${a.day}, ${a.y} – ${b.month} ${b.day}, ${b.y}`;
+  if (a.m !== b.m) return `${a.month} ${a.day} – ${b.month} ${b.day}, ${a.y}`;
+  return `${a.month} ${a.day} – ${b.day}, ${a.y}`;
+}
+
+/**
+ * The date line for this guest (header, home hero, schedule): the couple's own wording (`dates.display`) when
+ * the guest's range is the wedding dates, otherwise the widened range in the same style.
+ */
+export function guestDatesDisplay(
+  events: readonly RangeEvent[],
+  dates: DayRange & { display: string },
+  timeZone: string,
+): string {
+  const range = guestDayRange(events, dates, timeZone);
+  return range.start === dates.start && range.end === dates.end ? dates.display : formatDayRange(range);
+}
