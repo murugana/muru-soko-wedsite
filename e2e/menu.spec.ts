@@ -88,7 +88,7 @@ test.describe("menu", () => {
 
   test("accommodation shows this guest's own hotel, room, roommates and dates", async ({ page, makeGuest }) => {
     const g = await makeGuest({
-      hotelName: "Fortune ECR",
+      hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty: true,
       roomNumber: "214",
       roommates: "Sample Roommate, Second Person",
@@ -99,7 +99,7 @@ test.describe("menu", () => {
     await loginViaApi(page, g.lastName.toUpperCase(), g.last4);
     await page.goto("/accommodation");
     const d = page.getByTestId("accommodation-details");
-    await expect(d.getByRole("heading", { name: "Fortune ECR" })).toBeVisible();
+    await expect(d.getByRole("heading", { name: "Fortune Beach Resort, ECR Chennai" })).toBeVisible();
     await expect(d).toContainText("214");
     await expect(d).toContainText("Sample Roommate, Second Person");
     await expect(d).toContainText("Tuesday, December 8");

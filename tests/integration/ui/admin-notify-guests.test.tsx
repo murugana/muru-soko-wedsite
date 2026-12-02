@@ -96,7 +96,7 @@ describe("GuestList", () => {
       lastName: "Raman",
       role: "guest",
       tags: ["family"],
-      accommodation: { hotelName: "Fortune ECR", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, notes: null },
+      accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, notes: null },
       phone: "+919840012345",
       createdAt: "2026-11-01T00:00:00Z",
       lastLoginAt: null,

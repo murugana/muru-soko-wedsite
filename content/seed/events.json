@@ -1,5 +1,22 @@
 [
   {
+    "slug": "mehendi",
+    "title": "Mehendi",
+    "description": "Henna, music and family time at home. By invitation.",
+    "category": "wedding",
+    "venueName": "Muru's family home",
+    "onProperty": false,
+    "startsAt": "2026-12-08T16:00:00+05:30",
+    "endsAt": "2026-12-08T19:00:00+05:30",
+    "dressCode": "Indian / Indo-western, bright colours",
+    "audience": [
+      "mehendi"
+    ],
+    "reminderMinutesBefore": 60,
+    "venueAddress": "#2, First Cross St, Kalaimagal Nagar, Ekkattuthangal, Chennai 600032",
+    "mapUrl": "https://www.google.com/maps/search/?api=1&query=2%2C%20First%20Cross%20St%2C%20Kalaimagal%20Nagar%2C%20Ekkattuthangal%2C%20Chennai%20600032"
+  },
+  {
     "slug": "welcome-mixer",
     "title": "Welcome Mixer & Social Dinner",
     "description": "Kick off the celebrations by the sea. Meet the families, swap travel stories from Seattle and beyond.",
@@ -15,7 +32,7 @@
   {
     "slug": "beach-games",
     "title": "Beach Cricket & Pool Games",
-    "description": "Team Seattle vs. Team Chennai. Bring sunscreen and your competitive spirit.",
+    "description": "Team US vs. Team India. Bring sunscreen and your competitive spirit.",
     "category": "games",
     "venueName": "Resort Beach & Pool",
     "onProperty": true,
@@ -24,19 +41,6 @@
     "dressCode": "Sports / swimwear",
     "audience": [],
     "reminderMinutesBefore": 30
-  },
-  {
-    "slug": "mehendi-sangeet",
-    "title": "Mehendi & Sangeet",
-    "description": "Henna, music and dancing. Practise your moves!",
-    "category": "wedding",
-    "venueName": "Banquet Hall",
-    "onProperty": true,
-    "startsAt": "2026-12-09T16:00:00+05:30",
-    "endsAt": "2026-12-09T22:00:00+05:30",
-    "dressCode": "Indian / Indo-western, bright colours",
-    "audience": [],
-    "reminderMinutesBefore": 60
   },
   {
     "slug": "muhurtham",

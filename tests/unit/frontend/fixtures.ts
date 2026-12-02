@@ -34,7 +34,7 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
     role: "guest",
     tags: [],
     accommodation: {
-      hotelName: "Fortune ECR",
+      hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty,
       roomNumber: "214",
       roommates: null,

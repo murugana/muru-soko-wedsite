@@ -30,7 +30,7 @@ export async function ensureTestAccounts(db: AnyDb): Promise<void> {
         phone: a.phone,
         phoneLast4: phoneLast4(a.phone)!,
         role: a.role,
-        hotelName: "Fortune ECR",
+        hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
         checkIn: "2026-12-08",
         checkOut: "2026-12-11",

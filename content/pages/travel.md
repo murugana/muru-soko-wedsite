@@ -20,4 +20,4 @@ We'll arrange shuttles on arrival days – share your flight details with the tr
 ## By land
 
 Pre-paid taxis and app cabs (Uber / Ola) are available at the airport arrivals hall.
-Ask for **"Fortune ECR, East Coast Road"**.
+Ask for **"Fortune Beach Resort, ECR Chennai, East Coast Road"**.

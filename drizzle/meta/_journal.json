@@ -29,6 +29,13 @@
       "when": 1796198500265,
       "tag": "0003_hotels",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796198501265,
+      "tag": "0004_venue_and_mehendi",
+      "breakpoints": true
     }
   ]
 }

@@ -40,7 +40,7 @@ describe("admin hotels API", () => {
   });
 
   it("the wedding venue exists, with details from content/site.json", async () => {
-    const venue = (await hotels(admin)).find((h) => h.name === "Fortune ECR");
+    const venue = (await hotels(admin)).find((h) => h.name === "Fortune Beach Resort, ECR Chennai");
     expect(venue?.address).toMatch(/East Coast Road/);
     expect(venue?.mapUrl).toMatch(/^https:\/\/maps\.google\.com/);
     expect(venue?.guests).toBeGreaterThanOrEqual(2); // the test accounts
@@ -112,10 +112,10 @@ describe("admin hotels API", () => {
 
   it("raw SQL edits (e.g. the Supabase dashboard) also link to hotels", async () => {
     const db = await getDb();
-    await db.execute(sql`update guests set hotel_name = 'fortune ecr' where last_name = 'Linker'`);
+    await db.execute(sql`update guests set hotel_name = 'FORTUNE BEACH RESORT, ECR CHENNAI' where last_name = 'Linker'`);
     const cookie = await loginAs("Linker", "4321");
     const { guest: p } = (await (await me(req("GET", "/api/me", { cookie }))).json()) as { guest: GuestProfile };
-    expect(p.accommodation.hotelName).toBe("Fortune ECR");
+    expect(p.accommodation.hotelName).toBe("Fortune Beach Resort, ECR Chennai");
     expect(p.accommodation.hotel?.address).toMatch(/East Coast Road/);
   });
 });

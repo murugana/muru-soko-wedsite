@@ -33,7 +33,7 @@ export interface WeddingEvent {
   venueName: string;
   venueAddress: string | null;
   mapUrl: string | null;
-  /** True if the event happens at the wedding resort (Fortune ECR). */
+  /** True if the event happens at the wedding resort (Fortune Beach Resort, ECR Chennai). */
   onProperty: boolean;
   startsAt: string;
   endsAt: string | null;

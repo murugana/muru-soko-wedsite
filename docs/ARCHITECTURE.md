@@ -1,7 +1,7 @@
 # Architecture & Contract
 
 Wedding web app for **Muru & Soko** (Murugan & Amanda) — Seattle couple marrying in Chennai, Dec 9–10 2026
-at Fortune ECR (ITC Group). This document is the contract between the frontend, backend and testing work.
+at Fortune Beach Resort, ECR Chennai (ITC Group). This document is the contract between the frontend, backend and testing work.
 
 ## Stack
 
