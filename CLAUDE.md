@@ -27,7 +27,11 @@ Read `docs/ARCHITECTURE.md` (contract), `docs/FRONTEND.md`, `docs/TESTING.md` an
   (new migration) and an entry in `TRACKED_TABLES`. Kill switch: `DATA_CACHE=off`.
 
 ## Shipping
-- Run `npm run typecheck`, `npx vitest run` and `npm run test:e2e` before merging. Only merge when all are green.
+- **While working, run only the tests related to the change** (e.g. `npx vitest run <file or pattern>`,
+  `npx playwright test <spec>`) plus `npm run typecheck`. Don't run the full suites after every step — it burns the
+  owners' usage.
+- **Before merging to `main`, run the full suites once:** `npm run typecheck`, `npx vitest run` and
+  `npm run test:e2e`. Only merge when all are green.
 - Also wait for the PR's GitHub CI to finish green before merging — it runs the iPhone project on real WebKit
   (Safari), which can't run locally. "mergeable_state: unstable" means CI is still running or failing: don't merge.
 - Work on a feature branch, open a PR into `main`, and merge it once tests are green (standing instruction from the
