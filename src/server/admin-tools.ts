@@ -6,6 +6,7 @@
  */
 import { count, eq } from "drizzle-orm";
 import type { PushPayload, WeddingEvent } from "@/lib/types";
+import { cached } from "./cache";
 import { getDb } from "./db";
 import { pushSubscriptions } from "./db/schema";
 import { createEvent } from "./events";
@@ -31,12 +32,20 @@ export interface PushTestResult {
 }
 
 export async function countDevices(guestId: string): Promise<number> {
+  return cached("devices", guestId, () => countDevicesDb(guestId));
+}
+
+async function countDevicesDb(guestId: string): Promise<number> {
   const db = await getDb();
   const [row] = await db.select({ n: count() }).from(pushSubscriptions).where(eq(pushSubscriptions.guestId, guestId));
   return Number(row?.n ?? 0);
 }
 
 export async function countAllDevices(): Promise<number> {
+  return cached("devices", "all", () => countAllDevicesDb());
+}
+
+async function countAllDevicesDb(): Promise<number> {
   const db = await getDb();
   const [row] = await db.select({ n: count() }).from(pushSubscriptions);
   return Number(row?.n ?? 0);

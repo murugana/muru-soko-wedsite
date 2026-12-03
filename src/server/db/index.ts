@@ -75,6 +75,13 @@ function isLocalHost(url: string): boolean {
   }
 }
 
+/**
+ * Connections per server instance. Client connections to Supabase's transaction pooler are cheap (it multiplexes
+ * them onto its own small pool of real connections), so 10 lets a page's ~15 parallel loads finish in about two
+ * round trips; `limitConcurrency` keeps in-flight queries at this number so none are pipelined.
+ */
+const POOL_SIZE = 10;
+
 export async function createDb(opts: CreateDbOptions = {}): Promise<DbHandle> {
   const url = opts.memory
     ? undefined
@@ -84,7 +91,7 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<DbHandle> {
     const { drizzle } = await import("drizzle-orm/postgres-js");
     // prepare:false — required by transaction-mode poolers (Supabase :6543, PgBouncer).
     // Small pool: each serverless instance handles few concurrent requests.
-    const max = opts.migrate ? 1 : 5;
+    const max = opts.migrate ? 1 : POOL_SIZE;
     const client = postgres(url, {
       prepare: false,
       max,
