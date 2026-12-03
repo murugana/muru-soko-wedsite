@@ -12,7 +12,7 @@ at Fortune Beach Resort, ECR Chennai (ITC Group). This document is the contract 
 | Database | Postgres via **Drizzle ORM**. Production: Supabase Postgres via postgres.js (reads `DATABASE_URL`, else the integration's `DATABASE_POSTGRES_URL`). Local dev / tests: embedded **PGlite** (no Docker needed) |
 | Auth | Last name + last 4 digits of phone → signed JWT (`jose`, HS256) in httpOnly cookie `ms_session`, 400-day max-age |
 | Push | Standard **Web Push** (VAPID, `web-push` lib) + service worker `public/sw.js`. Works on Android Chrome and on iOS 16.4+ once the site is added to the Home Screen |
-| Reminders | `GET /api/cron/reminders` (Bearer `CRON_SECRET`), triggered by Vercel Cron and a GitHub Actions schedule (every 5 min — Vercel Hobby cron is daily-only) |
+| Reminders | `GET /api/cron/reminders` (Bearer `CRON_SECRET`), triggered every 5 min by cron-job.org (Vercel Hobby cron is daily-only; the GitHub Actions schedule is off to save minutes — `reminders.yml` is manual-only) |
 | Tests | Vitest (unit-frontend [jsdom], unit-backend [node], integration [node + PGlite]) and Playwright e2e (iPhone, Pixel, desktop) |
 
 ## Content is separate from code
