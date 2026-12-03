@@ -40,7 +40,9 @@ jobs:
   # three projects: iphone (real WebKit via PW_WEBKIT=1), android (Pixel 7, Chromium), desktop (Chrome).
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Tests take ~16 min; the browser install is ~1 min but the runner's apt mirror sometimes stalls for 10-15 min
+    # (Dec 3 2026), so leave room for that instead of losing a whole run to the cap.
+    timeout-minutes: 40
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       PW_WEBKIT: "1"

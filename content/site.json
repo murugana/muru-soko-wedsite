@@ -10,6 +10,7 @@
   "timezone": "Asia/Kolkata",
   "homeTimezone": "America/Los_Angeles",
   "dates": { "start": "2026-12-09", "end": "2026-12-10", "display": "December 9 – 10, 2026" },
+  "checkInTime": "2:00 PM",
   "checkOutTime": "11:00 AM",
   "venue": {
     "name": "Fortune Beach Resort, ECR Chennai (ITC Group)",

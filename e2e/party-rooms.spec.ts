@@ -22,7 +22,9 @@ test.describe("party rooms", () => {
     await loginViaApi(page, ram.lastName, ram.last4);
     await page.goto("/accommodation");
     await expect(page.getByTestId("accommodation-details")).toContainText(r214);
-    await expect(page.getByTestId("party-rooms")).toHaveCount(0); // the dry run saved nothing
+    // The dry run saved nothing: no rooms yet — the party list shows the other member from their guest record.
+    await expect(page.getByTestId("party-room")).toHaveCount(0);
+    await expect(page.getByTestId("party-member")).toHaveText([/Lakshmi/]);
 
     const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
     expect(applied.status(), await applied.text()).toBe(200);
@@ -195,5 +197,67 @@ test.describe("party rooms", () => {
     await expect(groups.nth(0)).toContainText("Aparna, Vaisagh");
     await expect(groups.nth(1)).toHaveAttribute("data-hotel", "The Palomar");
     await expect(groups.nth(1)).toContainText("Julieta");
+  });
+  test("a party across two hotels without party rooms: each guest's own stay comes first, then the others by hotel", async ({ page, makeGuest }) => {
+    const id = uid();
+    const party = `Iyer family ${id}`;
+    const common = { partyName: party, partySize: 3, checkIn: "2026-12-08", checkOut: "2026-12-11" };
+    const aparna = await makeGuest({ ...common, firstName: "Aparna", roomNumber: `301-${id}` });
+    await makeGuest({ ...common, firstName: "Vaisagh", lastName: `${aparna.lastName}v`, roomNumber: `301-${id}` });
+    const julieta = await makeGuest({
+      ...common,
+      firstName: "Julieta",
+      lastName: `${aparna.lastName}j`,
+      hotelName: `Palomar ${id}`,
+      stayingOnProperty: false,
+      roomNumber: `305-${id}`,
+      checkIn: "2026-12-09",
+      checkOut: "2026-12-10",
+    });
+
+    // Aparna: her own stay is the main card; her party below, grouped by hotel (hers first).
+    await loginViaApi(page, aparna.lastName, aparna.last4);
+    await page.goto("/accommodation");
+    const card = page.getByTestId("accommodation-details");
+    await expect(card.locator("#stay-title")).toContainText("Fortune Beach Resort");
+    await expect(card).toContainText(`301-${id}`);
+    await expect(page.getByTestId("party-rooms")).toContainText("Your party");
+    const groups = page.getByTestId("room-group");
+    await expect(groups).toHaveCount(2);
+    await expect(groups.nth(0)).toHaveAttribute("data-hotel", /Fortune Beach Resort/);
+    await expect(groups.nth(0).getByTestId("party-member")).toHaveText([/Vaisagh/]);
+    await expect(groups.nth(1)).toHaveAttribute("data-hotel", `Palomar ${id}`);
+    const jul = groups.nth(1).getByTestId("party-member");
+    await expect(jul).toContainText("Julieta");
+    await expect(jul).toContainText(`Room 305-${id}`);
+    await expect(jul).toContainText("Wednesday, December 9 – Thursday, December 10"); // her dates differ from Aparna's
+
+    // Julieta: her own hotel and room first; the rest of the party at the resort below.
+    await page.context().clearCookies();
+    await loginViaApi(page, julieta.lastName, julieta.last4);
+    await page.goto("/accommodation");
+    await expect(page.getByTestId("accommodation-details").locator("#stay-title")).toHaveText(`Palomar ${id}`);
+    await expect(page.getByTestId("accommodation-details")).toContainText(`305-${id}`);
+    await expect(page.getByTestId("party-member")).toHaveText([/Aparna/, /Vaisagh/]);
+  });
+
+  test("the home timeline has the guest's own check-in and check-out, linking to /accommodation", async ({ page, makeGuest }) => {
+    const id = uid();
+    const g = await makeGuest({ firstName: "Chandra", roomNumber: `44-${id}`, checkIn: "2026-12-08", checkOut: "2026-12-11" });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    const checkIn = page.locator('[data-testid="stay-card"][data-kind="check-in"]');
+    const checkOut = page.locator('[data-testid="stay-card"][data-kind="check-out"]');
+    await expect(checkIn).toContainText("Check in at Fortune Beach Resort");
+    await expect(checkIn).toContainText("2:00 PM");
+    await expect(checkIn).toContainText(`Room 44-${id}`);
+    await expect(checkOut).toContainText("Check out of Fortune Beach Resort");
+    await expect(checkOut).toContainText("11:00 AM");
+    // Each sits under its own day.
+    await expect(page.locator('section[aria-labelledby^="day-"]').filter({ has: checkIn })).toContainText("December 8");
+    await expect(page.locator('section[aria-labelledby^="day-"]').filter({ has: checkOut })).toContainText("December 11");
+    await checkIn.getByTestId("stay-card-link").click();
+    await expect(page).toHaveURL(/\/accommodation$/);
+    await expect(page.getByTestId("accommodation-details")).toContainText(`44-${id}`);
   });
 });
