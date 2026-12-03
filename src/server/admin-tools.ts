@@ -2,7 +2,7 @@
  * Admin "Test" tools: verify push + reminders end-to-end without notifying guests.
  * - Test pushes go only to the requesting admin's own devices and are NOT recorded in any inbox.
  * - Test events use a private audience (`admin-test`, not an invitation): only admins see them (canSeeEvent) and
- *   only admins get their reminder pushes (see guestIdsForEvent), not even guests invited to "all".
+ *   only admins get their reminder pushes (see guestIdsForEvent), not even guests holding every invitation.
  */
 import { count, eq } from "drizzle-orm";
 import type { PushPayload, WeddingEvent } from "@/lib/types";

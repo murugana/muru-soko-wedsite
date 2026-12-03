@@ -104,9 +104,10 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   guests are updated, new ones created — so always enter the full last name, a single part would create a second guest.
 - `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
-  `all` (everything), `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),
+  `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),
   `social-mixer`, `mehendi`. Several are fine (`mehendi; marriage` in a spreadsheet cell, a list in JSON). A guest with
-  **no invitation** sees the **reception only**. Unknown keys are an error on that row (nothing is saved). The old
+  **no invitation** sees the **reception only**. Unknown keys are an error on that row (nothing is saved). The retired `all` is still
+  accepted as shorthand for every invitation. The old
   name `tags` (parameter / column header) is still accepted. To add or rename an invitation, edit
   `content/invitations.json` (and redeploy); then tick it on events in **Admin → Events**.
 - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
@@ -228,7 +229,7 @@ with an API token: `POST /api/admin/notify/arrival-reminder` with `{"dryRun": tr
 `{"title": "…", "body": "…"}`) to send.
 
 Admins send messages from **Admin → Notify** by ticking which invitations get it (exact match on the guests' own
-invitations — ticking "Mehendi" does *not* include guests invited to "Everything"; "No invitation set" reaches guests
+invitations — ticking "Mehendi" reaches only guests holding "Mehendi"; "No invitation set" reaches guests
 without one). Nothing can be sent until at least one is ticked; the form shows how many guests it reaches. Creating /
 editing an event with "notify guests" ticked pushes an update to everyone who can see that event, and automatic
 reminders go to the same people. Phones that uninstalled the app or revoked

@@ -12,10 +12,11 @@ export interface ViewAsOption {
 }
 
 /**
- * Admin → Test → "View as guest": pick a guest and the guest pages (home, travel, accommodation, transport, inbox…)
- * show exactly what they see. Read-only: anything the site would save is refused while viewing. Stop here.
+ * "View as guest" (admins only, bottom of every page — `AdminViewAs`): pick a guest and the guest pages (home, travel,
+ * accommodation, transport, inbox…) show exactly what they see. Read-only: anything the site would save is refused
+ * while viewing. Stop here. `onChange` runs after starting / stopping (the panel reloads who is being viewed).
  */
-export function ViewAsGuest({ guests, current }: { guests: ViewAsOption[]; current: ViewAsOption | null }) {
+export function ViewAsGuest({ guests, current, onChange }: { guests: ViewAsOption[]; current: ViewAsOption | null; onChange?: () => void }) {
   const router = useRouter();
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +33,8 @@ export function ViewAsGuest({ guests, current }: { guests: ViewAsOption[]; curre
         body: JSON.stringify({ guestId: pick }),
       });
       if (!res.ok) return setError(await apiErrorMessage(res, "Could not switch to that guest"));
+      setPick("");
+      onChange?.();
       router.push("/");
       router.refresh();
     } catch {
@@ -47,6 +50,7 @@ export function ViewAsGuest({ guests, current }: { guests: ViewAsOption[]; curre
     try {
       const res = await fetch("/api/admin/view-as", { method: "DELETE" });
       if (!res.ok) return setError(await apiErrorMessage(res, "Could not stop viewing as guest"));
+      onChange?.();
       router.refresh();
     } catch {
       setError("Network error — please try again.");
@@ -59,7 +63,7 @@ export function ViewAsGuest({ guests, current }: { guests: ViewAsOption[]; curre
     <div className="grid gap-4" data-testid="view-as-guest" data-viewing={current?.id ?? ""}>
       <p className="text-sm text-ink-soft">
         See the site exactly as one guest sees it — their events, dates, rooms, transport and inbox. Nothing can be saved while you&apos;re viewing as someone
-        else (their flight, &ldquo;We&apos;ll get there ourselves&rdquo;, notifications). Come back here to stop.
+        else (their flight, &ldquo;We&apos;ll get there ourselves&rdquo;, notifications). Stop here, at the bottom of any page.
       </p>
       {current ? (
         <div className="flex flex-wrap items-center justify-between gap-3" role="status">

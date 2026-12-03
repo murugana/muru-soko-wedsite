@@ -106,7 +106,7 @@ describe("guest upsert procedure", () => {
     expect(body.results[0].action).toBe("create");
     expect(body.results[1]).toMatchObject({
       action: "error",
-      errors: { invitations: "Unknown invitation “family”. Use one of: all, marriage, reception, resort-events, social-mixer, mehendi" },
+      errors: { invitations: "Unknown invitation “family”. Use one of: marriage, reception, resort-events, social-mixer, mehendi" },
     });
     expect(await snapshot()).toEqual(before);
     const legacy = await call({ dryRun: true, guests: [{ firstName: "Old", lastName: "Sheet", phone: "+1 555 0303", tags: ["Reception"] }] });

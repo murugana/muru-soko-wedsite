@@ -1,3 +1,4 @@
+import { AdminViewAs } from "@/components/AdminViewAs";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { getSite, getUi, listPages } from "@/lib/content";
@@ -17,6 +18,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </main>
       <SiteFooter site={site} ui={ui} />
+      {/* Admins only (decided in the browser, so pages stay static): "View as guest", below everything. */}
+      <AdminViewAs />
       <RefreshOnFocus />
     </>
   );

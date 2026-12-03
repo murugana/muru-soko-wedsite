@@ -53,18 +53,18 @@ describe("party fields + /api/me/arrival", () => {
     await db.update(guests).set({ partyName: "Guest", partySize: 1 }).where(eq(guests.lastName, "Guest"));
   });
 
-  it("test accounts are invited to `all`: filled in where empty, admin edits kept; the e2e seed can set the Guest's", async () => {
+  it("test accounts hold every invitation: filled in where empty, admin edits kept; the e2e seed can set the Guest's", async () => {
     const db = await getDb();
     const invitations = async () =>
       Object.fromEntries((await db.select({ lastName: guests.lastName, invitations: guests.invitations }).from(guests)).map((r) => [r.lastName, r.invitations]));
-    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["all"] });
+    expect(await invitations()).toMatchObject({ Admin: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"], Guest: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] });
     await db.update(guests).set({ invitations: [] }).where(eq(guests.lastName, "Admin"));
     await db.update(guests).set({ invitations: ["mehendi"] }).where(eq(guests.lastName, "Guest"));
     await ensureTestAccounts(db);
-    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["mehendi"] });
+    expect(await invitations()).toMatchObject({ Admin: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"], Guest: ["mehendi"] });
     await ensureTestAccounts(db, { guestInvitations: ["marriage", "resort-events"] });
-    expect(await invitations()).toMatchObject({ Admin: ["all"], Guest: ["marriage", "resort-events"] });
-    await db.update(guests).set({ invitations: ["all"] }).where(eq(guests.lastName, "Guest"));
+    expect(await invitations()).toMatchObject({ Admin: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"], Guest: ["marriage", "resort-events"] });
+    await db.update(guests).set({ invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] }).where(eq(guests.lastName, "Guest"));
   });
 
   it("requires a login", async () => {

@@ -17,13 +17,14 @@ describe("guestUpsertItemSchema", () => {
     const r = guestUpsertItemSchema.safeParse({ invitations: ["mehendi", "family"] });
     expect(r.success).toBe(false);
     expect(upsertIssues(r.error!).invitations).toBe(
-      "Unknown invitation “family”. Use one of: all, marriage, reception, resort-events, social-mixer, mehendi",
+      "Unknown invitation “family”. Use one of: marriage, reception, resort-events, social-mixer, mehendi",
     );
   });
 
   it("accepts the legacy `tags` name as an alias of `invitations` (not both)", () => {
     const g = guestUpsertItemSchema.parse({ tags: ["All"] });
-    expect(g).toEqual({ invitations: ["all"] });
+    // The retired "all" is shorthand for every invitation.
+    expect(g).toEqual({ invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] });
     expect(upsertIssues(guestUpsertItemSchema.safeParse({ tags: ["vip"] }).error!).tags).toMatch(/^Unknown invitation “vip”/);
     expect(upsertIssues(guestUpsertItemSchema.safeParse({ tags: ["all"], invitations: ["all"] }).error!).tags).toBe(
       "Send invitations (tags is its old name), not both",

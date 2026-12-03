@@ -122,7 +122,7 @@ test.describe("admin guest table (UI)", () => {
     await expect(bad.locator('td[data-field="partySize"]')).toHaveAttribute("data-error", "true");
     // An invitation that isn't on the list (content/invitations.json) is an error on its cell, with the valid keys.
     await expect(bad.locator('td[data-field="invitations"]')).toHaveAttribute("data-error", "true");
-    await expect(table.getByTestId("guest-table-errors")).toContainText("Unknown invitation “family”. Use one of: all, marriage");
+    await expect(table.getByTestId("guest-table-errors")).toContainText("Unknown invitation “family”. Use one of: marriage");
     await expect(cell(2, "Phone")).toHaveAttribute("aria-invalid", "true");
     await expect(bad.locator('td[data-field="firstName"]')).not.toHaveAttribute("data-error", "true");
     await expect(table.getByTestId("guest-table-errors")).toContainText("Row 2 · Phone");

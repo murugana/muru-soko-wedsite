@@ -8,11 +8,12 @@
  * Rules (docs/ARCHITECTURE.md → Invitations):
  * - A guest's **effective** invitations are their keys that are on the list; a guest with none is invited to the
  *   reception only (`["reception"]`). Keys no longer on the list (old free-form tags) are ignored.
- * - **Events**: a guest sees an event iff their effective invitations include `all` or share a key with the event's
- *   audience. Events never need to list `all`. Admins see everything; events for the reserved `admin-test` audience
- *   (Admin → Test) are seen by admins only.
+ * - **Events**: a guest sees an event iff their effective invitations share a key with the event's audience. Admins see
+ *   everything; events for the reserved `admin-test` audience (Admin → Test) are seen by admins only.
  * - **Notifications** sent from Admin → Notify go to an explicit selection of invitation keys, matched exactly on the
- *   guest's own keys (no `all` / reception defaults); `none` selects guests with no invitation set.
+ *   guest's own keys (no reception default); `none` selects guests with no invitation set.
+ * - The old `all` ("Everything") invitation is retired: anywhere a list of keys is read, a leftover `all` stands for
+ *   every invitation on the list (migration 0014 rewrote the guests who held it).
  */
 import invitationsJson from "../../content/invitations.json";
 
@@ -26,8 +27,8 @@ export interface Invitation {
   extendsDates?: boolean;
 }
 
-/** Invited to everything: sees every published event. */
-export const ALL_INVITATION = "all";
+/** Retired "Everything" key: read as every invitation on the list wherever it still turns up (old data, scripts). */
+export const LEGACY_ALL_INVITATION = "all";
 /** What a guest with no invitation set is invited to. */
 export const DEFAULT_INVITATION = "reception";
 /** Notification audience key for "guests with no invitation set" (never a real invitation key). */
@@ -48,7 +49,7 @@ export function parseInvitations(raw: unknown): Invitation[] {
     const e = entry as Partial<Invitation> | null;
     if (!e || typeof e.key !== "string" || !KEY_RE.test(e.key))
       throw new Error(`content/invitations.json entry ${i + 1}: "key" must be lower-case letters, digits and dashes`);
-    if (e.key === NO_INVITATION || e.key === ADMIN_TEST_AUDIENCE) throw new Error(`content/invitations.json: "${e.key}" is reserved`);
+    if (e.key === NO_INVITATION || e.key === ADMIN_TEST_AUDIENCE || e.key === LEGACY_ALL_INVITATION) throw new Error(`content/invitations.json: "${e.key}" is reserved`);
     if (seen.has(e.key)) throw new Error(`content/invitations.json: "${e.key}" appears twice`);
     seen.add(e.key);
     if (typeof e.label !== "string" || !e.label.trim()) throw new Error(`content/invitations.json "${e.key}": "label" is required`);
@@ -59,20 +60,20 @@ export function parseInvitations(raw: unknown): Invitation[] {
       ...(e.extendsDates ? { extendsDates: true } : {}),
     };
   });
-  for (const required of [ALL_INVITATION, DEFAULT_INVITATION])
-    if (!seen.has(required)) throw new Error(`content/invitations.json must include "${required}"`);
+  if (!seen.has(DEFAULT_INVITATION)) throw new Error(`content/invitations.json must include "${DEFAULT_INVITATION}"`);
   return list;
 }
 
 /** The invitation list, in the couple's order. */
 export const INVITATIONS: readonly Invitation[] = parseInvitations(invitationsJson);
 export const INVITATION_KEYS: readonly string[] = INVITATIONS.map((i) => i.key);
-/** What an event can be for (`all` is implicit: its holders see every event). */
-export const EVENT_INVITATION_KEYS: readonly string[] = INVITATION_KEYS.filter((k) => k !== ALL_INVITATION);
+/** What an event can be for: every invitation. */
+export const EVENT_INVITATION_KEYS: readonly string[] = INVITATION_KEYS;
 
-/** Trim, lower-case and de-duplicate (order kept). */
+/** Trim, lower-case and de-duplicate (order kept); a leftover `all` becomes every invitation on the list. */
 export function normalizeInvitations(keys: readonly string[] | null | undefined): string[] {
-  return [...new Set((keys ?? []).map((k) => String(k).trim().toLowerCase()).filter(Boolean))];
+  const clean = (keys ?? []).map((k) => String(k).trim().toLowerCase()).filter(Boolean);
+  return [...new Set(clean.flatMap((k) => (k === LEGACY_ALL_INVITATION ? INVITATION_KEYS : [k])))];
 }
 
 /** The keys that are on the invitation list, in list order. */
@@ -98,23 +99,22 @@ export function effectiveInvitations(raw: readonly string[] | null | undefined):
   return known.length ? known : [DEFAULT_INVITATION];
 }
 
-/** Whether a guest sees an event: admins always; otherwise `all`, or an effective invitation in the event's audience. */
+/** Whether a guest sees an event: admins always; otherwise an effective invitation in the event's audience. */
 export function canSeeEvent(
   guest: { role: string; invitations: readonly string[] },
   audience: readonly string[] | null | undefined,
 ): boolean {
   if (guest.role === "admin") return true;
-  // The admin Test tab's events are for admins only — not even "all" guests see them.
+  // The admin Test tab's events are for admins only — not even guests holding every invitation see them.
   if (normalizeInvitations(audience).includes(ADMIN_TEST_AUDIENCE)) return false;
   const mine = effectiveInvitations(guest.invitations);
-  if (mine.includes(ALL_INVITATION)) return true;
   const wanted = new Set(normalizeInvitations(audience));
   return mine.some((k) => wanted.has(k));
 }
 
 /**
  * Whether a guest is in a notification's audience (Admin → Notify): exact match on the guest's own valid keys;
- * `none` in the audience selects guests with no invitation set. No implicit `all` / reception.
+ * `none` in the audience selects guests with no invitation set. No implicit reception.
  */
 export function inNotificationAudience(raw: readonly string[] | null | undefined, audience: readonly string[]): boolean {
   const chosen = new Set(normalizeInvitations(audience));
@@ -129,7 +129,7 @@ export function invitationLabel(key: string, list: readonly Invitation[] = INVIT
   return list.find((i) => i.key === key)?.label ?? key;
 }
 
-/** "Unknown invitation “family”. Use one of: all, marriage, …" */
+/** "Unknown invitation “family”. Use one of: marriage, reception, …" */
 export function unknownInvitationMessage(unknown: readonly string[], keys: readonly string[] = INVITATION_KEYS): string {
   const names = unknown.map((k) => `“${k}”`).join(", ");
   return `Unknown invitation${unknown.length === 1 ? "" : "s"} ${names}. Use one of: ${keys.join(", ")}`;

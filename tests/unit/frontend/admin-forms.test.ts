@@ -131,7 +131,7 @@ describe("invitation helpers", () => {
   const guests = [
     { role: "guest" as const, invitations: ["Mehendi", "marriage"] },
     { role: "guest" as const, invitations: ["mehendi"] },
-    { role: "guest" as const, invitations: ["all"] },
+    { role: "guest" as const, invitations: ["all"] }, // retired "all", left over → every invitation
     { role: "guest" as const, invitations: [] },
     { role: "guest" as const, invitations: ["family"] }, // old tag only → no invitation
     { role: "admin" as const, invitations: ["all"] },
@@ -140,22 +140,21 @@ describe("invitation helpers", () => {
   it("counts guests holding each invitation exactly (admins not counted); `none` = no invitation set", () => {
     const o = buildInvitationOptions(guests);
     expect(o.total).toBe(5);
-    expect(o.counts).toEqual({ all: 1, marriage: 1, reception: 0, "resort-events": 0, "social-mixer": 0, mehendi: 2, none: 2 });
-    expect(o.invitations.map((i) => i.key)).toEqual(["all", "marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
+    expect(o.counts).toEqual({ marriage: 2, reception: 1, "resort-events": 1, "social-mixer": 1, mehendi: 3, none: 2 });
+    expect(o.invitations.map((i) => i.key)).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
     expect(buildInvitationOptions([]).total).toBe(0);
   });
 
   it("notification reach: exact match, each guest once", () => {
     const o = buildInvitationOptions(guests);
     expect(notifyReach(o, [])).toBe(0);
-    expect(notifyReach(o, ["mehendi"])).toBe(2);
-    expect(notifyReach(o, ["mehendi", "marriage"])).toBe(2);
-    expect(notifyReach(o, ["all"])).toBe(1);
+    expect(notifyReach(o, ["mehendi"])).toBe(3);
+    expect(notifyReach(o, ["mehendi", "marriage"])).toBe(3);
     expect(notifyReach(o, ["none"])).toBe(2);
-    expect(notifyReach(o, ["reception"])).toBe(0);
+    expect(notifyReach(o, ["reception"])).toBe(1);
   });
 
-  it("event reach: `all` holders always, guests with no invitation count as reception", () => {
+  it("event reach: guests holding any of the invitations, with no invitation count as reception", () => {
     const o = buildInvitationOptions(guests);
     expect(eventReach(o, [])).toBe(0);
     expect(eventReach(o, ["mehendi"])).toBe(3);
@@ -170,10 +169,10 @@ describe("buildNotifyPayload", () => {
     expect(Object.keys(buildNotifyPayload(EMPTY_NOTIFY_FORM).errors).sort()).toEqual(["audience", "body", "title"]);
   });
   it("trims and omits an empty url", () => {
-    expect(buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: " Hi ", body: " Hello ", url: " ", audience: ["all"] }).payload).toEqual({
+    expect(buildNotifyPayload({ ...EMPTY_NOTIFY_FORM, title: " Hi ", body: " Hello ", url: " ", audience: ["marriage"] }).payload).toEqual({
       title: "Hi",
       body: "Hello",
-      audience: ["all"],
+      audience: ["marriage"],
     });
   });
   it("sends the chosen invitations (normalised) and the url", () => {

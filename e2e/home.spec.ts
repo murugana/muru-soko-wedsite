@@ -219,7 +219,7 @@ test.describe("Mehendi (invitation `mehendi`)", () => {
     await expect(card).toContainText("4:00 – 7:00 PM");
     await expect(card).toContainText("Seattle 2:30 AM Tue");
     await expect(card).toContainText("Kalaimagal Nagar");
-    await expect(card.getByRole("link", { name: "Open in Maps" })).toHaveAttribute("href", /^https:\/\/maps\.app\.goo\.gl\//);
+    await expect(card.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", /^https:\/\/maps\.app\.goo\.gl\//);
     // Off-property → transport info even for a guest staying at the resort.
     await expect(card.getByTestId("transport-info")).toBeVisible();
     await expect(card.getByRole("link", { name: /^Add to calendar/ })).toHaveAttribute("href", "/calendar/mehendi");

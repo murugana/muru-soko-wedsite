@@ -13,7 +13,6 @@ import { NotifyForm } from "@/components/admin/NotifyForm";
 import { RoomsAdmin, type RoomsTabParty } from "@/components/admin/RoomsAdmin";
 import { ReadOnlyProvider } from "@/components/admin/ReadOnly";
 import { TestTools } from "@/components/admin/TestTools";
-import { ViewAsGuest, type ViewAsOption } from "@/components/admin/ViewAsGuest";
 import { PageHeader } from "@/components/SiteChrome";
 import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
@@ -25,7 +24,7 @@ import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-
 import { listApiTokens } from "@/server/api-tokens";
 import { listPartyRooms, listRoomLinks } from "@/server/party-rooms";
 import { listRooms } from "@/server/rooms";
-import { getViewer, listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
+import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -106,18 +105,6 @@ export default async function AdminPage() {
     resortLabel: site.venue.shortName,
   }), []);
 
-  // Test → "View as guest": every other guest, and who the admin is viewing as right now.
-  const { viewingAs } = await getViewer();
-  const toOption = (g: { id: string; firstName: string; lastName: string; partyName: string | null }): ViewAsOption => ({
-    id: g.id,
-    name: `${g.firstName} ${g.lastName}`.trim(),
-    partyName: g.partyName,
-  });
-  const viewAsOptions = guests
-    .filter((g) => g.id !== admin.id)
-    .map(toOption)
-    .sort((a, b) => a.name.localeCompare(b.name));
-
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
   const invitationOptions = buildInvitationOptions(guests, invitations);
 
@@ -167,6 +154,10 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+            // Guest details (phones, logins, invitations, edits) are for admins only — never viewers.
+            ...(readOnly
+              ? []
+              : [
             {
               id: "guests",
               label: "Guests",
@@ -192,6 +183,7 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+                ]),
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
             { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} parties={roomParties} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
@@ -203,12 +195,6 @@ export default async function AdminPage() {
               label: "Test",
               content: (
                 <div className="grid gap-10">
-                  <section className="card p-5 sm:p-8" aria-labelledby="view-as-title">
-                    <h2 id="view-as-title" className="mb-5 text-2xl">
-                      View as guest
-                    </h2>
-                    <ViewAsGuest guests={viewAsOptions} current={viewingAs ? toOption(viewingAs) : null} />
-                  </section>
                   <TestTools
                     myDevices={myDevices}
                     totalDevices={totalDevices}

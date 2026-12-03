@@ -47,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 const options = buildInvitationOptions([
   { role: "guest", invitations: ["marriage"] },
   { role: "guest", invitations: ["marriage", "mehendi"] },
-  { role: "guest", invitations: ["all"] },
+  { role: "guest", invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
   { role: "guest", invitations: [] },
 ]);
 
@@ -70,8 +70,8 @@ describe("admin EventForm", () => {
     const audience = within(form).getByRole("group", { name: "Invitations" });
     expect(within(audience).getAllByRole("checkbox").filter((c) => (c as HTMLInputElement).checked)).toHaveLength(0);
     await user.click(within(audience).getByRole("checkbox", { name: "Mehendi" }));
-    // The Mehendi invitee + the "all" guest.
-    expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 2 guests. Guests invited to “all” always see this.");
+    // The Mehendi invitee + the guest holding every invitation.
+    expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 2 guests.");
     await user.click(within(audience).getByRole("checkbox", { name: "Reception only" }));
     // + the guest with no invitation (reception only); still not the "marriage"-only guest.
     expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 3 guests.");
@@ -151,11 +151,12 @@ describe("admin EventForm", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("offers every invitation except `all`, and says `all` guests always see it", () => {
+  it("offers every invitation (the retired “Everything” is gone)", () => {
     render(<EventForm timeZone={IST} invitationOptions={options} />);
     const group = screen.getByRole("group", { name: "Invitations" });
     expect(within(group).getAllByRole("checkbox").map((c) => c.getAttribute("value"))).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
-    expect(group).toHaveAccessibleDescription(/Guests invited to “all” always see this/);
+    expect(within(group).queryByRole("checkbox", { name: "Everything" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "Select all" })).toBeNull();
   });
 
   it("a new event can't be created without an invitation", async () => {

@@ -41,6 +41,7 @@ export interface UiCopy {
   eyebrow: string;
   greeting: string;
   featuredLabel: string;
+  openInMaps?: string;
   happeningNow: string;
   scheduleTitle: string;
   scheduleIntro: string;

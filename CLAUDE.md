@@ -7,6 +7,8 @@ Read `docs/ARCHITECTURE.md` (contract), `docs/FRONTEND.md`, `docs/TESTING.md` an
   appears on guest pages — to add or simplify functionality. Visual changes interfere with the owners' testing.
 - The home page and menu pages must look the same for admins and guests. **Admin-only features belong inside the
   admin page** (`/admin`, as tabs or buttons there), never as extra buttons/chips on guest pages.
+  One exception the owners asked for (Dec 2026): the admins-only "View as guest" panel below the footer of every page
+  (`AdminViewAs`, client-side, so guests' pages are unchanged).
 - Visual changes happen only when the owners explicitly ask for them.
 
 ## Content is separate from code

@@ -42,6 +42,9 @@ test.describe("menu", () => {
     const labels = (await links.allInnerTexts()).map((t) => t.split("\n")[0].trim());
     expect(labels).toEqual(["Schedule", ...PAGES.map((p) => p.title), "Notifications"]);
     await expect(page.getByTestId("menu-panel").getByRole("link", { name: "Admin" })).toHaveCount(0);
+    // Guests never get the admin "View as guest" panel, and its API refuses them.
+    await expect(page.getByTestId("admin-view-as")).toHaveCount(0);
+    expect((await page.request.get("/api/admin/view-as")).status()).toBe(403);
   });
 
   test("admins get an Admin link that opens /admin", async ({ page }) => {

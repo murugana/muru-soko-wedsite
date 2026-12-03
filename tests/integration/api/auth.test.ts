@@ -119,6 +119,7 @@ describe("auth API", () => {
     await patchGuest(req("PATCH", "/x", { cookie: admin, body: { role: "admin", invitations: ["all"] } }), ctx(guest.id));
     const after = (await (await me(req("GET", "/api/me", { cookie: guestCookie }))).json()).guest;
     expect(after.role).toBe("admin");
-    expect(after.invitations).toEqual(["all"]);
+    // The retired "all" is accepted as shorthand and stored as every invitation.
+    expect(after.invitations).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
   });
 });

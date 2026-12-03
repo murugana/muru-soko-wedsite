@@ -291,6 +291,35 @@ describe("0008_invitations on existing data", () => {
   });
 });
 
+describe("0014_retire_all_invitation on existing data", () => {
+  it("gives every 'all' holder every other invitation (keeping their other keys), leaves the rest alone, and is idempotent", async () => {
+    const db = await dbAt("0013");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,tags) values
+      ('a','All','all','1111','1111','{all}'),
+      ('b','Mix','mix','2222','2222','{mehendi,all,family}'),
+      ('c','Wed','wed','3333','3333','{marriage}'),
+      ('d','None','none','4444','4444','{}')`);
+    const file = migrations.find((f) => f.startsWith("0014"))!;
+    await apply(db, file);
+    await apply(db, file); // safe to run twice
+    const tags = Object.fromEntries(
+      (await rows<{ last_name: string; tags: string[] }>(db, "select last_name, tags from guests")).map((r) => [r.last_name, [...r.tags].sort()]),
+    );
+    const every = ["marriage", "mehendi", "reception", "resort-events", "social-mixer"];
+    expect(tags).toEqual({ All: every, Mix: [...every, "family"].sort(), Wed: ["marriage"], None: [] });
+  });
+
+  it("is registered in the drizzle journal after 0013, with a snapshot chained to 0013's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e13 = journal.entries.find((e) => e.tag.startsWith("0013"))!;
+    const e14 = journal.entries.find((e) => e.tag === "0014_retire_all_invitation")!;
+    expect(e14.idx).toBe(14);
+    expect(e14.when).toBeGreaterThan(e13.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0014").prevId).toBe(snap("0013").id);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migration to a database migrated up to the one before (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");

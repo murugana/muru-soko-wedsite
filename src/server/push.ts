@@ -136,7 +136,7 @@ async function guestAudienceRows(): Promise<{ id: string; role: string; invitati
   return db.select({ id: guests.id, role: guests.role, invitations: guests.invitations }).from(guests);
 }
 
-/** Guests who can see an event with this audience (event rule: `all`, or an effective invitation in it) + admins. */
+/** Guests who can see an event with this audience (event rule: an effective invitation in it) + admins. */
 export async function guestIdsForEvent(audience: readonly string[]): Promise<string[]> {
   return (await guestAudienceRows()).filter((g) => canSeeEvent(g, audience)).map((g) => g.id);
 }

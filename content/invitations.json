@@ -1,10 +1,5 @@
 [
   {
-    "key": "all",
-    "label": "Everything",
-    "description": "Invited to every event, including the Mehendi and the resort events."
-  },
-  {
     "key": "marriage",
     "label": "Wedding + reception",
     "description": "The wedding ceremony, the wedding lunch and the reception."
