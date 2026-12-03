@@ -26,9 +26,9 @@
     "eyebrow": "Staying at the resort",
     "all": "You're staying at the resort — all the events are right here, so there's no travel to arrange between them.",
     "allMore": "Need a ride anywhere else? The transport coordinator below is happy to help.",
-    "away": "You're staying at the resort — most of the celebrations are right here.",
-    "awayTitle": "Events away from the resort",
-    "awayBody": "A few events are away from the resort — they're marked on your schedule. Reach out to the transport coordinator below if you have any transport-related questions."
+    "away": "You're staying at the resort — all the celebrations are right here, except the Mehendi.",
+    "awayTitle": "The Mehendi",
+    "awayBody": "The Mehendi is away from the resort, at Muru's family home — it's on your schedule. Reach out if you need any help getting there."
   },
   "transportAirport": {
     "title": "Back to the airport",

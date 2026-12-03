@@ -27,8 +27,9 @@
     "pendingContactNote": "Contact details will be filled in later."
   },
   "donation": {
-    "label": "Donate to our chosen charity (placeholder)",
-    "url": "https://example.org/donate",
+    "label": "Donate to our chosen charity",
+    "url": "",
+    "pendingNote": "The donation link will be added here shortly.",
     "blurb": "Your presence is the only gift we need. If you'd still like to give, please consider a donation instead."
   },
   "contact": { "name": "Muru & Soko", "email": "hello@example.com" },
