@@ -30,7 +30,7 @@ database, logins, push notifications and automatic event reminders. Budget ~20 m
 Any Postgres works: the app looks for `DATABASE_URL`, then `DATABASE_POSTGRES_URL`, then `POSTGRES_URL`
 (and the matching `*_NON_POOLING` for migrations). Neon or another provider only needs `DATABASE_URL`.
 
-On every deployment, `scripts/migrate.ts` (run by `vercel-build`):
+On every **production** deployment, `scripts/migrate.ts` (run by `vercel-build`) does the following. **Preview builds skip it**: they share the production database, so migrating there would change live data before the live code understands it (`scripts/migrate-policy.ts`; set `ALLOW_PREVIEW_MIGRATIONS=1` on a preview that has its own database):
 
 - applies the SQL migrations in `drizzle/`,
 - makes sure the two test accounts exist (**Admin / 0000** – admin, **Guest / 0000** – guest),
@@ -216,6 +216,19 @@ without one). Nothing can be sent until at least one is ticked; the form shows h
 editing an event with "notify guests" ticked pushes an update to everyone who can see that event, and automatic
 reminders go to the same people. Phones that uninstalled the app or revoked
 permission are cleaned up automatically.
+
+**Past notifications** are all kept. Guests scroll back through everything they were sent on /notifications
+("Show older", 30 at a time). In **Admin → Notify → Notifications**, *All notifications* lists every notification ever
+sent (kind, text, time in IST, who it was addressed to, how many guests' phones got it), filterable by kind and by guest
+(type a name — the list then shows exactly what that guest sees in their inbox); *My notifications* is your own inbox.
+Scripts/Claude can read the same with an API token:
+
+```bash
+curl -sS -H "Authorization: Bearer $TOKEN" "https://muru-soko-wedsite.vercel.app/api/admin/notifications?kind=arrival-reminder"
+# → { "notifications": [ { "id", "kind", "title", "body", "url", "sentAt", "recipients", "audience",
+#       "recipientGuestIds", "recipientNames", … } ], "nextCursor": "…" | null, "guest": null }
+# next page: …&before=<nextCursor>; one guest's inbox: ?guestId=<guest id> (ids from GET /api/admin/guests)
+```
 
 ## 8. Local development
 

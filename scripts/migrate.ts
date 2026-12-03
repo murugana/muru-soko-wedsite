@@ -3,12 +3,19 @@
  *   npm run db:migrate
  * - Postgres URL set (DATABASE_URL or Supabase DATABASE_POSTGRES_URL[_NON_POOLING]) → Postgres. Also seeds content/seed/events.json the very first time.
  * - otherwise → local PGlite (PGLITE_DIR, default .data/pglite).
- * Used by the `vercel-build` script; on Vercel without DATABASE_URL it warns and exits 0.
+ * Used by the `vercel-build` script; on Vercel without DATABASE_URL it warns and exits 0. Preview builds skip it
+ * (they share the production database) — see scripts/migrate-policy.ts.
  */
 import { createDb, resolveDatabaseUrl, resolveMigrationUrl } from "../src/server/db";
 import { seedEventsIfNeverSeeded } from "../src/server/db/seed-data";
+import { shouldMigrate } from "./migrate-policy";
 
 async function main() {
+  const policy = shouldMigrate(process.env);
+  if (!policy.migrate) {
+    console.warn(`[migrate] skipping migrations (${policy.reason}). Production deploys apply them.`);
+    return;
+  }
   if (process.env.VERCEL && !resolveMigrationUrl()) {
     console.warn("[migrate] DATABASE_URL is not set — skipping migrations. Connect a Postgres database (see docs/DEPLOYMENT.md).");
     return;

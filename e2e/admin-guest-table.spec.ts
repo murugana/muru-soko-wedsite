@@ -16,6 +16,8 @@ interface ApiGuest {
 }
 
 test.describe("admin guest table (UI)", () => {
+    // Types ~20 cells across two rows: ~30 s on real WebKit (iPhone) even when healthy, close to the 45 s default.
+    test.slow();
   test("add two guests by typing into the table → preview → save → saved exactly (API)", async ({ page, admin }) => {
     const last = `Tbl${uid()}`;
     const party = `The ${last} family`;

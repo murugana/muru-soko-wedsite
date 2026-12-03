@@ -54,6 +54,8 @@ listAllEvents(): Promise<WeddingEvent[]>                 // admin, incl. unpubli
 getEventById(id): Promise<WeddingEvent | null>
 listGuests(): Promise<GuestRecord[]>                     // admin
 listNotifications(limit?): Promise<BroadcastNotification[]>  // newest first
+listNotificationPage(guest, { before?, limit? }): Promise<NotificationPage>   // the guest's inbox, one page (see Notification history)
+listAdminNotificationPage({ guestId?, kind?, before?, limit? }): Promise<AdminNotificationPage>  // admin; 404 HttpError for an unknown guestId
 ```
 
 Pages call these directly for fast server rendering. Client components mutate via the HTTP API below.
@@ -72,7 +74,8 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
 | `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
-| `GET /api/notifications` | guest | → `{ notifications: BroadcastNotification[] }` |
+| `GET /api/notifications` | guest | `?limit=` (≤200, default 50) → `{ notifications: BroadcastNotification[] }` (the latest only; kept for compatibility) |
+| `GET /api/me/notifications` | guest | `?before=<cursor>&limit=1–100` (default 30) → `NotificationPage` `{ notifications: BroadcastNotification[], nextCursor: string \| null }` — the guest's whole inbox, newest first, page by page (see **Notification history**); `400` (`issues.before` / `issues.limit`). Never takes a bearer token |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
 | `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
 | `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
@@ -96,6 +99,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
 | `POST /api/admin/notify` | admin | `{ title, body, url?, audience: string[] }` → `{ notification: BroadcastNotification }`. `audience` = invitation keys, **required, at least one** (no implicit "everyone"), plus `none` for guests with no invitation set. Exact match on each guest's own keys (`mehendi` does not include `all` holders); push goes to those guests (+ admins) and only their inboxes show it. `400` (`issues.audience`) when it is missing / empty ("Pick at least one invitation …") or holds a key that isn't an invitation |
 | `POST /api/admin/notify/arrival-reminder` | admin / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
+| `GET /api/admin/notifications` | admin / token | `?guestId=<uuid>&kind=<kind>&before=<cursor>&limit=1–100` (all optional; default 30) → `AdminNotificationPage` `{ notifications: AdminNotification[] (BroadcastNotification + recipientGuestIds + recipientNames), nextCursor, guest: { id, firstName, lastName, role } \| null }`. No filter = every stored notification; `guestId` = exactly that guest's inbox (same rule); `kind` = one of broadcast / reminder / event-update / arrival-reminder / arrival-update. `400` (`issues.guestId` / `kind` / `before` / `limit`), `404` unknown guest |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
 `notify: true` on event create/update pushes an "event-update" notification to everyone in the audience
@@ -206,6 +210,33 @@ session or API token), used by the admin "By party" editor and scripts alike:
 - Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
   the guest's own room number, else the only room whose occupants name the guest's first name).
 
+### Notification history
+
+Every notification is stored in `notifications` when it is sent (broadcast, event update, reminder, arrival reminder,
+arrival update) and kept — nothing is ever pruned. Paging: `pageNotificationsDb()` (`src/server/notifications.ts`),
+helpers in `src/lib/notification-feed.ts`.
+
+- **Order + cursor**: newest first by `sent_at` desc, then `id` desc. A page's `nextCursor` is the last entry's
+  `(sent_at, id)`, base64url-encoded; `sent_at` keeps the database's microseconds (`to_char(… 'US')`), since rows
+  written by SQL can differ below a millisecond. The next page is `(sent_at, id) < cursor` (keyset, never OFFSET), so
+  notifications sent between page loads never shift, repeat or skip entries. `nextCursor` is null when nothing older is
+  left (the reader fetches `limit + 1` matches to know). A cursor we didn't issue → `400`.
+- **Visibility**: a guest's pages (and the admin "by guest" filter) contain exactly what `notificationVisibleTo` allows
+  — the inbox rule, unchanged (recipient list in SQL, audience in code). Because the audience can't be filtered in SQL,
+  rows are read in keyset batches (3 × page size, ≥100) until the page is full — a bounded number of queries per page,
+  no per-row queries.
+- Guests never see `recipientGuestIds` (other guests' ids); the admin API adds them plus `recipientNames`, resolved
+  from the cached guest list (`"(removed guest)"` for a deleted one).
+- **Caching**: guest pages and "by guest" pages share the `guestNotifications` policy (deps `notifications` +
+  `guests`), keyed by guest id + role + invitations + kind + cursor + page size, so an admin looking at a guest reuses
+  that guest's entries; the unfiltered admin list uses `allNotifications` (deps `notifications`), keyed by kind +
+  cursor + size. Any new notification bumps the `notifications` stamp and every page reloads. Entries per cursor are
+  bounded by the cache's LRU size (2000).
+- **UI**: /notifications renders the first page and a "Show older" button (`NotificationInbox`) that appends the next
+  page. /admin → Notify → **Notifications** (`NotificationBrowser`): *All notifications* (every stored notification,
+  filter by kind and by guest — a searchable picker over the cached guest list) and *My notifications* (the admin's own
+  inbox, `/api/me/notifications`).
+
 ### Admin API tokens
 
 For programmatic callers (scripts, Claude via HTTP) that must prove admin rights without a browser session. Created
@@ -259,7 +290,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
     broadcast by the same rule. Notifications recorded before invitations (empty audience) stay visible to everyone.
     The arrival reminder uses `recipient_guest_ids` (unchanged).
   - Admins see all events and every notification in their inbox (except notifications addressed to specific other
-    guests via `recipient_guest_ids`, see **Arrival reminder**).
+    guests via `recipient_guest_ids`, see **Arrival reminder**). Every stored notification, and what each guest can
+    see, is browsable in /admin (see **Notification history**).
 - **Guest dates** (header, home hero, schedule heading): `site.json` `dates` widened to the IST days of any event the
   guest can see that is for an invitation marked `extendsDates` in `content/invitations.json` (the Mehendi) — Mehendi
   invitees (and `all`) get "December 8 – 10, 2026", everyone else the couple's own `dates.display`. Other events (e.g.
@@ -307,7 +339,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   (reminded only when their own party is missing; no admin copy). The inbox entry carries
   `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
   **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
-  inbox (Admin → Notify history lists everything). The guest inbox cache is therefore keyed per guest. `arrival-update`
+  inbox (Admin → Notify → Notifications → *All notifications* lists everything, and filtering by a guest shows the
+reminders addressed to them). The guest inbox cache is therefore keyed per guest. `arrival-update`
   entries use the same mechanism, addressed to the admins.
 - **Arrival updates to admins** (`notifyAdminsOfArrivalChange`, `src/server/arrival-notify.ts`; text `arrivalNotice` in
   `src/lib/arrival-summary.ts`, templates `content/ui.json` `arrival.adminNotice*`): after a guest's PUT
@@ -321,7 +354,8 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   save that changes nothing notifies nobody; with no admins nothing is recorded (an empty recipient list would mean
   everyone). Admin edits through the guest upsert procedure never notify. Push errors are caught and logged (the entry is
   still recorded with `recipients: 0`) and the route catches any other failure, so the guest's save never fails.
-  Admin → Notify history lists them as "Arrival update".
+  Admin → Notify → Notifications lists them as "Arrival update" (*All notifications*, and *My notifications* for an
+  admin who was one at send time).
 - **Rooms** on /accommodation: when the guest's party has party rooms, the card lists all of them ("Your party's
   rooms", copy in `content/ui.json` → `accommodation`) instead of the guest's own Room / Sharing with / Extra bed lines.
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).

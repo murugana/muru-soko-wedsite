@@ -1,4 +1,4 @@
-import { expect, loginViaApi, test, uid, uniqueIp } from "./support/fixtures";
+import { expect, loginViaApi, showOlderUntil, test, uid, uniqueIp } from "./support/fixtures";
 
 test.describe("arrival details: settled summary + admin notification", () => {
   test("fill → summary → reload → Edit (Cancel / change) → updated summary; admins get it in their inbox, guests don't", async ({
@@ -65,6 +65,7 @@ test.describe("arrival details: settled summary + admin notification", () => {
     await loginViaApi(ap, "Admin");
     await ap.goto("/notifications");
     const items = ap.getByRole("region", { name: "Inbox" }).locator("li", { hasText: title });
+    await showOlderUntil(ap, items, { min: 2 }); // the admin inbox gets every test's notifications; 30 per page
     await expect(items).toHaveCount(2);
     await expect(items.first()).toContainText("Arrival update");
     await expect(items.first()).toContainText("Changed to EK 546, Tue 8 Dec 3:30 PM IST (was EK 544, Tue 8 Dec 3:35 AM IST)");
@@ -72,6 +73,8 @@ test.describe("arrival details: settled summary + admin notification", () => {
     await expect(items.first().getByRole("link", { name: "View details" })).toHaveAttribute("href", "/admin#guests");
     await ap.goto("/admin#notify");
     const history = ap.getByRole("tabpanel").locator("li", { hasText: title });
+    await expect(ap.getByTestId("admin-notifications")).toHaveAttribute("data-hydrated", "true");
+    await showOlderUntil(ap, history, { list: "admin-notification-list", button: "admin-notifications-older" });
     await expect(history.first()).toContainText("Arrival update");
     await actx.close();
 
@@ -113,6 +116,7 @@ test.describe("arrival details: settled summary + admin notification", () => {
     await loginViaApi(ap, "Admin");
     await ap.goto("/notifications");
     const items = ap.getByRole("region", { name: "Inbox" }).locator("li", { hasText: `Arrival: Omar ${g.lastName}` });
+    await showOlderUntil(ap, items, { min: 2 });
     await expect(items).toHaveCount(2);
     await expect(items.first()).toContainText("Cleared their arrival details");
     await expect(items.nth(1)).toContainText("Will make their own way to the venue");

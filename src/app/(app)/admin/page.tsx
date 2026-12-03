@@ -7,18 +7,17 @@ import { ApiTokens } from "@/components/admin/ApiTokens";
 import { GuestManager } from "@/components/admin/GuestAdmin";
 import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
+import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
 import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
-import { invitationLabel } from "@/lib/invitations";
-import { formatDateTimeShort } from "@/lib/time";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
 import { listPartyRooms } from "@/server/party-rooms";
-import { listAllEvents, listGuests, listHotels, listNotifications } from "@/server/services";
+import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -33,14 +32,15 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, ui, invitations, events, guests, hotels, notifications, example, myDevices, totalDevices, tokens, partyRooms] = await Promise.all([
+  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms] = await Promise.all([
     getSite(),
     getUi(),
     getInvitations(),
     listAllEvents(),
     listGuests(),
     listHotels(),
-    listNotifications(50),
+    listAdminNotificationPage({}),
+    listNotificationPage(admin),
     sampleRows(),
     countDevices(admin.id),
     countAllDevices(),
@@ -51,7 +51,10 @@ export default async function AdminPage() {
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
   const invitationOptions = buildInvitationOptions(guests, invitations);
 
-  const kindLabel = { broadcast: "Broadcast", reminder: "Reminder", "event-update": "Event update", "arrival-reminder": "Arrival reminder", "arrival-update": "Arrival update" } as const;
+  // Guest picker for "All notifications" → filter by guest (from the cached guest list).
+  const pickerGuests = guests
+    .map((g) => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, partyName: g.partyName, role: g.role }))
+    .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
 
   return (
     <>
@@ -73,27 +76,15 @@ export default async function AdminPage() {
                   </section>
                   <section aria-labelledby="history-title">
                     <h2 id="history-title" className="mb-4 text-2xl">
-                      History
+                      Notifications
                     </h2>
-                    <ul className="card divide-y divide-[var(--line-soft)]">
-                      {notifications.length === 0 ? <li className="p-5 text-ink-soft italic">Nothing sent yet.</li> : null}
-                      {notifications.map((n) => (
-                        <li key={n.id} className="p-4 sm:p-5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="chip">{kindLabel[n.kind]}</span>
-                            <span className="text-sm text-ink-soft tabular-nums">
-                              {formatDateTimeShort(n.sentAt, site.timezone)} IST · {n.recipients} device{n.recipients === 1 ? "" : "s"}
-                            </span>
-                          </div>
-                          <p className="mt-2 text-lg">{n.title}</p>
-                          <p className="text-ink-soft">{n.body}</p>
-                          {n.audience.length && n.kind === "broadcast" ? (
-                            <p className="text-sm text-ink-soft">To: {n.audience.map((k) => invitationLabel(k, invitations)).join(", ")}</p>
-                          ) : null}
-                          {n.url ? <p className="text-sm text-ink-soft">{n.url}</p> : null}
-                        </li>
-                      ))}
-                    </ul>
+                    <NotificationBrowser
+                      initialAll={allNotifications}
+                      initialMine={myNotifications}
+                      guests={pickerGuests}
+                      timeZone={site.timezone}
+                      invitations={invitations}
+                    />
                   </section>
                 </div>
               ),
