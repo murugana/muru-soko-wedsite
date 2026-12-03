@@ -48,7 +48,7 @@ export function Menu({
   const [isAdminFromCookie, setIsAdminFromCookie] = useState(false);
   useEffect(() => {
     if (isAdminProp !== undefined) return;
-    setIsAdminFromCookie(/(?:^|;\s*)ms_role=admin(?:;|$)/.test(document.cookie));
+    setIsAdminFromCookie(/(?:^|;\s*)ms_role=(?:admin|viewer)(?:;|$)/.test(document.cookie));
   }, [isAdminProp]);
   const isAdmin = isAdminProp ?? isAdminFromCookie;
   const [loggingOut, setLoggingOut] = useState(false);

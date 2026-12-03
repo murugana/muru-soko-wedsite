@@ -2,18 +2,27 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import type { GuestProfile } from "./types";
-import { getCurrentGuest } from "@/server/services";
+import { getCurrentGuest, getSessionGuest } from "@/server/services";
 
-/** The logged-in guest, or redirect to /login. */
+/** The logged-in guest (or the guest an admin is viewing as), or redirect to /login. */
 export async function requireGuest(): Promise<GuestProfile> {
   const guest = await getCurrentGuest();
   if (!guest) redirect("/login");
   return guest;
 }
 
-/** The logged-in admin; guests are sent home, anonymous visitors to /login. */
+/** The logged-in admin; guests (and viewers) are sent home, anonymous visitors to /login. */
 export async function requireAdmin(): Promise<GuestProfile> {
-  const guest = await requireGuest();
+  const guest = await getSessionGuest();
+  if (!guest) redirect("/login");
   if (guest.role !== "admin") redirect("/");
+  return guest;
+}
+
+/** An admin or a viewer (read-only admin) — who may open /admin; guests are sent home. */
+export async function requireStaff(): Promise<GuestProfile> {
+  const guest = await getSessionGuest();
+  if (!guest) redirect("/login");
+  if (guest.role !== "admin" && guest.role !== "viewer") redirect("/");
   return guest;
 }

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/server/auth";
+import { requireAdmin, requireStaff } from "@/server/auth";
 import { deleteEvent, getEventByIdDb, updateEvent } from "@/server/events";
 import { errorResponse, handle, json, noContent, parseBody } from "@/server/http";
 import { eventPatchSchema } from "@/server/validation";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = handle(async (req: Request, ctx: Ctx) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   const event = await getEventByIdDb((await ctx.params).id);
   return event ? json({ event }) : errorResponse(404, "Event not found");

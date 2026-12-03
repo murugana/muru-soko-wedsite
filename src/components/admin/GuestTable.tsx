@@ -46,7 +46,7 @@ const startRows = () => Array.from({ length: START_ROWS }, emptyRow);
 /** Cells whose special input can't show the value (a typo, "-" to clear) fall back to a text box so it stays visible. */
 function inputKind(kind: Kind, v: string): Kind {
   if (kind === "check") return v === "" || v === "yes" || v === "no" ? "check" : "text";
-  if (kind === "role") return v === "" || v === "guest" || v === "admin" ? "role" : "text";
+  if (kind === "role") return v === "" || v === "guest" || v === "viewer" || v === "admin" ? "role" : "text";
   if (kind === "date") return v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v) ? "date" : "text";
   if (kind === "datetime") return v === "" || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? "datetime" : "text";
   return kind;
@@ -261,6 +261,7 @@ export function GuestTable({
         <select className="input" value={v} onChange={(e) => setCell(i, f, e.target.value)} {...common}>
           <option value="">—</option>
           <option value="guest">Guest</option>
+          <option value="viewer">Viewer (sees admin, can't edit)</option>
           <option value="admin">Admin</option>
         </select>
       );

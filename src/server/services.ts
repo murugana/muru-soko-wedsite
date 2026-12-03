@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { cache as perRequest } from "react";
 import type { AdminNotificationPage, BroadcastNotification, GuestProfile, GuestRecord, HotelRecord, NotificationKind, NotificationPage, WeddingEvent } from "@/lib/types";
 import { NOTIFICATION_PAGE_SIZE, type NotificationCursor } from "@/lib/notification-feed";
-import { SESSION_COOKIE, getGuestFromCookieValue } from "./auth";
+import { SESSION_COOKIE, VIEW_AS_COOKIE, resolveViewer } from "./auth";
 import { getEventByIdDb, getEventBySlugDb, listAllEventsDb, listEventsForGuestDb } from "./events";
 import { listGuestsDb } from "./guests";
 import { listHotelsDb } from "./hotels";
@@ -26,10 +26,19 @@ export function audienceKey(guest: Pick<GuestProfile, "role" | "invitations">): 
  * version-checked cache (fresh whenever the guests table changed). Deduped within one render, so a layout
  * and page asking in the same request cost one lookup.
  */
-export const getCurrentGuest = perRequest(async (): Promise<GuestProfile | null> => {
+export const getViewer = perRequest(async () => {
   const store = await cookies();
-  return getGuestFromCookieValue(store.get(SESSION_COOKIE)?.value);
+  return resolveViewer(store.get(SESSION_COOKIE)?.value, store.get(VIEW_AS_COOKIE)?.value);
 });
+
+/**
+ * The guest whose pages are shown: the logged-in guest, or — while an admin is viewing as a guest (Admin → Test) —
+ * that guest. Admin pages use `getSessionGuest()` (always the real user).
+ */
+export const getCurrentGuest = async (): Promise<GuestProfile | null> => (await getViewer()).effective;
+
+/** The real logged-in user, ignoring "view as guest". */
+export const getSessionGuest = async (): Promise<GuestProfile | null> => (await getViewer()).real;
 
 /** Published events this guest is invited to, sorted by startsAt asc. Admins see all published. */
 export async function listEventsForGuest(guest: GuestProfile): Promise<WeddingEvent[]> {

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/server/auth";
+import { requireAdmin, requireStaff } from "@/server/auth";
 import { createHotel, listHotelsDb } from "@/server/hotels";
 import { handle, json, parseBody } from "@/server/http";
 import { hotelCreateSchema } from "@/server/validation";
@@ -6,7 +6,7 @@ import { hotelCreateSchema } from "@/server/validation";
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: Request) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   return json({ hotels: await listHotelsDb() });
 });

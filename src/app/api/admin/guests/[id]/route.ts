@@ -13,7 +13,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   const parsed = await parseBody(req, guestPatchSchema);
   if (!parsed.ok) return parsed.response;
   const id = (await ctx.params).id;
-  if (id === admin.id && parsed.data.role === "guest") {
+  if (id === admin.id && parsed.data.role !== undefined && parsed.data.role !== "admin") {
     return errorResponse(400, "You can't remove your own admin role", { role: "Ask another admin to do this" });
   }
   const guest = await updateGuest(id, parsed.data, admin.id);

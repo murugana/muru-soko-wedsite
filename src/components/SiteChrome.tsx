@@ -42,10 +42,6 @@ export function SiteFooter({ site, ui }: { site: SiteConfig; ui: UiCopy }) {
         <p className="eyebrow mt-3">{ui.footerNote}</p>
         <p className="script mt-4 text-4xl text-gold">{site.couple.displayNames}</p>
         <OrnamentRule motif="heart" className="mt-4" width="max-w-[10rem]" />
-        <p className="mt-4 text-sm tracking-[0.12em] text-ink-soft">
-          {site.homeCity} <span aria-hidden="true">·</span> {site.weddingCity} <span aria-hidden="true">·</span>{" "}
-          {site.couple.hashtag}
-        </p>
       </div>
     </footer>
   );

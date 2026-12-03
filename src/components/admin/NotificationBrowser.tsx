@@ -11,7 +11,7 @@ export interface PickerGuest {
   firstName: string;
   lastName: string;
   partyName: string | null;
-  role: "guest" | "admin";
+  role: "guest" | "viewer" | "admin";
 }
 
 type View = "all" | "mine";
@@ -187,7 +187,7 @@ export function NotificationBrowser({
                       >
                         {fullName(g)}
                         {g.partyName ? <span className="text-ink-soft"> · {g.partyName}</span> : null}
-                        {g.role === "admin" ? <span className="text-ink-soft"> · admin</span> : null}
+                        {g.role !== "guest" ? <span className="text-ink-soft"> · {g.role}</span> : null}
                       </button>
                     </li>
                   ))}

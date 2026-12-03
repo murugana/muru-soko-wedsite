@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/server/auth";
+import { requireAdmin, requireStaff } from "@/server/auth";
 import { createEvent, listAllEventsDb } from "@/server/events";
 import { handle, json, parseBody } from "@/server/http";
 import { eventCreateSchema } from "@/server/validation";
@@ -6,7 +6,7 @@ import { eventCreateSchema } from "@/server/validation";
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: Request) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   return json({ events: await listAllEventsDb() });
 });

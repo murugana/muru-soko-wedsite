@@ -7,6 +7,7 @@ import { invitationLabel } from "@/lib/invitations";
 import { formatDateTimeShort } from "@/lib/time";
 import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { EventForm } from "./EventForm";
+import { useReadOnly } from "./ReadOnly";
 
 /** Admin list of all events (incl. unpublished) with create / edit / delete. */
 export function EventManager({
@@ -23,6 +24,7 @@ export function EventManager({
   // null = the form creates a new event; otherwise it edits this one.
   const [editing, setEditing] = useState<WeddingEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const readOnly = useReadOnly();
 
   async function remove(e: WeddingEvent) {
     if (!window.confirm(`Delete “${e.title}”? This cannot be undone.`)) return;
@@ -39,6 +41,7 @@ export function EventManager({
 
   return (
     <div className="grid gap-6">
+      {readOnly ? null : (
       <section className="card p-5 sm:p-8" aria-labelledby="event-form-title">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 id="event-form-title" className="text-2xl">
@@ -58,6 +61,7 @@ export function EventManager({
           onDone={editing ? () => setEditing(null) : undefined}
         />
       </section>
+      )}
 
       <h2 className="mt-4 text-2xl">
         All events <span className="text-base text-ink-soft">({events.length})</span>
@@ -82,6 +86,7 @@ export function EventManager({
                 {` · ${e.audience.length ? e.audience.map((k) => invitationLabel(k, invitationOptions.invitations)).join(", ") : "no invitation (only “all”)"}`}
               </p>
             </div>
+            {readOnly ? null : (
             <div className="flex shrink-0 gap-2">
               <button type="button" className="btn btn-outline btn-sm" onClick={() => {
                   setEditing(e);
@@ -94,6 +99,7 @@ export function EventManager({
                 Delete
               </button>
             </div>
+            )}
           </li>
         ))}
       </ul>
