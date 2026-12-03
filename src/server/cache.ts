@@ -45,6 +45,8 @@ export const CACHE_POLICY = {
   roomLinks: { deps: ["party_rooms", "guests", "rooms"], maxAgeMs: 10 * 60_000 },
   /** The room list (rooms 1–40 …: floor, beds, the hotel's number) — guest /accommodation + admin Rooms tab. */
   rooms: { deps: ["rooms"], maxAgeMs: 10 * 60_000 },
+  /** Admin → Test: how many devices have push turned on (one admin's, and everyone's). */
+  devices: { deps: ["push_subscriptions"], maxAgeMs: 10 * 60_000 },
 } as const satisfies Record<string, { deps: readonly TrackedTable[]; maxAgeMs: number }>;
 export type CachePolicyName = keyof typeof CACHE_POLICY;
 
