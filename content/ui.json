@@ -73,6 +73,11 @@
     "roomUnassigned": "Room to be assigned",
     "yourRoom": "Your room",
     "extraBed": "Extra bed",
-    "noHotel": "Your rooms"
+    "noHotel": "Your rooms",
+    "partyAdult": "1 adult",
+    "partyAdults": "{n} adults",
+    "partyKid": "1 kid",
+    "partyKids": "{n} kids",
+    "partySplit": "{adults}, {kids}"
   }
 }

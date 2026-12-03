@@ -54,6 +54,8 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       invitations: ["mehendi", "family"],
       partyName: "The Ramans",
       partySize: 3,
+      partyAdults: null,
+      partyKids: null,
       accommodation: { hotelName: "Taj", stayingOnProperty: false, roomNumber: "4", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
       arrival: null,
       arrivalSelfArranged: false,

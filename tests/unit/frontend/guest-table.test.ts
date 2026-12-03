@@ -16,6 +16,8 @@ const asha: GuestRecord = {
   invitations: ["mehendi", "marriage"],
   partyName: "The Ramans",
   partySize: 3,
+  partyAdults: null,
+  partyKids: null,
   accommodation: { hotelName: "Sea Breeze", stayingOnProperty: false, roomNumber: "214", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
   arrival: { flightNumber: "EK 544", arrivalAt: "2026-12-07T21:35:00.000Z", updatedAt: null },
   arrivalSelfArranged: false,

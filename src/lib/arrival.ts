@@ -4,6 +4,7 @@
  */
 import { tzAbbreviation, utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 import type { Arrival, PartyArrival } from "./types";
+import { partyCountsLabel, type PartyCountsCopy } from "./party-counts";
 
 /** "  The  Sharma family " → "The Sharma family"; blank → null. */
 export function normalizePartyName(name: string | null | undefined): string | null {
@@ -125,9 +126,18 @@ export function peopleLabel(n: number): string {
   return `${n} ${n === 1 ? "person" : "people"}`;
 }
 
-/** Accommodation card line: "The Sharma family · 2 people", or just one part when the other is missing. */
-export function partyLabel(name: string | null, size: number | null): string | null {
-  const parts = [normalizePartyName(name), size ? peopleLabel(size) : null].filter(Boolean);
+/**
+ * Accommodation card line: "The Sharma family · 2 people", or just one part when the other is missing; with the adults /
+ * kids split when it is known: "The Sharma family · 4 people · 2 adults, 2 kids".
+ */
+export function partyLabel(
+  name: string | null,
+  size: number | null,
+  counts?: { adults: number | null; kids: number | null },
+  copy?: PartyCountsCopy,
+): string | null {
+  const split = counts ? partyCountsLabel(counts.adults, counts.kids, copy) : null;
+  const parts = [normalizePartyName(name), size ? peopleLabel(size) : null, split].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
 

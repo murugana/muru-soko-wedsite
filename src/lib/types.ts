@@ -149,8 +149,11 @@ export interface GuestProfile {
   invitations: string[];
   /** Party (household) name, e.g. "The Sharma family"; the same for everyone in the party. */
   partyName: string | null;
-  /** Number of people in the party. */
+  /** Number of people in the party (the total; = partyAdults + partyKids when the split is known). */
   partySize: number | null;
+  /** Adults / kids in the party; both null = split unknown (src/lib/party-counts.ts). */
+  partyAdults: number | null;
+  partyKids: number | null;
   accommodation: Accommodation;
   /** The guest's own arrival details (the party may already be covered by another member — see PartyArrival). */
   arrival: Arrival | null;
@@ -175,6 +178,8 @@ export type GuestInput = {
   invitations?: string[];
   partyName?: string | null;
   partySize?: number | null;
+  partyAdults?: number | null;
+  partyKids?: number | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -197,6 +202,8 @@ export const GUEST_UPSERT_FIELDS = [
   "notes",
   "partyName",
   "partySize",
+  "partyAdults",
+  "partyKids",
   "extraBed",
   "arrivalFlight",
   "arrivalAt",
@@ -235,7 +242,13 @@ export interface GuestUpsertInput {
   /** Accommodation notes shown to the guest. */
   notes?: string | null;
   partyName?: string | null;
+  /** Number of people in the party (1–50). Alone it keeps the stored adults/kids only while they still add up to it
+   *  (else they are cleared); with partyAdults/partyKids it must equal their sum. */
   partySize?: number | null;
+  /** Adults in the party (0–50). With partyKids sets partySize = adults + kids (partyKids defaults to 0). */
+  partyAdults?: number | null;
+  /** Kids in the party (0–50). Needs partyAdults (given now or already stored). */
+  partyKids?: number | null;
   extraBed?: boolean | null;
   /** Arrival flight into Chennai, e.g. "EK 544" (normalised: upper case, single spaces). Needs `arrivalAt` (given
    *  now or already stored). Setting a flight clears `arrivalSelfArranged`; null clears the flight and its time. */

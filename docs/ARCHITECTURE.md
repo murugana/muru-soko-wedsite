@@ -132,7 +132,8 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 - **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
   (`guest`/`admin`), `invitations` (string[] of keys from `content/invitations.json`; a key not on the list is a
   per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
-  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `extraBed`, `arrivalFlight`, `arrivalAt`,
+  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `partyAdults`, `partyKids` (0–50 each),
+  `extraBed`, `arrivalFlight`, `arrivalAt`,
   `arrivalSelfArranged`, and optional `id`.
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
@@ -140,6 +141,14 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   needs a time (given or already stored) and vice versa; `null` on one of the pair with the other omitted clears both. A
   flight clears `arrivalSelfArranged`; `arrivalSelfArranged: true` clears the flight and can't be sent together with one.
   Any arrival change stamps `arrival_updated_at`.
+- **Party counts** (`resolvePartyCounts()` in `src/lib/party-counts.ts`, shared with the admin form): `partySize` is the
+  total; `partyAdults` / `partyKids` the split (both null = unknown). Adults and/or kids set `partySize` = adults + kids
+  (1–50); an omitted side keeps its stored value, and when it has none kids default to 0 while kids alone are an error
+  on `partyAdults` (adults can't be guessed); `null` on one side next to a number = 0. `partySize` given with adults/kids
+  must equal their sum, else an error on `partySize`: "Party size must equal adults + kids". `partySize` alone (legacy)
+  keeps a stored split that still adds up and clears it (both null) otherwise; `partySize: null` clears all three.
+  `null` for adults and kids (or one of them with the other omitted) clears the split and keeps the total unless it's
+  given too. Results report every resulting change (e.g. `partyKids` 2 → 3 also lists `partySize` 4 → 5).
 - **Party names** join an existing party's spelling (case / extra spaces ignored; the most common spelling among its
   members, as the admin picker shows it): "the  SHARMA family" is saved as "The Sharma family". Guests whose party name
   the same request changes don't count, so renaming every member of a party in one request keeps the new spelling.
@@ -309,8 +318,15 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   link the same way.
   The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
   filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
-- **Party & arrival**: guests have `partyName`, `partySize` and `accommodation.extraBed` (admin form, upsert parameters
-  `partyName`, `partySize`, `extraBed`). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
+- **Party & arrival**: guests have `partyName`, `partySize`, `partyAdults`, `partyKids` and `accommodation.extraBed`
+  (admin form, upsert parameters of the same names, `extraBed`). Adults / kids are nullable smallint columns
+  `party_adults` / `party_kids` with `CHECK (>= 0)` (drizzle/0010, hand-written, idempotent, **no backfill**: existing
+  guests keep `party_size` with an unknown split); the guests trigger from 0002 already bumps the `guests` stamp. The
+  upsert procedure keeps `party_size` = adults + kids whenever the split is set (see **Guest upsert procedure**).
+  Display: /accommodation's Party row appends the split when known ("The Sharma family · 4 people · 2 adults, 2 kids";
+  "1 adult" / "1 kid" singular, a zero side left out; copy `content/ui.json` → `accommodation.partyAdult(s)` /
+  `partyKid(s)` / `partySplit`) and is unchanged ("… · 4 people") when it isn't; the admin Guests row shows the same line
+  and the By party card adds "(2 adults, 2 kids)" after "party size 4" (members-on-list vs. size comparison unchanged). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
   (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built), or tap **"We'll get there ourselves"** on the home
   banner (`guests.arrival_self_arranged`, drizzle/0007): no flight needed. Per guest the two are exclusive — saving a
   flight clears "own way" and vice versa (app rule; no DB constraint, so code still running without the column keeps

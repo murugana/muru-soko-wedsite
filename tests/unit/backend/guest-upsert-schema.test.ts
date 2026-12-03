@@ -37,6 +37,17 @@ describe("guestUpsertItemSchema", () => {
     ).toEqual({ id, stayingOnProperty: false, extraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: "The Iyers", partySize: 4, role: "admin" });
   });
 
+  it("accepts partyAdults / partyKids as whole numbers 0–50 or null", () => {
+    expect(guestUpsertItemSchema.parse({ partyAdults: 2, partyKids: 0 })).toEqual({ partyAdults: 2, partyKids: 0 });
+    expect(guestUpsertItemSchema.parse({ partyAdults: null, partyKids: null })).toEqual({ partyAdults: null, partyKids: null });
+    const bad = guestUpsertItemSchema.safeParse({ partyAdults: -1, partyKids: 1.5 });
+    expect(upsertIssues(bad.error!)).toEqual({ partyAdults: "Number of adults can't be negative", partyKids: "Number of kids must be a whole number" });
+    expect(upsertIssues(guestUpsertItemSchema.safeParse({ partyAdults: "2", partyKids: 51 }).error!)).toEqual({
+      partyAdults: "Number of adults (partyAdults) must be a whole number",
+      partyKids: "Number of kids must be at most 50",
+    });
+  });
+
   it("reports readable per-field errors, unknown fields included", () => {
     const r = guestUpsertItemSchema.safeParse({
       firstName: "",

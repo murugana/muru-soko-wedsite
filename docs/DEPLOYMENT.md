@@ -93,7 +93,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -109,7 +109,14 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
 - `partyName`: the household, e.g. `The Sharma family` — give everyone in a party the **same** name (case doesn't
   matter; a different capitalisation is saved with the existing party's spelling, and the preview marks names that
   start a **new party** so typos stand out); once one member enters their flight or says they'll make their own way,
-  the whole party counts as done. `partySize`: 1–50.
+  the whole party counts as done. `partySize`: 1–50, the number of people in the party.
+- `partyAdults` / `partyKids`: how many adults and kids are in the party (0–50 each). Give them and `partySize` is
+  set to adults + kids for you (only adults given → kids = 0; kids alone need the adults, given now or already saved).
+  If you also give `partySize` it must add up, otherwise that row is an error ("Party size must equal adults + kids")
+  and nothing is saved. `partySize` alone (the old way) still works: it keeps the saved adults/kids while they still add
+  up to it and clears them when they don't. `-` / `null` in both clears the split (the size stays). Guests entered
+  before the split existed just keep their party size. Guests see "The Sharma family · 4 people · 2 adults, 2 kids" on
+  their Accommodation page (wording in `content/ui.json` → `accommodation`).
 - Arrival (usually entered by guests themselves on the Getting There page, but you can set it too): `arrivalFlight` (e.g.
   `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
   (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
@@ -144,7 +151,8 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
      -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
      -d '{"dryRun": true, "guests": [
            {"firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "invitations": ["mehendi", "marriage"],
-            "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214"},
+            "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214",
+            "partyName": "The Raman family", "partyAdults": 2, "partyKids": 2},
            {"lastName": "Guest", "phone": "0000", "roomNumber": null}
          ]}'
    ```

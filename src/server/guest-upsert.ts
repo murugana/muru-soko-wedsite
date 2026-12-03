@@ -21,11 +21,15 @@
  * - Party names join an existing party's spelling (case / extra spaces ignored) and are reported as
  *   `party: { name, status: "existing" | "new", members }`, so typos that would start a new party stand out.
  * - Arrival parameters (arrivalFlight, arrivalAt, arrivalSelfArranged) follow the guest form's rules (resolveArrival).
+ * - Party counts (partySize, partyAdults, partyKids) follow resolvePartyCounts (src/lib/party-counts.ts): adults/kids
+ *   set partySize = adults + kids; a partySize that doesn't add up is an error; partySize alone clears a split that no
+ *   longer matches it.
  */
 import { eq } from "drizzle-orm";
 import type { ZodError } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
 import { partyOptions } from "@/lib/guest-groups";
+import { PARTY_COUNT_FIELDS, resolvePartyCounts } from "@/lib/party-counts";
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertResponse, type GuestUpsertResult } from "@/lib/types";
 import { getDb, type Db } from "./db";
 import { HttpError } from "./http";
@@ -71,6 +75,8 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   notes: "accommodationNotes",
   partyName: "partyName",
   partySize: "partySize",
+  partyAdults: "partyAdults",
+  partyKids: "partyKids",
   extraBed: "extraBed",
   arrivalFlight: "arrivalFlight",
   arrivalAt: "arrivalAt",
@@ -84,6 +90,8 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   arrivalSelfArranged: false,
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
+/** Resolved together by resolvePartyCounts (partySize = partyAdults + partyKids). */
+const PARTY_FIELDS = new Set<GuestUpsertField>(PARTY_COUNT_FIELDS);
 
 /** Stored value of a field as the procedure reports it (timestamps as UTC ISO strings). */
 const storedValue = (g: GuestRow, f: GuestUpsertField): unknown => {
@@ -255,6 +263,8 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       if (!existing && !item.firstName) return fail({ firstName: "First name is required for a new guest" }, "invalid", login);
       const arrival = resolveArrival(item, existing);
       if ("errors" in arrival) return fail(arrival.errors, "invalid", login);
+      const counts = resolvePartyCounts(item, existing);
+      if ("errors" in counts) return fail(counts.errors, "invalid", login);
 
       seenKeys.set(key, index);
       if (existing) seenIds.set(existing.id, index);
@@ -263,12 +273,12 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       const desired: Partial<Record<GuestUpsertField, unknown>> = {};
       let hotel: GuestUpsertResult["hotel"];
       for (const f of GUEST_UPSERT_FIELDS) {
-        if (ARRIVAL_FIELDS.has(f)) continue;
+        if (ARRIVAL_FIELDS.has(f) || PARTY_FIELDS.has(f)) continue;
         const v = item[f];
         if (v === undefined) continue;
         desired[f] = v === null ? (CLEARED[f] ?? null) : v;
       }
-      Object.assign(desired, arrival.set);
+      Object.assign(desired, arrival.set, counts.set);
       let party: GuestUpsertResult["party"];
       if (typeof desired.partyName === "string") {
         const k = partyKey(desired.partyName)!;

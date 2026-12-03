@@ -5,11 +5,13 @@
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
   integer,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -63,8 +65,12 @@ export const guests = pgTable(
     /** Party (household) name, e.g. "The Sharma family". Guests with the same party name (ignoring case) share
      *  arrival details: once any member fills them in, the whole party counts as done. */
     partyName: text("party_name"),
-    /** Number of people in the party. */
+    /** Number of people in the party (the total; = partyAdults + partyKids whenever the split is known). */
     partySize: integer("party_size"),
+    /** Adults / kids in the party (drizzle/0010). Both null = split unknown (older guests keep just partySize). The
+     *  upsert procedure keeps partySize = adults + kids (resolvePartyCounts in src/lib/party-counts.ts). */
+    partyAdults: smallint("party_adults"),
+    partyKids: smallint("party_kids"),
     extraBed: boolean("extra_bed").notNull().default(false),
     /** Arrival at Chennai (MAA), entered by the guest on /travel. */
     arrivalFlight: text("arrival_flight"),
@@ -78,7 +84,11 @@ export const guests = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
   },
-  (t) => [uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4)],
+  (t) => [
+    uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4),
+    check("guests_party_adults_check", sql`${t.partyAdults} >= 0`),
+    check("guests_party_kids_check", sql`${t.partyKids} >= 0`),
+  ],
 );
 
 /**

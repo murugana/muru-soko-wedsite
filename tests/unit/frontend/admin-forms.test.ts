@@ -111,6 +111,8 @@ describe("buildGuestPayload", () => {
       invitations: ["marriage", "mehendi"], // list order; unknown keys can't be ticked
       partyName: null,
       partySize: null,
+      partyAdults: null,
+      partyKids: null,
       accommodation: {
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,

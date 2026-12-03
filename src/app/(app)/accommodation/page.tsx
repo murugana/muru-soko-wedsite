@@ -26,7 +26,7 @@ export default async function AccommodationPage() {
   const copy = ui.accommodation;
   const checkOut = formatDate(a.checkOut);
   const rows: [string, string | null][] = [
-    ["Party", partyLabel(guest.partyName, guest.partySize)],
+    ["Party", partyLabel(guest.partyName, guest.partySize, { adults: guest.partyAdults, kids: guest.partyKids }, copy)],
     ["Room", rooms.length ? null : a.roomNumber],
     ["Sharing with", rooms.length ? null : a.roommates],
     ["Extra bed", !rooms.length && a.extraBed ? "Yes" : null],

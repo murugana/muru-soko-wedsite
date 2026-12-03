@@ -22,6 +22,8 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
     invitations: [],
     partyName: null,
     partySize: null,
+    partyAdults: null,
+    partyKids: null,
     accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
     arrival: null,
     arrivalSelfArranged: false,

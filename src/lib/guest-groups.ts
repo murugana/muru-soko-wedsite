@@ -4,6 +4,7 @@
  */
 import { arrivalLine, formatArrival, missingArrivalParties, normalizePartyName, partyArrivalFor, partyKey } from "./arrival";
 import { hasNoInvitation, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_NOTE } from "./invitations";
+import { partyCountsLabel } from "./party-counts";
 import type { GuestRecord } from "./types";
 
 /** An existing party for the picker: its spelling (the most common among members; ties → capitalised first) + size. */
@@ -64,6 +65,8 @@ export interface PartyGroup {
   members: GuestRecord[];
   /** Party size(s) entered on the members (distinct, sorted); normally one value. */
   declaredSizes: number[];
+  /** Adults / kids entered on the members (distinct labels like "2 adults, 2 kids"); empty when no split is known. */
+  declaredSplits: string[];
   /** A declared size differs from the number of members on the list (informative only). */
   sizeMismatch: boolean;
   /** Members with an extra bed. */
@@ -105,6 +108,7 @@ export function groupByParty(guests: readonly GuestRecord[], timeZone: string): 
         partyName: k ? (options.get(k) ?? normalizePartyName(sorted[0].partyName)) : null,
         members: sorted,
         declaredSizes,
+        declaredSplits: [...new Set(sorted.map((m) => partyCountsLabel(m.partyAdults, m.partyKids)).filter((s): s is string => !!s))],
         sizeMismatch: declaredSizes.some((n) => n !== sorted.length),
         extraBeds: sorted.filter((m) => m.accommodation.extraBed).length,
         arrival: { status, text },

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, type GuestFormValues } from "@/lib/admin-forms";
+import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, partySizeFromCounts, type GuestFormValues } from "@/lib/admin-forms";
 import { partyHint, partyOptions, type PartyOption } from "@/lib/guest-groups";
 import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom } from "@/lib/types";
 import type { ReminderDefaults } from "./ArrivalReminder";
@@ -161,6 +161,23 @@ export function GuestForm({
     </label>
   );
 
+  // Adults / kids: typing one keeps "Number of people" equal to adults + kids (partySizeFromCounts).
+  const countField = (k: "partyAdults" | "partyKids", label: string) =>
+    text(k, label, {
+      type: "number",
+      inputMode: "numeric",
+      min: 0,
+      max: 50,
+      step: 1,
+      onChange: (e) => {
+        const val = e.target.value;
+        setV((s) => {
+          const next = { ...s, [k]: val };
+          return { ...next, partySize: partySizeFromCounts(next) };
+        });
+      },
+    });
+
   return (
     <form
       data-testid="admin-guest-form"
@@ -190,6 +207,10 @@ export function GuestForm({
           currentPartyName={original ? original.values.partyName : null}
         />
         {text("partySize", "Number of people in the party", { type: "number", inputMode: "numeric", min: 1, max: 50, step: 1 })}
+        <div className="grid grid-cols-2 gap-5 sm:col-span-2" data-testid="party-counts">
+          {countField("partyAdults", "Adults in the party")}
+          {countField("partyKids", "Kids in the party")}
+        </div>
         {text("hotelName", "Hotel", { list: "guest-hotel-names", autoComplete: "off" })}
         <datalist id="guest-hotel-names">
           {hotelNames.map((n) => (

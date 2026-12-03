@@ -17,6 +17,8 @@ const base = {
   lastLoginAt: null,
   pushSubscriptions: 0,
   partySize: 6,
+  partyAdults: null,
+  partyKids: null,
   arrival: null,
   arrivalSelfArranged: false,
   accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },

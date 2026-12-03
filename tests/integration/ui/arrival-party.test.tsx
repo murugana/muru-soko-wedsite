@@ -182,12 +182,14 @@ describe("admin guests: party fields", () => {
         lastName: "Ram",
         partyName: "The Rams",
         partySize: 2,
+        partyAdults: null,
+        partyKids: null,
         accommodation: { ...base.accommodation, extraBed: true },
         arrival: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" },
         arrivalSelfArranged: false,
       },
-      { ...base, id: "b", firstName: "Sita", lastName: "Ram", partyName: "the rams", partySize: 2, arrival: null, arrivalSelfArranged: false },
-      { ...base, id: "c", firstName: "Solo", lastName: "Guest", partyName: null, partySize: null, arrival: null, arrivalSelfArranged: false },
+      { ...base, id: "b", firstName: "Sita", lastName: "Ram", partyName: "the rams", partySize: 2, partyAdults: null, partyKids: null, arrival: null, arrivalSelfArranged: false },
+      { ...base, id: "c", firstName: "Solo", lastName: "Guest", partyName: null, partySize: null, partyAdults: null, partyKids: null, arrival: null, arrivalSelfArranged: false },
     ];
     render(<GuestList guests={guests} timeZone={TZ} />);
     const rows = screen.getAllByRole("listitem");

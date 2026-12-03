@@ -135,6 +135,53 @@ describe("0009_party_rooms on existing data", () => {
   });
 });
 
+describe("0010_party_adults_kids on existing data", () => {
+  it("adds nullable adults / kids without touching existing guests, old inserts still work, and it is idempotent", async () => {
+    const db = await dbAt("0009");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,party_name,party_size,extra_bed) values
+      ('a','A','a','1111','1111','The A family',5,true),('b','B','b','2222','2222',null,null,false)`);
+    const before = await rows(db, "select * from guests order by last_name");
+    const file = migrations.find((f) => f.startsWith("0010"))!;
+    await apply(db, file);
+    await apply(db, file); // safe to run twice
+    // Existing rows untouched (no backfill: the split of "5" is unknown).
+    const after = await rows<Record<string, unknown>>(db, "select * from guests order by last_name");
+    expect(after.map(({ party_adults, party_kids, ...rest }) => ({ rest, party_adults, party_kids }))).toEqual(
+      before.map((rest) => ({ rest, party_adults: null, party_kids: null })),
+    );
+    // Code from before this migration (no new columns in its INSERT / UPDATE) keeps working.
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,party_size) values ('c','C','c','3333','3333',2);
+      update guests set party_size = 6 where last_name = 'A'`);
+    expect(await rows(db, "select last_name, party_size, party_adults, party_kids from guests order by last_name")).toEqual([
+      { last_name: "A", party_size: 6, party_adults: null, party_kids: null },
+      { last_name: "B", party_size: null, party_adults: null, party_kids: null },
+      { last_name: "C", party_size: 2, party_adults: null, party_kids: null },
+    ]);
+    // New columns: whole numbers >= 0 (CHECK), and writes bump the guests data version (cache invalidation).
+    const version = async () => Number((await rows<{ version: number }>(db, "select version from data_versions where key = 'guests'"))[0].version);
+    const v = await version();
+    await db.exec(`update guests set party_adults = 2, party_kids = 0 where last_name = 'C'`);
+    expect(await version()).toBeGreaterThan(v);
+    await expect(db.exec(`update guests set party_kids = -1 where last_name = 'C'`)).rejects.toThrow(/guests_party_kids_check/);
+    await expect(db.exec(`update guests set party_adults = -1 where last_name = 'C'`)).rejects.toThrow(/guests_party_adults_check/);
+    expect(await rows(db, "select conname from pg_constraint where conname like 'guests_party_%' order by conname")).toEqual([
+      { conname: "guests_party_adults_check" },
+      { conname: "guests_party_kids_check" },
+    ]);
+  });
+
+  it("is registered in the drizzle journal after 0009, with a snapshot chained to 0009's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e9 = journal.entries.find((e) => e.tag.startsWith("0009"))!;
+    const e10 = journal.entries.find((e) => e.tag === "0010_party_adults_kids")!;
+    expect(e10.idx).toBe(10);
+    expect(e10.when).toBeGreaterThan(e9.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0010").prevId).toBe(snap("0009").id);
+    expect(Object.keys(snap("0010").tables["public.guests"].columns)).toEqual(expect.arrayContaining(["party_adults", "party_kids"]));
+  });
+});
+
 describe("0005_party_and_arrival on existing data", () => {
   it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
     const db = await dbAt("0004");
