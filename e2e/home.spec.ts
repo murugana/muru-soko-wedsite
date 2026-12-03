@@ -158,8 +158,8 @@ test.describe("home", () => {
     await expect(withTransport).toHaveAttribute("data-event-slug", "reception");
     const info = page.locator("#event-reception").getByTestId("transport-info");
     await expect(info.getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/transport");
-    await expect(info.getByRole("link", { name: /^Call / })).toHaveAttribute("href", /^tel:\+91/);
-    await expect(info.getByRole("link", { name: /^WhatsApp / })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+    await expect(info.getByTestId("coordinator-pending")).toContainText("filled in later");
+    await expect(info.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
   });
 
   test("off-property guest (Offsite/Visitor from the sample guest list) sees transport info on ALL cards", async ({ page, upsertGuests }) => {

@@ -19,10 +19,12 @@
     "phone": "+91 44 3503 8638"
   },
   "transportCoordinator": {
-    "name": "Transport Coordinator (placeholder)",
-    "phone": "+91 98765 43210",
-    "whatsapp": "+919876543210",
-    "hours": "7:00 AM – 11:00 PM IST"
+    "name": "Transport coordinator",
+    "phone": "",
+    "whatsapp": "",
+    "hours": "",
+    "pendingNote": "The transport coordinator's contact details will be filled in later.",
+    "pendingContactNote": "Contact details will be filled in later."
   },
   "donation": {
     "label": "Donate to our chosen charity (placeholder)",

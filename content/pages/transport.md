@@ -17,4 +17,4 @@ Complimentary shuttles run between partner hotels and the wedding venue before a
 
 ## Need a ride?
 
-Contact the transport coordinator directly – call or WhatsApp any time during coordinator hours.
+Contact the transport coordinator directly. Their contact details will be filled in here later.
