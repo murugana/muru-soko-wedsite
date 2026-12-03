@@ -63,7 +63,10 @@ Pages call these directly for fast server rendering. Client components mutate vi
 ## HTTP API
 
 All JSON. Errors: `{ error: string, issues?: Record<string,string> }`. Admin routes return 401 when not
-logged in and 403 for non-admins. Every `/api/admin/*` route (except token management) also accepts
+logged in and 403 for non-admins. **Viewers** (role `viewer`, see **Roles**) may call the admin `GET` routes (events,
+guests, hotels, notifications, parties/rooms, rooms — `requireStaff`); every route that changes something keeps
+`requireAdmin` and answers them `403` ("Viewers can look but not change anything"); token management and view-as are
+admins only. Every `/api/admin/*` route (except token management) also accepts
 `Authorization: Bearer <admin API token>` instead of the session cookie — see **Admin API tokens**.
 
 | Method & path | Auth | Body → Response |
@@ -96,6 +99,8 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`, `venueTravel?`, `venueDirectionsUrl?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
 | `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
+| `POST /api/admin/view-as` | admin (cookie only) | `{ guestId }` → `{ guest: { id, firstName, lastName } }` + HttpOnly `ms_view_as` cookie (12 h); `400` yourself / bad id, `404` unknown. See **View as guest** |
+| `DELETE /api/admin/view-as` | admin (cookie only) | → `204`, cookie cleared |
 | `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
 | `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
@@ -304,6 +309,34 @@ helpers in `src/lib/notification-feed.ts`.
   page. /admin → Notify → **Notifications** (`NotificationBrowser`): *All notifications* (every stored notification,
   filter by kind and by guest — a searchable picker over the cached guest list) and *My notifications* (the admin's own
   inbox, `/api/me/notifications`).
+
+### Roles
+
+`guests.role` is `guest`, `viewer` or `admin` (text column, no DB constraint — no migration was needed; set in the guest
+form's Role select, the guest table's role column or the upsert procedure).
+
+- **viewer**: opens /admin and sees everything there read-only — the page wraps the tabs in `ReadOnlyProvider`
+  (`src/components/admin/ReadOnly.tsx`) and the admin components (`useReadOnly()`) hide their forms and Edit / Delete /
+  Remove / Assign / Edit rooms buttons; the Notify send form, "Add guests (table)", "Remind missing guests" and the Test
+  tab (test tools, API tokens, view as guest) aren't rendered. A line "You can see everything here, but not change it."
+  sits above the tabs. Authorization is on the server: `requireStaff()` (pages, `src/lib/session.ts`) /
+  `requireStaff(req)` (GET routes) let viewers in, `requireAdmin` refuses them (403). On guest pages a viewer is an
+  ordinary guest (own invitations, no admin copies of notifications); the menu shows the Admin link (`ms_role=viewer`).
+- An admin can't change their own role to anything but admin (upsert procedure and `PATCH /api/admin/guests/:id`).
+
+### View as guest
+
+Admin → Test → **View as guest** (`ViewAsGuest`): pick a guest → `POST /api/admin/view-as` sets the HttpOnly
+`ms_view_as` cookie (the guest's id) and opens `/`. While it is set, and **only while the real session — checked against
+the database — is an admin's** (`resolveViewer()` / `viewAsTarget()` in `src/server/auth.ts`):
+
+- pages render as that guest: `getCurrentGuest()` (services) returns them, so home (dates + stay cookies re-sync), the
+  menu pages' client islands, /accommodation, /notifications and `.ics` downloads are exactly theirs. /admin uses
+  `getSessionGuest()` (always the real user), so the Admin link and page keep working;
+- guest API routes (`requireGuest(req)`) answer `GET` / `HEAD` as that guest and refuse every other method with `403`
+  (`VIEW_AS_READ_ONLY`), so a flight, "own way" or push subscription can never be saved for them (or for the admin);
+- guest pages are unchanged (no banner — look and feel is fixed); the Test tab shows "Viewing as …" with **Stop viewing
+  as guest** (`DELETE`). Logout, a new login and a signed-out proxy pass clear the cookie; it expires after 12 hours.
 
 ### Admin API tokens
 

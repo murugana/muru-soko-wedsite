@@ -1,0 +1,89 @@
+import { expect, loginViaApi, test, uid } from "./support/fixtures";
+
+/** Admin → Directory (every guest in one place), the read-only "viewer" role and Admin → Test → "View as guest". */
+test.describe("directory, viewer role, view as guest", () => {
+  test("Directory lists a guest with room, shared, extra bed and first floor; search and By room", async ({ page, admin, makeGuest }) => {
+    const id = uid();
+    const label = `d${id}`;
+    const party = `The Dir family ${id}`;
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, roomNumber: `F-${id}` }] } })).status()).toBe(200);
+    const g = await makeGuest({ firstName: "Dina", partyName: party });
+    const rooms = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms: [{ occupants: "Dina", people: 1, extraBed: true, room: label }] }] } });
+    expect(rooms.status(), await rooms.text()).toBe(200);
+
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#directory");
+    const dir = page.getByTestId("guest-directory");
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(id);
+    const row = dir.getByTestId("directory-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(`Dina ${g.lastName}`);
+    await expect(row).toContainText(`Room ${label} · hotel no. F-${id}`);
+    await expect(row).toContainText("First floor");
+    await expect(row).toHaveAttribute("data-first-floor", "true");
+    await expect(dir.getByTestId("directory-group")).toHaveAttribute("data-group", party);
+
+    // Search by a word of another field, and group by room.
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(`F-${id} first floor`);
+    await expect(row).toHaveCount(1);
+    await dir.getByRole("button", { name: "By room" }).click();
+    await expect(dir.getByTestId("directory-group")).toHaveAttribute("data-group", `Room ${label} · hotel no. F-${id}`);
+    await expect(row).toContainText(party);
+    // No sideways scrolling of the page at phone width (the table scrolls inside its card).
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("a viewer sees /admin without any edit controls, and can't change anything", async ({ page, makeGuest }) => {
+    const v = await makeGuest({ firstName: "Vic", role: "viewer" });
+    await loginViaApi(page, v.lastName, v.last4);
+    await page.goto("/admin#events");
+    await expect(page.getByTestId("admin-read-only")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Directory" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Test" })).toHaveCount(0);
+    await expect(page.getByTestId("admin-event-form")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Guests" }).click();
+    await expect(page.getByLabel("Guest list")).toBeVisible();
+    await expect(page.getByTestId("admin-guest-form")).toHaveCount(0);
+    await expect(page.getByTestId("admin-guest-table")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Notify" }).click();
+    await expect(page.getByTestId("admin-notify-form")).toHaveCount(0);
+    await expect(page.getByTestId("admin-notifications")).toBeVisible();
+
+    // The server refuses changes even if the page is bypassed.
+    const res = await page.request.post("/api/admin/hotels", { data: { name: `Nope ${uid()}` } });
+    expect(res.status()).toBe(403);
+
+    // The menu offers the Admin page.
+    await page.goto("/");
+    await page.getByTestId("menu-button").click();
+    await expect(page.getByTestId("menu-panel").getByRole("link", { name: "Admin" })).toBeVisible();
+  });
+
+  test("admin views the site as a guest (read-only), then stops", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ firstName: "Gita" });
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#test");
+    const box = page.getByTestId("view-as-guest");
+    await box.getByLabel("View as guest").selectOption({ label: `Gita ${g.lastName}` });
+    await box.getByRole("button", { name: "View as this guest" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("Vanakkam, Gita")).toBeVisible();
+
+    // Saving anything as them is refused.
+    const put = await page.request.put("/api/me/arrival", { data: { selfArranged: true } });
+    expect(put.status()).toBe(403);
+
+    // The menu still has Admin (the real session is the admin's) → stop there.
+    await page.goto("/admin#test");
+    await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", /.+/);
+    await expect(page.getByTestId("view-as-guest")).toContainText(`Viewing as Gita ${g.lastName}`);
+    await page.getByRole("button", { name: "Stop viewing as guest" }).click();
+    await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", "");
+    await page.goto("/");
+    await expect(page.getByText("Vanakkam, Gita")).toHaveCount(0);
+  });
+});
