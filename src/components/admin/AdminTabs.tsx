@@ -35,7 +35,7 @@ export function AdminTabs({ tabs }: { tabs: AdminTab[] }) {
 
   return (
     <div>
-      <div role="tablist" aria-label="Admin sections" className="flex justify-center gap-1 border-b border-[var(--line)]">
+      <div role="tablist" aria-label="Admin sections" className="flex flex-wrap justify-center gap-x-1 border-b border-[var(--line)]">
         {tabs.map((t, i) => {
           const selected = t.id === active;
           return (
