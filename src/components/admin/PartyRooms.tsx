@@ -6,6 +6,7 @@ import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
 import { EMPTY_ROOM_FORM, formToRooms, roomSummary, roomToForm, shareText, type RoomFormValues } from "@/lib/party-rooms";
 import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
+import { useReadOnly } from "./ReadOnly";
 
 /** POST the party rooms procedure for one party. `data` is the procedure's response (also on 400). */
 export async function callPartyRooms(
@@ -47,12 +48,13 @@ export function PartyRooms({
   shares?: RoomShare[][];
 }) {
   const [editing, setEditing] = useState(false);
+  const readOnly = useReadOnly();
   const fallback = members.filter((m) => m.accommodation.roomNumber).map((m) => `${m.accommodation.roomNumber} (${m.firstName})`);
   return (
     <div className="mt-2 text-sm" data-testid="party-rooms-admin" data-rooms={rooms.length}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="label">Rooms</p>
-        {!editing ? (
+        {!editing && !readOnly ? (
           <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(true)} aria-label={`Edit rooms of ${partyName}`}>
             {rooms.length ? "Edit rooms" : "Add rooms"}
           </button>

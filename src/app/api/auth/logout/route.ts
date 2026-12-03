@@ -1,4 +1,4 @@
-import { clearRoleCookieHeader, clearSessionCookieHeader, secureCookieFor } from "@/server/auth";
+import { clearRoleCookieHeader, clearSessionCookieHeader, secureCookieFor, viewAsCookieHeader } from "@/server/auth";
 import { clearDatesCookieHeader, stayCookieHeader } from "@/server/guest-dates";
 import { noContent } from "@/server/http";
 
@@ -11,6 +11,7 @@ export async function POST(req: Request): Promise<Response> {
     ["set-cookie", clearRoleCookieHeader({ secure })],
     ["set-cookie", clearDatesCookieHeader({ secure })],
     ["set-cookie", stayCookieHeader(null, { secure })],
+    ["set-cookie", viewAsCookieHeader(null, { secure })],
     ["cache-control", "no-store"],
   ]);
 }

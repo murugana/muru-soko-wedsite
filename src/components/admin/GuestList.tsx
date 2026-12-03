@@ -9,6 +9,7 @@ import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INV
 import type { GuestRecord, PartyRoom, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
 import { PartyRooms, RoomList } from "./PartyRooms";
+import { useReadOnly } from "./ReadOnly";
 
 const devicesLabel = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
@@ -41,6 +42,7 @@ export function GuestList({
   roomLinks?: { list: RoomListEntry[]; shares: RoomShares };
 }) {
   const router = useRouter();
+  const readOnly = useReadOnly();
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<GuestFilters>({ query: "", onlyMissingArrival: false, onlyNoDevices: false, invitation: "" });
   const [view, setView] = useState<"guests" | "parties" | "rooms">("guests");
@@ -144,6 +146,7 @@ export function GuestList({
                   <p className="text-lg leading-snug">
                     {g.firstName} {g.lastName}
                     {g.role === "admin" ? <span className="chip chip-wedding ml-2 align-middle">Admin</span> : null}
+                    {g.role === "viewer" ? <span className="chip ml-2 align-middle">Viewer</span> : null}
                   </p>
                   <p className="text-sm text-ink-soft">
                     <span className="tabular-nums">{g.phone}</span>
@@ -175,9 +178,11 @@ export function GuestList({
                       Edit
                     </button>
                   ) : null}
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(g)} aria-label={`Remove ${g.firstName} ${g.lastName}`}>
-                    Remove
-                  </button>
+                  {readOnly ? null : (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(g)} aria-label={`Remove ${g.firstName} ${g.lastName}`}>
+                      Remove
+                    </button>
+                  )}
                 </div>
               </li>
             );

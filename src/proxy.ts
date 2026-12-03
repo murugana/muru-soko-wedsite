@@ -15,9 +15,12 @@ import { DATES_COOKIE } from "@/lib/site-dates";
 import { STAY_COOKIE } from "@/lib/stay";
 import { ROLE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, verifySession } from "@/server/session-token";
 
+/** "View as guest" cookie (src/server/auth.ts VIEW_AS_COOKIE): cleared along with the UI cookies when signed out. */
+const VIEW_AS_COOKIE = "ms_view_as";
+
 /** Pages reachable without logging in. */
 const PUBLIC_PATHS = new Set(["/login", "/offline"]);
-const UI_COOKIES = [ROLE_COOKIE, DATES_COOKIE, STAY_COOKIE];
+const UI_COOKIES = [ROLE_COOKIE, DATES_COOKIE, STAY_COOKIE, VIEW_AS_COOKIE];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

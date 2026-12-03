@@ -8,6 +8,7 @@ import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom, Roo
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
 import { InvitationPicker } from "./InvitationPicker";
+import { useReadOnly } from "./ReadOnly";
 import { INVITATIONS, type Invitation } from "@/lib/invitations";
 
 export { GuestList };
@@ -54,6 +55,10 @@ export function GuestManager({
 }) {
   // null = the form adds a new guest; otherwise it edits this one.
   const [editing, setEditing] = useState<GuestRecord | null>(null);
+  const readOnly = useReadOnly();
+  if (readOnly) {
+    return <GuestList guests={guests} invitations={invitations} timeZone={timeZone} partyRooms={partyRooms} roomLinks={roomLinks} />;
+  }
   return (
     <>
       <GuestList
@@ -199,6 +204,7 @@ export function GuestForm({
           <span>Role</span>
           <select className="input" name="role" value={v.role} onChange={(e) => set("role", e.target.value as GuestFormValues["role"])}>
             <option value="guest">Guest</option>
+            <option value="viewer">Viewer (sees admin, can't edit)</option>
             <option value="admin">Admin</option>
           </select>
           {errors.role ? <span className="error-text">{errors.role}</span> : null}

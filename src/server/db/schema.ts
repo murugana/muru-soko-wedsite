@@ -56,7 +56,7 @@ export const guests = pgTable(
     lastNameNormalized: text("last_name_normalized").notNull(),
     phone: text("phone").notNull(),
     phoneLast4: text("phone_last4").notNull(),
-    role: text("role", { enum: ["guest", "admin"] }).notNull().default("guest"),
+    role: text("role", { enum: ["guest", "viewer", "admin"] }).notNull().default("guest"),
     /** Invitation keys (content/invitations.json); the column keeps its old name `tags`. Empty = reception only. */
     invitations: text("tags").array().notNull().default([]),
     hotelName: text("hotel_name").references(() => hotels.name, { onDelete: "set null", onUpdate: "cascade" }),

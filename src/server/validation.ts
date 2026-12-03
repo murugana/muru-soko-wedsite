@@ -165,7 +165,7 @@ export const guestCreateSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(100),
   lastName: z.string().trim().min(1, "Last name is required").max(100),
   phone,
-  role: z.enum(["guest", "admin"]).default("guest"),
+  role: z.enum(["guest", "viewer", "admin"]).default("guest"),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
@@ -181,7 +181,7 @@ export const guestPatchSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
   phone: phone.optional(),
-  role: z.enum(["guest", "admin"]).optional(),
+  role: z.enum(["guest", "viewer", "admin"]).optional(),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
@@ -372,7 +372,7 @@ export const guestUpsertItemSchema = z
       .max(40, "Phone is too long")
       .refine((p) => digitsOnly(p).length >= 4, "Phone must contain at least 4 digits")
       .optional(),
-    role: z.enum(["guest", "admin"], { message: 'Role must be "guest" or "admin"' }).optional(),
+    role: z.enum(["guest", "viewer", "admin"], { message: 'Role must be "guest", "viewer" or "admin"' }).optional(),
     invitations: invitationList.nullable().transform((v) => v ?? []).optional(),
     /** @deprecated legacy alias of `invitations` (merged into it below; sending both is an error). */
     tags: invitationList.nullable().transform((v) => v ?? []).optional(),

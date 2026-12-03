@@ -258,7 +258,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         const earlierId = seenIds.get(existing.id);
         if (earlierId !== undefined) return fail({ _: `Row ${earlierId + 1} already changes this guest` }, "conflict", login);
       }
-      if (existing && existing.id === opts.actorId && existing.role === "admin" && item.role === "guest")
+      if (existing && existing.id === opts.actorId && existing.role === "admin" && item.role !== undefined && item.role !== "admin")
         return fail({ role: "You can't remove your own admin role" }, "forbidden", login);
       if (!existing && !item.firstName) return fail({ firstName: "First name is required for a new guest" }, "invalid", login);
       const arrival = resolveArrival(item, existing);

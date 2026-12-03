@@ -1,6 +1,6 @@
 import { parseNotificationQuery } from "@/lib/notification-feed";
 import type { AdminNotificationPage } from "@/lib/types";
-import { requireAdmin } from "@/server/auth";
+import { requireStaff } from "@/server/auth";
 import { errorResponse, handle, json } from "@/server/http";
 import { listAdminNotificationPage } from "@/server/services";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * guest. Admin session or admin API token.
  */
 export const GET = handle(async (req: Request) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   const parsed = parseNotificationQuery(new URL(req.url).searchParams, { allowFilters: true });
   if (!parsed.ok) return errorResponse(400, "Invalid input", parsed.issues);

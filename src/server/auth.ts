@@ -4,7 +4,7 @@
  * `getGuestFromCookieValue` (services.getCurrentGuest passes the value from next/headers cookies()).
  */
 import { and, eq, gte, sql } from "drizzle-orm";
-import type { GuestProfile } from "@/lib/types";
+import type { GuestProfile, Role } from "@/lib/types";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, signSession, verifySession, ROLE_COOKIE } from "./session-token";
 import { getDb } from "./db";
 import { guests, hotels, loginAttempts, type GuestRow, type HotelRow } from "./db/schema";
@@ -63,7 +63,7 @@ export function sessionCookieHeader(token: string, opts: { secure?: boolean } = 
 }
 
 /** UI-only role hint for the static menu (see ROLE_COOKIE). Not HttpOnly by design; never used for authorization. */
-export function roleCookieHeader(role: "guest" | "admin", opts: { secure?: boolean } = {}): string {
+export function roleCookieHeader(role: Role, opts: { secure?: boolean } = {}): string {
   const parts = [`${ROLE_COOKIE}=${role}`, "Path=/", "SameSite=Lax", `Max-Age=${SESSION_MAX_AGE_SECONDS}`];
   if (opts.secure ?? secureCookieFor()) parts.push("Secure");
   return parts.join("; ");
@@ -108,9 +108,15 @@ export async function getGuestRowFromToken(token: string | null | undefined): Pr
 async function loadSessionGuest(token: string | null | undefined): Promise<{ guest: GuestRow; hotel: HotelRow | null } | null> {
   const claims = await verifySession(token);
   if (!claims) return null;
-  if (!/^[0-9a-f-]{36}$/i.test(claims.sub)) return null;
-  const id = claims.sub;
-  const found = await cached("guest", id, async () => {
+  const found = await loadGuestById(claims.sub);
+  if (!found || found.guest.tokenVersion !== claims.tv) return null;
+  return found;
+}
+
+/** A guest row plus their hotel by id (one query, cached per guest); null for a malformed / unknown id. */
+async function loadGuestById(id: string): Promise<{ guest: GuestRow; hotel: HotelRow | null } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return cached("guest", id, async () => {
     const db = await getDb();
     const [r] = await db
       .select({ guest: guests, hotel: hotels })
@@ -120,8 +126,6 @@ async function loadSessionGuest(token: string | null | undefined): Promise<{ gue
       .limit(1);
     return r ?? null;
   });
-  if (!found || found.guest.tokenVersion !== claims.tv) return null;
-  return found;
 }
 
 export async function getGuestFromCookieValue(token: string | null | undefined): Promise<GuestProfile | null> {
@@ -133,10 +137,46 @@ export async function getGuestFromRequest(req: Request): Promise<GuestProfile | 
   return getGuestFromCookieValue(readCookie(req, SESSION_COOKIE));
 }
 
-/** For route handlers: the guest, or a 401 Response. */
+// ---------------------------------------------------------------------------------------------
+// "View as guest" (admin → Test): an admin sees the guest pages exactly as one guest sees them, read-only.
+
+/**
+ * HttpOnly cookie holding the id of the guest an admin is viewing the site as. Honoured only while the real session
+ * (checked against the database) belongs to an admin; never for viewers or guests.
+ */
+export const VIEW_AS_COOKIE = "ms_view_as";
+
+export function viewAsCookieHeader(guestId: string | null, opts: { secure?: boolean } = {}): string {
+  const parts = [`${VIEW_AS_COOKIE}=${guestId ?? ""}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${guestId ? 12 * 60 * 60 : 0}`];
+  if (opts.secure ?? secureCookieFor()) parts.push("Secure");
+  return parts.join("; ");
+}
+
+/** The guest an admin is viewing as (null when not viewing as anyone, not an admin, or the guest is gone). */
+export async function viewAsTarget(real: GuestProfile | null, viewAsId: string | null | undefined): Promise<GuestProfile | null> {
+  if (!real || real.role !== "admin" || !viewAsId || viewAsId === real.id) return null;
+  const found = await loadGuestById(viewAsId);
+  return found ? toGuestProfile(found.guest, found.hotel) : null;
+}
+
+/** Session cookie + view-as cookie → the real user, the guest being viewed as (if any), and whose pages to show. */
+export async function resolveViewer(sessionToken: string | null | undefined, viewAsId: string | null | undefined) {
+  const real = await getGuestFromCookieValue(sessionToken);
+  const viewingAs = await viewAsTarget(real, viewAsId);
+  return { real, viewingAs, effective: viewingAs ?? real };
+}
+
+export const VIEW_AS_READ_ONLY = "You're viewing the site as another guest — nothing can be saved. Stop viewing as guest in Admin → Test.";
+
+/**
+ * For route handlers: the guest, or a 401 Response. While an admin is viewing as a guest, reads (GET / HEAD) answer
+ * as that guest and anything that would change data is refused (403), so testing never touches a guest's answers.
+ */
 export async function requireGuest(req: Request): Promise<GuestProfile | Response> {
-  const guest = await getGuestFromRequest(req);
-  return guest ?? errorResponse(401, "Please log in");
+  const { real, viewingAs } = await resolveViewer(readCookie(req, SESSION_COOKIE), readCookie(req, VIEW_AS_COOKIE));
+  if (!real) return errorResponse(401, "Please log in");
+  if (!viewingAs) return real;
+  return req.method === "GET" || req.method === "HEAD" ? viewingAs : errorResponse(403, VIEW_AS_READ_ONLY);
 }
 
 /** Rate-limit bucket name for failed bearer-token attempts in login_attempts. */
@@ -165,7 +205,23 @@ export async function requireAdmin(req: Request, opts: { allowToken?: boolean } 
   }
   const guest = await getGuestFromRequest(req);
   if (!guest) return errorResponse(401, "Please log in");
+  if (guest.role === "viewer") return errorResponse(403, "Viewers can look but not change anything");
   if (guest.role !== "admin") return errorResponse(403, "Admins only");
+  return guest;
+}
+
+/** Roles that may open /admin and read admin data: admins (full access) and viewers (read-only). */
+export const isStaff = (role: Role): boolean => role === "admin" || role === "viewer";
+
+/**
+ * For admin routes that only READ (GET): an admin or a viewer (session cookie), or an admin API token. Every route
+ * that changes something keeps `requireAdmin`, so viewers get 403 there.
+ */
+export async function requireStaff(req: Request): Promise<GuestProfile | Response> {
+  if (bearerToken(req.headers.get("authorization")) !== undefined) return requireAdmin(req);
+  const guest = await getGuestFromRequest(req);
+  if (!guest) return errorResponse(401, "Please log in");
+  if (!isStaff(guest.role)) return errorResponse(403, "Admins only");
   return guest;
 }
 

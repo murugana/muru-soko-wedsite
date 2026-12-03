@@ -22,7 +22,9 @@ export const CATEGORY_LABEL: Record<EventCategory, string> = {
   logistics: "Logistics",
 };
 
-export type Role = "guest" | "admin";
+/** guest; viewer = sees everything in /admin but can't change anything; admin = full access. */
+export type Role = "guest" | "viewer" | "admin";
+export const ROLES = ["guest", "viewer", "admin"] as const;
 
 export interface WeddingEvent {
   id: string;

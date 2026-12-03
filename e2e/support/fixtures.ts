@@ -48,7 +48,7 @@ export interface GuestSpec {
   firstName: string;
   lastName: string;
   phone: string;
-  role?: "guest" | "admin";
+  role?: "guest" | "viewer" | "admin";
   /** Invitation keys (content/invitations.json); omitted = none (reception only). */
   invitations?: string[];
   hotelName?: string;

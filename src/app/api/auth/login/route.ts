@@ -1,4 +1,4 @@
-import { clientIp, login, roleCookieHeader, secureCookieFor, sessionCookieHeader } from "@/server/auth";
+import { clientIp, login, roleCookieHeader, secureCookieFor, sessionCookieHeader, viewAsCookieHeader } from "@/server/auth";
 import { datesCookieHeader, datesDisplayFor, stayCookieHeader, stayHintForEvents } from "@/server/guest-dates";
 import { errorResponse, handle, json, parseBody } from "@/server/http";
 import { listEventsForGuest } from "@/server/services";
@@ -15,6 +15,7 @@ export const POST = handle(async (req: Request) => {
   const headers: [string, string][] = [
     ["set-cookie", sessionCookieHeader(result.token, { secure })],
     ["set-cookie", roleCookieHeader(result.guest.role, { secure })],
+    ["set-cookie", viewAsCookieHeader(null, { secure })],
   ];
   // UI-only hints for pre-built pages: the guest's own date range for the static header (e.g. Dec 8 – 10 for
   // Mehendi invitees) and whether they stay at the resort (/transport).

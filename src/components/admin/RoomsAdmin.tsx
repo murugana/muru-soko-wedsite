@@ -8,6 +8,7 @@ import { roomToInput } from "@/lib/party-rooms";
 import { roomCounts } from "@/lib/rooms";
 import type { BedType, PartyRoom, RoomInput, RoomsResponse, RoomWithParties } from "@/lib/types";
 import { callPartyRooms } from "./PartyRooms";
+import { useReadOnly } from "./ReadOnly";
 
 /** A party as the Rooms tab needs it: name and its rooms (same order as the procedure). */
 export interface RoomsTabParty {
@@ -77,6 +78,7 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
     filter === "free" ? r.entries.length === 0 : filter === "ground" ? r.floor === 0 : filter === "first" ? r.floor === 1 : true,
   );
   const unassigned = parties.flatMap((p) => p.rooms.map((r, i) => ({ p, r, i })).filter(({ r }) => !r.room));
+  const readOnly = useReadOnly();
   return (
     <div className="grid gap-6">
       <section className="card p-5 sm:p-8" aria-labelledby="rooms-title">
@@ -114,12 +116,14 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
         ))}
       </ul>
 
+      {readOnly ? null : (
       <section className="card p-5 sm:p-8" aria-labelledby="room-add-title">
         <h2 id="room-add-title" className="mb-5 text-2xl">
           Add a room
         </h2>
         <RoomForm room={null} />
       </section>
+      )}
     </div>
   );
 }
@@ -138,6 +142,7 @@ function RoomRow({
   const [pick, setPick] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const readOnly = useReadOnly();
 
   /** Set party room `index` of `party` (or a new one, index -1) to this room / no room, through the party rooms procedure. */
   async function setPartyRoom(party: RoomsTabParty, index: number, label: string | null) {
@@ -180,6 +185,7 @@ function RoomRow({
     <li className="grid gap-2 p-4" data-testid="room-row" data-label={room.label} data-assigned={room.entries.length ? "true" : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base">{roomLine(room)}</p>
+        {readOnly ? null : (
         <div className="flex gap-2">
           <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing((e) => !e)} aria-label={`Edit room ${room.label}`}>
             {editing ? "Close" : "Edit"}
@@ -188,6 +194,7 @@ function RoomRow({
             Remove
           </button>
         </div>
+        )}
       </div>
       {room.notes ? <p className="text-ink-soft italic">{room.notes}</p> : null}
       {room.entries.length ? (
@@ -197,7 +204,7 @@ function RoomRow({
             return (
               <li key={`${e.partyKey}|${e.roomIndex}`} className="flex flex-wrap items-center gap-2" data-testid="room-entry">
                 <span>{[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}</span>
-                {party ? (
+                {party && !readOnly ? (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -215,6 +222,7 @@ function RoomRow({
       ) : (
         <p className="text-ink-soft italic">Free</p>
       )}
+      {readOnly ? null : (
       <div className="flex flex-wrap items-end gap-2">
         <label className="field min-w-[14rem] flex-1">
           <span>Assign to room {room.label}</span>
@@ -242,6 +250,7 @@ function RoomRow({
           Assign
         </button>
       </div>
+      )}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
           {msg.text}

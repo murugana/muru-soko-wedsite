@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/server/auth";
+import { requireAdmin, requireStaff } from "@/server/auth";
 import { handle, json, parseBody } from "@/server/http";
 import { listPartyRoomsDb, loadRoomLinksDb, partyRoomsBodySchema, setPartyRooms } from "@/server/party-rooms";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Admin session or admin API token.
  */
 export const GET = handle(async (req: Request) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   const [rooms, links] = await Promise.all([listPartyRoomsDb(), loadRoomLinksDb()]);
   return json({ rooms, shares: links.shares, roomList: links.list });

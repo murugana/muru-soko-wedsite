@@ -5,12 +5,14 @@ import { useEffect, useState } from "react";
 import { apiErrorMessage, buildHotelPayload, EMPTY_HOTEL_FORM, hotelToForm, type HotelFormValues } from "@/lib/admin-forms";
 import { hotelMapLink } from "@/lib/hotels";
 import type { HotelRecord } from "@/lib/types";
+import { useReadOnly } from "./ReadOnly";
 
 /** Admin list of hotels with create / edit / delete (admin page → Hotels tab). */
 export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<HotelRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const readOnly = useReadOnly();
 
   async function remove(h: HotelRecord) {
     const linked = h.guests ? ` ${h.guests} guest${h.guests === 1 ? "" : "s"} will no longer have a hotel.` : "";
@@ -28,6 +30,7 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
 
   return (
     <div className="grid gap-6">
+      {readOnly ? null : (
       <section className="card p-5 sm:p-8" aria-labelledby="hotel-form-title">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 id="hotel-form-title" className="text-2xl">
@@ -41,6 +44,7 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
         </div>
         <HotelForm key={editing ? editing.id : "new"} hotel={editing} onDone={editing ? () => setEditing(null) : undefined} />
       </section>
+      )}
 
       <h2 className="mt-4 text-2xl">
         All hotels <span className="text-base text-ink-soft">({hotels.length})</span>
@@ -75,6 +79,7 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
                   ) : null}
                 </p>
               </div>
+              {readOnly ? null : (
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"
@@ -92,6 +97,7 @@ export function HotelManager({ hotels }: { hotels: HotelRecord[] }) {
                   Delete
                 </button>
               </div>
+              )}
             </li>
           );
         })}
