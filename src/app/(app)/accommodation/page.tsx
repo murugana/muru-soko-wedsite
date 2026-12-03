@@ -8,6 +8,7 @@ import { effectiveRoom, floorLabel } from "@/lib/rooms";
 import { requireGuest } from "@/lib/session";
 import { getPartyRooms, getRoomShares } from "@/server/party-rooms";
 import { inventoryByLabel, listRooms } from "@/server/rooms";
+import { listHotels } from "@/server/services";
 
 export const generateMetadata = () => pageMetadata("accommodation");
 
@@ -26,7 +27,12 @@ export default async function AccommodationPage() {
   // Shared rooms: per room, other parties' entries with the same room number at the same hotel (only their
   // "who's in it" + party name are shown).
   // Rooms assigned to a room-list room (rooms 1–40 …) show that room's hotel number, floor and extra beds.
-  const [partyRooms, shares, listed] = await Promise.all([getPartyRooms(guest.partyName), getRoomShares(guest.partyName), listRooms()]);
+  const [partyRooms, shares, listed, hotels] = await Promise.all([
+    getPartyRooms(guest.partyName),
+    getRoomShares(guest.partyName),
+    listRooms(),
+    listHotels(),
+  ]);
   const inventory = inventoryByLabel(listed);
   const rooms = partyRooms.map((r) => effectiveRoom(r, inventory));
   const own = ownRoomIndex(rooms, guest);
@@ -44,18 +50,45 @@ export default async function AccommodationPage() {
   const info = a.hotel ?? null;
   const mapLink = info ? hotelMapLink(info) : null;
 
+  // A party split across hotels (e.g. most at the resort, one guest at a nearby hotel): rooms grouped under each
+  // hotel's name + map link. One hotel → a single plain list, as before.
+  const hotelOf = (r: (typeof rooms)[number]) => r.hotelName?.trim() || hotel || "";
+  const groupNames: string[] = [];
+  for (const r of rooms) if (!groupNames.some((n) => n.toLowerCase() === hotelOf(r).toLowerCase())) groupNames.push(hotelOf(r));
+  const grouped = groupNames.length > 1;
+  const groups = (grouped ? groupNames : [""]).map((name) => ({
+    name,
+    map: (() => {
+      const h = hotels.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      return h ? hotelMapLink(h) : null;
+    })(),
+    items: rooms.map((r, i) => ({ r, i })).filter(({ r }) => !grouped || hotelOf(r).toLowerCase() === name.toLowerCase()),
+  }));
+
   const roomList = rooms.length ? (
     <section data-testid="party-rooms" aria-labelledby="party-rooms-title" className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-left">
       <h3 id="party-rooms-title" className="label text-center">
         {copy.roomsTitle}
       </h3>
+      {groups.map((group) => (
+      <div key={group.name || "all"} data-testid={grouped ? "room-group" : undefined} data-hotel={grouped ? group.name : undefined}>
+      {grouped ? (
+        <p className="mt-5 text-center">
+          <span className="text-lg">{group.name}</span>
+          {group.map ? (
+            <a className="link ml-2 text-sm" href={group.map} target="_blank" rel="noopener noreferrer">
+              Map
+            </a>
+          ) : null}
+        </p>
+      ) : null}
       <ul className="mt-4 grid gap-3">
-        {rooms.map((r, i) => {
+        {group.items.map(({ r, i }) => {
           const isOwn = i === own;
           const extraBed = r.listed ? (r.listed.extraBeds > 0 ? copy.extraBed : copy.noExtraBed) : r.extraBed ? copy.extraBed : null;
           const details = [r.people ? peopleLabel(r.people) : null, extraBed].filter(Boolean).join(" · ");
           const floor = floorLabel(r.listed?.floor, copy);
-          const otherHotel = r.hotelName && r.hotelName.toLowerCase() !== (hotel ?? "").toLowerCase() ? r.hotelName : null;
+          const otherHotel = !grouped && r.hotelName && r.hotelName.toLowerCase() !== (hotel ?? "").toLowerCase() ? r.hotelName : null;
           const dates = [
             r.checkIn && r.checkIn !== a.checkIn ? formatDate(r.checkIn) : null,
             r.checkOut && r.checkOut !== a.checkOut ? formatDate(r.checkOut) : null,
@@ -88,6 +121,8 @@ export default async function AccommodationPage() {
           );
         })}
       </ul>
+      </div>
+      ))}
     </section>
   ) : null;
 

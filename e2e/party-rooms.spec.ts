@@ -174,4 +174,26 @@ test.describe("party rooms", () => {
     await expect(page.getByTestId("room-shared")).toHaveCount(0);
     await ctx.close();
   });
+  test("a party split across two hotels: rooms grouped under each hotel", async ({ page, makeGuest, admin }) => {
+    const id = uid();
+    const party = `Aparna and family ${id}`;
+    const aparna = await makeGuest({ firstName: "Aparna", partyName: party, partySize: 3, roomNumber: `301-${id}` });
+    await makeGuest({ firstName: "Julieta", partyName: party, partySize: 3, lastName: aparna.lastName + "j", hotelName: "The Palomar", stayingOnProperty: false });
+    const rooms = [
+      { roomNumber: `301-${id}`, occupants: "Aparna, Vaisagh", people: 2 },
+      { roomNumber: `12-${id}`, occupants: "Julieta", people: 1, hotelName: "The Palomar" },
+    ];
+    const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
+    expect(applied.status(), await applied.text()).toBe(200);
+
+    await loginViaApi(page, aparna.lastName, aparna.last4);
+    await page.goto("/accommodation");
+    const groups = page.getByTestId("room-group");
+    await expect(groups).toHaveCount(2);
+    await expect(groups.nth(0)).toHaveAttribute("data-hotel", /Fortune Beach Resort/);
+    await expect(groups.nth(0).getByTestId("party-room")).toHaveCount(1);
+    await expect(groups.nth(0)).toContainText("Aparna, Vaisagh");
+    await expect(groups.nth(1)).toHaveAttribute("data-hotel", "The Palomar");
+    await expect(groups.nth(1)).toContainText("Julieta");
+  });
 });
