@@ -91,5 +91,9 @@
     "floorFirst": "First floor — reached by stairs",
     "floorN": "Floor {n} — reached by stairs",
     "noExtraBed": "No extra bed"
+  },
+  "menu": {
+    "loggedIn": "Logged in: {name}",
+    "viewingAs": "Viewing as {name}"
   }
 }

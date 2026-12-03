@@ -77,13 +77,23 @@ test.describe("directory, viewer role, view as guest", () => {
     const put = await page.request.put("/api/me/arrival", { data: { selfArranged: true } });
     expect(put.status()).toBe(403);
 
-    // The menu still has Admin (the real session is the admin's) → stop there.
-    await page.goto("/admin#test");
+    // The menu says who is logged in and who they are viewing as; "Viewing as" links to Admin → Test.
+    await page.getByTestId("menu-button").click();
+    const panel = page.getByTestId("menu-panel");
+    await expect(panel.getByTestId("menu-logged-in")).toHaveText("Logged in: Admin Admin");
+    await expect(panel.getByTestId("menu-viewing-as")).toHaveText(`Viewing as Gita ${g.lastName}`);
+    await panel.getByTestId("menu-viewing-as").click();
+    await expect(page).toHaveURL(/\/admin#test$/);
+    await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", /.+/);
     await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", /.+/);
     await expect(page.getByTestId("view-as-guest")).toContainText(`Viewing as Gita ${g.lastName}`);
     await page.getByRole("button", { name: "Stop viewing as guest" }).click();
     await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", "");
     await page.goto("/");
     await expect(page.getByText("Vanakkam, Gita")).toHaveCount(0);
+    // Not viewing as anyone: only "Logged in" shows.
+    await page.getByTestId("menu-button").click();
+    await expect(page.getByTestId("menu-panel").getByTestId("menu-logged-in")).toHaveText("Logged in: Admin Admin");
+    await expect(page.getByTestId("menu-panel").getByTestId("menu-viewing-as")).toHaveCount(0);
   });
 });

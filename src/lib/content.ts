@@ -63,6 +63,8 @@ export interface UiCopy {
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
+  /** Burger menu, above Log out: who is logged in, and who they are viewing the site as (admin → Test). */
+  menu?: { loggedIn: string; viewingAs: string };
   /** Arrival form on /travel and the home-page reminder banner. `partyDone` fills {name} and {flight}. */
   arrival: {
     title: string;
