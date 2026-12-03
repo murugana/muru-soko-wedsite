@@ -105,6 +105,13 @@ export interface UiCopy {
     extraBed: string;
     /** Card heading when the party has rooms but no hotel is set yet. */
     noHotel: string;
+    /** Party row's adults / kids ("The Sharma family · 4 people · 2 adults, 2 kids"); `{n}` = the number, partySplit
+     *  joins both parts. Only shown when the split is known (see src/lib/party-counts.ts). */
+    partyAdult: string;
+    partyAdults: string;
+    partyKid: string;
+    partyKids: string;
+    partySplit: string;
   };
 }
 

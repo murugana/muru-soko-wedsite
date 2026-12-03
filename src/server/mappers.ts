@@ -25,6 +25,8 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     invitations: g.invitations ?? [],
     partyName: g.partyName,
     partySize: g.partySize,
+    partyAdults: g.partyAdults ?? null,
+    partyKids: g.partyKids ?? null,
     accommodation: {
       hotelName: g.hotelName,
       hotel: hotel ? toHotel(hotel) : null,

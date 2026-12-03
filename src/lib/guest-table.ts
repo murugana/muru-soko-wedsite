@@ -120,6 +120,8 @@ export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
     notes: a.notes ?? "",
     partyName: g.partyName ?? "",
     partySize: g.partySize == null ? "" : String(g.partySize),
+    partyAdults: g.partyAdults == null ? "" : String(g.partyAdults),
+    partyKids: g.partyKids == null ? "" : String(g.partyKids),
     extraBed: yesNo(a.extraBed),
     arrivalFlight: g.arrival?.flightNumber ?? "",
     arrivalAt: g.arrival ? utcIsoToZonedLocal(g.arrival.arrivalAt, timeZone) : "",

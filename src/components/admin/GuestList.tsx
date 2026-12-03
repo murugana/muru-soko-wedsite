@@ -129,7 +129,7 @@ export function GuestList({
         <ul className="card divide-y divide-[var(--line-soft)]" aria-label="Guest list">
           {shown.length === 0 ? <li className="p-5 text-ink-soft italic">{filtered ? "No guests match." : "No guests yet."}</li> : null}
           {shown.map((g) => {
-            const party = partyLabel(g.partyName, g.partySize);
+            const party = partyLabel(g.partyName, g.partySize, { adults: g.partyAdults, kids: g.partyKids });
             const arrival = arrivalLine(g, guests, timeZone);
             return (
               <li key={g.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -202,6 +202,7 @@ function PartyCard({ party: p, onEdit, invitations, rooms }: { party: PartyGroup
         <span className="text-sm text-ink-soft" data-testid="party-size" data-mismatch={p.sizeMismatch ? "true" : undefined}>
           {n} on the list
           {p.declaredSizes.length ? ` · party size ${p.declaredSizes.join(" / ")}` : ""}
+          {p.declaredSplits.length ? <span data-testid="party-split">{` (${p.declaredSplits.join(" / ")})`}</span> : null}
           {p.sizeMismatch ? <span className="chip chip-wedding ml-2 align-middle">size differs</span> : null}
         </span>
       </div>

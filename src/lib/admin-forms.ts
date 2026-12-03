@@ -2,6 +2,7 @@
 import { EVENT_CATEGORIES, type EventCategory, type EventInput, type GuestInput, type GuestRecord, type GuestUpsertInput, type Hotel, type HotelInput, type Role, type WeddingEvent } from "./types";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
 import { normalizePartyName } from "./arrival";
+import { MAX_PARTY_PEOPLE, PARTY_SIZE_MISMATCH } from "./party-counts";
 import {
   ADMIN_TEST_AUDIENCE,
   canSeeEvent,
@@ -220,8 +221,11 @@ export interface GuestFormValues {
   /** Ticked invitation keys ([] = no invitation set → reception only). */
   invitations: string[];
   partyName: string;
-  /** Number of people in the party ("" = not set). */
+  /** Number of people in the party ("" = not set). Filled in automatically from adults + kids (partySizeFromCounts). */
   partySize: string;
+  /** Adults / kids in the party ("" = not set; one filled → the other counts as 0). */
+  partyAdults: string;
+  partyKids: string;
   hotelName: string;
   stayingOnProperty: boolean;
   roomNumber: string;
@@ -240,6 +244,8 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   invitations: [],
   partyName: "",
   partySize: "",
+  partyAdults: "",
+  partyKids: "",
   hotelName: "",
   stayingOnProperty: true,
   roomNumber: "",
@@ -256,9 +262,25 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
   if (!v.lastName.trim()) errors.lastName = "Last name is required";
   if (v.phone.replace(/\D/g, "").length < 4) errors.phone = "Phone needs at least 4 digits";
   const sizeRaw = v.partySize.trim();
-  const partySize = sizeRaw ? Number(sizeRaw) : null;
-  if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > 50))
-    errors.partySize = "Number of people must be a whole number from 1 to 50";
+  let partySize = sizeRaw ? Number(sizeRaw) : null;
+  if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MAX_PARTY_PEOPLE))
+    errors.partySize = `Number of people must be a whole number from 1 to ${MAX_PARTY_PEOPLE}`;
+  // Adults / kids: one filled → the other is 0; both blank → no split (null). The total must match (resolvePartyCounts).
+  const adultsRaw = v.partyAdults.trim();
+  const kidsRaw = v.partyKids.trim();
+  const hasSplit = adultsRaw !== "" || kidsRaw !== "";
+  const partyAdults = hasSplit ? Number(adultsRaw || "0") : null;
+  const partyKids = hasSplit ? Number(kidsRaw || "0") : null;
+  const countOk = (n: number | null) => n === null || (Number.isInteger(n) && n >= 0 && n <= MAX_PARTY_PEOPLE);
+  if (!countOk(partyAdults)) errors.partyAdults = `Adults must be a whole number from 0 to ${MAX_PARTY_PEOPLE}`;
+  if (!countOk(partyKids)) errors.partyKids = `Kids must be a whole number from 0 to ${MAX_PARTY_PEOPLE}`;
+  if (hasSplit && !errors.partyAdults && !errors.partyKids) {
+    const total = partyAdults! + partyKids!;
+    if (total < 1) errors.partyAdults = "A party needs at least 1 person";
+    else if (total > MAX_PARTY_PEOPLE) errors.partyAdults = `Adults + kids must be at most ${MAX_PARTY_PEOPLE}`;
+    else if (partySize === null) partySize = total;
+    else if (!errors.partySize && partySize !== total) errors.partySize = PARTY_SIZE_MISMATCH;
+  }
   if (Object.keys(errors).length > 0) return { payload: null, errors };
   return {
     payload: {
@@ -269,6 +291,8 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       invitations: knownInvitations(v.invitations),
       partyName: normalizePartyName(v.partyName),
       partySize,
+      partyAdults,
+      partyKids,
       accommodation: {
         hotelName: blankToNull(v.hotelName),
         stayingOnProperty: v.stayingOnProperty,
@@ -284,6 +308,19 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
   };
 }
 
+/**
+ * The guest form's "Number of people" after adults / kids changed: their sum while at least one is filled in with a
+ * valid count (so the three never disagree by accident); unchanged when both are blank or one isn't a number.
+ */
+export function partySizeFromCounts(v: Pick<GuestFormValues, "partySize" | "partyAdults" | "partyKids">): string {
+  const a = v.partyAdults.trim();
+  const k = v.partyKids.trim();
+  if (a === "" && k === "") return v.partySize;
+  if (![a, k].every((x) => x === "" || /^\d+$/.test(x))) return v.partySize;
+  const total = Number(a || "0") + Number(k || "0");
+  return total > 0 ? String(total) : v.partySize;
+}
+
 /** An existing guest → the form (for Edit). */
 export function guestToForm(g: GuestRecord): GuestFormValues {
   const a = g.accommodation;
@@ -296,6 +333,8 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
     invitations: knownInvitations(g.invitations),
     partyName: g.partyName ?? "",
     partySize: g.partySize == null ? "" : String(g.partySize),
+    partyAdults: g.partyAdults == null ? "" : String(g.partyAdults),
+    partyKids: g.partyKids == null ? "" : String(g.partyKids),
     hotelName: a.hotelName ?? "",
     stayingOnProperty: a.stayingOnProperty,
     roomNumber: a.roomNumber ?? "",
@@ -325,6 +364,8 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     notes: a.notes ?? null,
     partyName: p.partyName ?? null,
     partySize: p.partySize ?? null,
+    partyAdults: p.partyAdults ?? null,
+    partyKids: p.partyKids ?? null,
     extraBed: a.extraBed ?? false,
   };
 }

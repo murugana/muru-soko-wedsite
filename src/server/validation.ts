@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
 import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName, parseArrivalAt } from "@/lib/arrival";
+import { MAX_PARTY_PEOPLE } from "@/lib/party-counts";
 import siteJson from "../../content/site.json";
 import {
   ADMIN_TEST_AUDIENCE,
@@ -140,7 +141,7 @@ const accommodationSchema = z
 
 /** Party name: trimmed, inner spaces collapsed; blank → null. Missing → undefined (unchanged on PATCH). */
 const partyName = z.string().max(200, "Party name is too long").nullable().transform(normalizePartyName).optional();
-export const MAX_PARTY_SIZE = 50;
+export const MAX_PARTY_SIZE = MAX_PARTY_PEOPLE;
 const partySize = z
   .number({ message: "Number of people (partySize) must be a whole number" })
   .int("Number of people must be a whole number")
@@ -148,6 +149,17 @@ const partySize = z
   .max(MAX_PARTY_SIZE, `Number of people must be at most ${MAX_PARTY_SIZE}`)
   .nullable()
   .optional();
+/** Adults / kids in the party (0–50 each); totals and consistency with partySize: resolvePartyCounts. */
+const partyCount = (label: string, field: string) =>
+  z
+    .number({ message: `Number of ${label} (${field}) must be a whole number` })
+    .int(`Number of ${label} must be a whole number`)
+    .min(0, `Number of ${label} can't be negative`)
+    .max(MAX_PARTY_SIZE, `Number of ${label} must be at most ${MAX_PARTY_SIZE}`)
+    .nullable()
+    .optional();
+const partyAdults = partyCount("adults", "partyAdults");
+const partyKids = partyCount("kids", "partyKids");
 
 export const guestCreateSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(100),
@@ -159,6 +171,8 @@ export const guestCreateSchema = z.object({
   tags: invitationList.optional(),
   partyName,
   partySize,
+  partyAdults,
+  partyKids,
   accommodation: accommodationSchema.default({}),
 }).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags ?? [] }));
 export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
@@ -173,6 +187,8 @@ export const guestPatchSchema = z.object({
   tags: invitationList.optional(),
   partyName,
   partySize,
+  partyAdults,
+  partyKids,
   accommodation: accommodationSchema.optional(),
 }).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags }));
 export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
@@ -367,6 +383,8 @@ export const guestUpsertItemSchema = z
     notes: clearableText(2000, "Notes"),
     partyName,
     partySize,
+    partyAdults,
+    partyKids,
     extraBed: clearableBool("extraBed"),
     arrivalFlight: z
       .string({ message: "arrivalFlight must be a flight number like EK 544, or null" })

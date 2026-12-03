@@ -35,6 +35,8 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
     invitations: [],
     partyName: null,
     partySize: null,
+    partyAdults: null,
+    partyKids: null,
     accommodation: {
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty,

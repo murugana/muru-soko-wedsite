@@ -8,7 +8,8 @@
  *   contain a line break, tab or quote) are unquoted ("" → ").
  * - An empty cell leaves that field unchanged (a new guest gets the default). A cell with just "-" clears it.
  * - invitations (old header name: tags): keys from content/invitations.json separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
- *   partySize: a whole number. A value that can't be converted is sent as typed, so the server reports it.
+ *   partySize, partyAdults, partyKids: whole numbers. A value that can't be converted is sent as typed, so the server
+ *   reports it. Adults / kids set partySize = adults + kids (a partySize that doesn't add up is an error).
  * - arrivalAt: "2026-12-08 03:05" is read as IST (the wedding time zone); ISO times with a zone are exact.
  */
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertInput } from "./types";
@@ -24,6 +25,8 @@ const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
 export const BOOLEAN_FIELDS: ReadonlySet<GuestUpsertField> = BOOL_FIELDS;
+/** Whole-number columns: the party total and its adults / kids split. */
+const NUMBER_FIELDS = new Set<GuestUpsertField>(["partySize", "partyAdults", "partyKids"]);
 
 const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s_-]+/g, "");
 const HEADER_LOOKUP = new Map<string, GuestUpsertField>([
@@ -123,7 +126,7 @@ export function cellValue(field: GuestUpsertField, raw: string): unknown {
     const l = v.toLowerCase();
     return TRUE.has(l) ? true : FALSE.has(l) ? false : v;
   }
-  if (field === "partySize") return /^\d+$/.test(v) ? Number(v) : v;
+  if (NUMBER_FIELDS.has(field)) return /^\d+$/.test(v) ? Number(v) : v;
   if (field === "role") return v.toLowerCase();
   return v;
 }
