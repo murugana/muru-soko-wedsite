@@ -11,6 +11,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { createLimiter, limitConcurrency } from "./limit";
 import * as schema from "./schema";
 import { ensureTestAccounts, seedEventsIfNeverSeeded } from "./seed-data";
 
@@ -83,15 +84,17 @@ export async function createDb(opts: CreateDbOptions = {}): Promise<DbHandle> {
     const { drizzle } = await import("drizzle-orm/postgres-js");
     // prepare:false — required by transaction-mode poolers (Supabase :6543, PgBouncer).
     // Small pool: each serverless instance handles few concurrent requests.
+    const max = opts.migrate ? 1 : 5;
     const client = postgres(url, {
       prepare: false,
-      max: opts.migrate ? 1 : 5,
+      max,
       idle_timeout: 20,
       connect_timeout: 15,
       ssl: isLocalHost(url) ? false : "require",
       onnotice: () => {},
     });
-    const db = drizzle(client, { schema });
+    // At most `max` queries in flight, so postgres.js never pipelines through the transaction pooler (./limit.ts).
+    const db = drizzle(limitConcurrency(client, createLimiter(max)), { schema });
     if (opts.migrate) {
       const { migrate } = await import("drizzle-orm/postgres-js/migrator");
       await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
