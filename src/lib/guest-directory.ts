@@ -158,8 +158,9 @@ export function rowSearchText(r: DirectoryRow): string {
     r.partyRoomsNote,
     r.hotel,
     r.sharedWith,
-    r.shared ? "shared" : "not shared private",
-    r.extraBed === true ? "extra bed" : r.extraBed === false ? "no extra bed" : "",
+    r.shared ? "shared" : "private",
+    // No "no extra bed" text: searching "extra bed" must find only guests who have one.
+    r.extraBed === true ? "extra bed" : "",
     floorText(r.floor),
     r.floor === 1 ? "upstairs stairs" : "",
   ]
