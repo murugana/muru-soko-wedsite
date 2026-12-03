@@ -78,6 +78,11 @@ Specs (`e2e/*.spec.ts`, all run on all three projects unless a test is device-sp
 CI (`.github/workflows/ci.yml`, job `e2e`) installs Chromium + WebKit with `npx playwright install --with-deps chromium webkit`,
 runs with `PW_WEBKIT=1` and `retries: 1`, and uploads `playwright-report/` + `test-results/` when it fails.
 
+CI runs **once per pull request** (not on every push as well) and not for docs-only changes. The repo is private,
+so every Actions minute counts against the free 2,000/month (a run is ~25 min). Run the full suites locally while
+iterating; push when ready for the one CI run. A commit whose message contains `[skip ci]` is not run at all.
+Event reminders are triggered by an external cron-job.org job; `.github/workflows/reminders.yml` is manual-only.
+
 ## What is not covered automatically
 
 - **Real WebKit locally** — only Chromium is installed in the dev container; the iPhone project runs on real WebKit in CI only.
