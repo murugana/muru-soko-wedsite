@@ -65,15 +65,25 @@ describe("auth API", () => {
     expect(await a.json()).toEqual(await b.json());
   });
 
-  it("429 after 10 failures from one IP", async () => {
+  it("429 after 10 failures for one last name from one IP; other names on that IP still log in", async () => {
     const ip = "203.0.113.7";
     for (let i = 0; i < 10; i++) {
-      const r = await login(req("POST", "/api/auth/login", { ip, body: { lastName: "Wrong", phoneLast4: "1111" } }));
+      const r = await login(req("POST", "/api/auth/login", { ip, body: { lastName: "Admin", phoneLast4: "1111" } }));
       expect(r.status).toBe(401);
     }
     const blocked = await login(req("POST", "/api/auth/login", { ip, body: { lastName: "Admin", phoneLast4: "0000" } }));
     expect(blocked.status).toBe(429);
     expect((await blocked.json()).error).toBeTruthy();
+    expect((await login(req("POST", "/api/auth/login", { ip, body: { lastName: "Guest", phoneLast4: "0000" } }))).status).toBe(200);
+  });
+
+  it("429 for everyone on an IP after 50 failures across names", async () => {
+    const ip = "203.0.113.8";
+    for (let i = 0; i < 50; i++) {
+      const r = await login(req("POST", "/api/auth/login", { ip, body: { lastName: `Wrong${i}`, phoneLast4: "1111" } }));
+      expect(r.status).toBe(401);
+    }
+    expect((await login(req("POST", "/api/auth/login", { ip, body: { lastName: "Guest", phoneLast4: "0000" } }))).status).toBe(429);
   });
 
   it("401 for guest endpoints without or with a bad cookie", async () => {

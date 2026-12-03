@@ -17,7 +17,13 @@ import { bearerToken, verifyApiToken } from "./api-tokens";
 
 export { normalizeLastName };
 
+/**
+ * Failed-login limits per 15 minutes. Guests on the venue / hotel Wi-Fi share one public IP, so one guest's typos must
+ * not lock out everyone else: 10 failures lock only that last name from that IP (also the API-token limit per IP);
+ * 50 failures from one IP across all names lock the IP (still far too few to guess 4-digit phone endings).
+ */
 export const RATE_LIMIT_MAX_FAILURES = 10;
+export const RATE_LIMIT_MAX_FAILURES_PER_IP = 50;
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 export {
   SESSION_COOKIE,
@@ -237,14 +243,23 @@ export function clientIp(req: Request): string {
   return req.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-export async function countRecentFailures(ip: string, now = new Date()): Promise<number> {
+/** Failed attempts from `ip` in the window (only for that normalised last name when `lastNameNormalized` is given). */
+export async function countRecentFailures(ip: string, now = new Date(), lastNameNormalized?: string): Promise<number> {
   const db = await getDb();
   const since = new Date(now.getTime() - RATE_LIMIT_WINDOW_MS);
+  const conds = [eq(loginAttempts.ip, ip), eq(loginAttempts.success, false), gte(loginAttempts.createdAt, since)];
+  if (lastNameNormalized !== undefined) conds.push(eq(loginAttempts.lastNameNormalized, lastNameNormalized));
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(loginAttempts)
-    .where(and(eq(loginAttempts.ip, ip), eq(loginAttempts.success, false), gte(loginAttempts.createdAt, since)));
+    .where(and(...conds));
   return Number(n);
+}
+
+/** Login lock: this last name failed 10 times from this IP, or the IP failed 50 times in all (see the limits above). */
+export async function isLoginRateLimited(ip: string, lastNameNormalized: string, now = new Date()): Promise<boolean> {
+  const [forName, forIp] = await Promise.all([countRecentFailures(ip, now, lastNameNormalized), countRecentFailures(ip, now)]);
+  return forName >= RATE_LIMIT_MAX_FAILURES || forIp >= RATE_LIMIT_MAX_FAILURES_PER_IP;
 }
 
 export async function isRateLimited(ip: string, now = new Date()): Promise<boolean> {
@@ -291,12 +306,12 @@ export function pickLoginGuest<T extends { lastName: string; lastNameNormalized:
   return { guest: null, ambiguous: partial.length > 1 ? partial.length : 0 };
 }
 
-/** Verify credentials (rate limited per IP). Same response whether the name or the digits are wrong. */
+/** Verify credentials (rate limited per IP + last name, and per IP). Same response whether the name or the digits are wrong. */
 export async function login(lastName: string, phoneLast4Input: string, ip: string, now = new Date()): Promise<LoginResult> {
-  if (await isRateLimited(ip, now)) {
+  const norm = normalizeLastName(lastName);
+  if (await isLoginRateLimited(ip, norm, now)) {
     return { ok: false, status: 429, error: "Too many attempts. Please wait 15 minutes and try again." };
   }
-  const norm = normalizeLastName(lastName);
   const digits = digitsOnly(phoneLast4Input);
   const db = await getDb();
   // Narrow by phone ending in SQL (index guests_phone_last4_idx, drizzle/0011: a handful of rows), match the name

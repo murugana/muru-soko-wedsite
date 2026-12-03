@@ -106,7 +106,7 @@ test.describe("auth", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("rate limit: after 10 failures from one IP the 11th attempt gets 429 + message", async ({ page }) => {
+  test("rate limit: after 10 failures for one name from one IP the 11th attempt gets 429 + message", async ({ page }) => {
     // This context has its own x-forwarded-for (fixture), so other tests are unaffected.
     for (let i = 0; i < 10; i++) {
       const r = await page.request.post("/api/auth/login", { data: { lastName: "Guest", phoneLast4: "9999" } });

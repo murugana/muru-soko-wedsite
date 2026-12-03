@@ -71,7 +71,7 @@ admins only. Every `/api/admin/*` route (except token management) also accepts
 
 | Method & path | Auth | Body → Response |
 | --- | --- | --- |
-| `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `lastName` may be the whole last name or any word / contiguous run of words of it (see Domain rules → Login); `400` invalid input; `401` no match or ambiguous; `429` too many attempts (10 failures / 15 min / IP) |
+| `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `lastName` may be the whole last name or any word / contiguous run of words of it (see Domain rules → Login); `400` invalid input; `401` no match or ambiguous; `429` too many attempts (10 failures / 15 min for that last name from that IP, or 50 from the IP across names — guests on shared venue Wi-Fi don't lock each other out) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
@@ -351,7 +351,7 @@ in **/admin → Test → API access** (`ApiTokens`), table `api_tokens` (drizzle
   compared in constant time); valid only if not revoked **and** the linked guest still exists with role `admin` at
   request time (demoting the admin → `403` immediately; deleting them deletes their tokens). `last_used_at` is updated.
   Unknown / malformed / revoked → `401`, recorded in `login_attempts` (bucket `(api-token)`) so failed bearer attempts
-  share the login rate limit (10 failures / 15 min / IP → `429`). Never cached (no `data_versions` trigger needed).
+  count towards the per-IP limit (10 failures / 15 min / IP → `429` for token use). Never cached (no `data_versions` trigger needed).
 - Only admin routes accept bearer tokens (`requireGuest` never does), so a token can't act as a guest session.
   Token management (`/api/admin/tokens*`) requires the browser session: a token can't list or mint tokens.
 
@@ -377,7 +377,7 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
     must match by a part; if several do (same phone ending, shared surname word) the login fails with the same `401`
     text as any other miss (never hinting that several guests exist) and the server logs
     `[login] ambiguous last name … : N guests match`. Those guests sign in with their full last name or another part.
-  - Rate limiting (10 failures / 15 min / IP, failures incl. ambiguous ones) and every error message are unchanged.
+  - Rate limiting (10 failures / 15 min per last name + IP, 50 per IP; failures incl. ambiguous ones) and every error message are unchanged.
   - **Only login is lenient.** The guest upsert procedure (admin form / table / API, seeding) still matches the login
     key **exactly** (whole normalized last name + last 4 digits): a row with only one part of a surname is a different
     guest (created, not merged), so a partial name can never overwrite someone else's record.
