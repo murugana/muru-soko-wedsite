@@ -82,6 +82,7 @@ export function PartyRooms({
   );
 }
 
+/** "Room in the room list" suggests the room list's labels from the `room-list-labels` datalist on the admin page. */
 export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: string; rooms: PartyRoom[]; onClose: () => void }) {
   const router = useRouter();
   const [rows, setRows] = useState<RoomFormValues[]>(() => (rooms.length ? rooms.map(roomToForm) : [{ ...EMPTY_ROOM_FORM }]));
@@ -181,7 +182,8 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               Room {i + 1}
               {change ? <span className="chip ml-2 align-middle">{ACTION_LABEL[change.action]}</span> : null}
             </legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {input(i, "room", "Room in the room list", { placeholder: "e.g. 7", list: "room-list-labels" })}
               {input(i, "roomNumber", "Room number", { placeholder: "to be assigned" })}
               {input(i, "people", "People", { type: "number", inputMode: "numeric", min: 1, max: 50, step: 1 })}
             </div>
@@ -196,11 +198,13 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               {input(i, "checkOut", "Check-out (if different)", { type: "date" })}
             </div>
             {input(i, "notes", "Notes")}
-            {result?.warnings?.[`rooms.${i}.roomNumber`] ? (
-              <p className="text-ink-soft italic" data-testid="party-room-warning">
-                {result.warnings[`rooms.${i}.roomNumber`]}
-              </p>
-            ) : null}
+            {(["room", "roomNumber", "extraBed"] as const).map((f) =>
+              result?.warnings?.[`rooms.${i}.${f}`] ? (
+                <p key={f} className="text-ink-soft italic" data-testid="party-room-warning">
+                  {result.warnings[`rooms.${i}.${f}`]}
+                </p>
+              ) : null,
+            )}
             <div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => edit(rows.filter((__, j) => j !== i))}>
                 Remove room {i + 1}

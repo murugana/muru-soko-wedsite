@@ -92,6 +92,13 @@
       "when": 1796400000000,
       "tag": "0012_hotels_venue_travel",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796269554466,
+      "tag": "0013_rooms",
+      "breakpoints": true
     }
   ]
 }

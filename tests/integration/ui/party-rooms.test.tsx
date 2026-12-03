@@ -28,7 +28,7 @@ const GUESTS: GuestRecord[] = [
   { ...base, id: "b", firstName: "Raghavan", lastName: "Sharma", partyName: "the sharma family" },
   { ...base, id: "c", firstName: "Asha", lastName: "Iyer", partyName: "The Iyers" },
 ];
-const ROOM: PartyRoom = { roomNumber: "214", occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true, hotelName: null, checkIn: null, checkOut: null, notes: null };
+const ROOM: PartyRoom = { roomNumber: "214", occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null };
 
 const response = (over: Partial<PartyRoomsResponse> = {}): PartyRoomsResponse => ({
   dryRun: true,

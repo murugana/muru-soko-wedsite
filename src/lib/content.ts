@@ -133,6 +133,12 @@ export interface UiCopy {
     venueShuttles: string;
     venueShuttlesNoTravel: string;
     venueDirections: string;
+    /** A room-list room's floor / accessibility (`{n}` = the floor number, floor 2 and up). */
+    floorGround: string;
+    floorFirst: string;
+    floorN: string;
+    /** A room-list room without an extra bed. */
+    noExtraBed: string;
   };
 }
 

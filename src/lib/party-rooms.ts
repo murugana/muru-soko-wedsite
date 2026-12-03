@@ -9,6 +9,7 @@ import {
   type PartyRoomChange,
   type PartyRoomField,
   type PartyRoomInput,
+  type Room,
   type RoomListEntry,
   type RoomShare,
   type RoomShares,
@@ -25,6 +26,7 @@ export const EMPTY_ROOM: PartyRoom = {
   checkIn: null,
   checkOut: null,
   notes: null,
+  room: null,
 };
 
 const text = (v: unknown): string | null => {
@@ -44,6 +46,7 @@ export function toRoom(input: PartyRoomInput): PartyRoom {
     checkIn: text(input.checkIn),
     checkOut: text(input.checkOut),
     notes: text(input.notes),
+    room: text(input.room),
   };
 }
 
@@ -111,10 +114,14 @@ export function fill(template: string, values: Record<string, string | number>):
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
 }
 
-/** Admin one-liner: "Room 214 · Ram, Priya + 2 kids · 4 people · extra bed" ("Room to be assigned" without a number). */
+/**
+ * Admin one-liner: "Room 214 · list room 7 · Ram, Priya + 2 kids · 4 people · extra bed" ("Room to be assigned"
+ * without a number).
+ */
 export function roomSummary(room: PartyRoom): string {
   return [
     room.roomNumber ? `Room ${room.roomNumber}` : "Room to be assigned",
+    room.room ? `list room ${room.room}` : null,
     room.occupants,
     room.people ? peopleLabel(room.people) : null,
     room.extraBed ? "extra bed" : null,
@@ -182,9 +189,11 @@ export function partyInfoFrom(members: readonly { partyName: string | null; hote
 const byRoomNumber = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /**
- * Link rooms across parties. Two entries are the same room when their room numbers match (ignoring case and spaces)
- * and they are at the same hotel — the room's own hotel, else its party's; no hotel or the resort's name = the resort.
- * Rooms without a number never link; parties no guest belongs to any more (renamed) are left out.
+ * Link rooms across parties. Two entries are the same room when they are assigned to the same room-list room
+ * (`room`), or else when their room numbers match (ignoring case and spaces) and they are at the same hotel — the
+ * room's own hotel, else its party's; no hotel or the resort's name = the resort. An entry assigned to a room-list
+ * room takes that room's hotel number and hotel (`inventory`). Rooms with neither never link; parties no guest
+ * belongs to any more (renamed) are left out.
  *
  * - `list`: the admin "Room list" — assigned rooms by hotel (resort first) then room number (natural order), each with
  *   every party's entry; then each unassigned entry on its own line.
@@ -194,6 +203,7 @@ export function linkPartyRooms(
   rooms: Readonly<Record<string, readonly PartyRoom[]>>,
   parties: Readonly<Record<string, PartyInfo>>,
   resortNames: readonly string[] = [],
+  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName">>> = {},
 ): { list: RoomListEntry[]; shares: RoomShares } {
   const assigned = new Map<string, RoomListEntry & { hotel: string }>();
   const unassigned: RoomListEntry[] = [];
@@ -203,21 +213,35 @@ export function linkPartyRooms(
     if (!info) continue;
     shares[key] = rooms[key].map(() => []);
     rooms[key].forEach((r, roomIndex) => {
-      const hotelName = r.hotelName ?? info.hotelName;
+      const inv = r.room ? inventory[r.room] : undefined;
+      const hotelName = inv ? inv.hotelName : (r.hotelName ?? info.hotelName);
       const hotel = hotelKey(hotelName, resortNames);
       const entry = { partyKey: key, partyName: info.name, roomIndex, occupants: r.occupants, people: r.people, extraBed: r.extraBed };
-      const number = roomNumberKey(r.roomNumber);
+      const roomNumber = inv ? inv.roomNumber : r.roomNumber;
+      const number = roomNumberKey(roomNumber);
       const shownHotel = hotel ? hotelName : null;
-      if (!number) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
-      const id = `${hotel}\u0000${number}`;
+      if (!inv && !number) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
+      // Same room-list room → same room; a room-list room's hotel number also links to unlisted entries with that number.
+      const id = number ? `${hotel}\u0000${number}` : `#${r.room}`;
       let line = assigned.get(id);
-      if (!line) assigned.set(id, (line = { roomNumber: r.roomNumber, hotelName: shownHotel, hotel, entries: [], people: 0 }));
+      if (!line) assigned.set(id, (line = { room: inv ? r.room : null, roomNumber, hotelName: shownHotel, hotel, entries: [], people: 0 }));
+      if (inv && !line.room) line.room = r.room;
       line.entries.push(entry);
       line.people += r.people ?? 0;
     });
   }
   const list: RoomListEntry[] = [...assigned.values()]
-    .sort((a, b) => (a.hotel === b.hotel ? byRoomNumber.compare(a.roomNumber!, b.roomNumber!) : !a.hotel ? -1 : !b.hotel ? 1 : a.hotel < b.hotel ? -1 : 1))
+    .sort((a, b) =>
+      a.hotel === b.hotel
+        ? byRoomNumber.compare(a.roomNumber ?? `~${a.room ?? ""}`, b.roomNumber ?? `~${b.room ?? ""}`)
+        : !a.hotel
+          ? -1
+          : !b.hotel
+            ? 1
+            : a.hotel < b.hotel
+              ? -1
+              : 1,
+    )
     .map(({ hotel: _hotel, ...line }) => line);
   for (const line of list) {
     for (const e of line.entries) {
@@ -247,6 +271,7 @@ export const EMPTY_ROOM_FORM: RoomFormValues = {
   checkIn: "",
   checkOut: "",
   notes: "",
+  room: "",
 };
 
 export function roomToForm(r: PartyRoom): RoomFormValues {
@@ -259,6 +284,7 @@ export function roomToForm(r: PartyRoom): RoomFormValues {
     checkIn: r.checkIn ?? "",
     checkOut: r.checkOut ?? "",
     notes: r.notes ?? "",
+    room: r.room ?? "",
   };
 }
 
@@ -270,7 +296,7 @@ export function formToRooms(rows: readonly RoomFormValues[]): { rooms: PartyRoom
   const errors: Record<string, string> = {};
   const rooms = rows.map((v, i) => {
     const out: PartyRoomInput = {};
-    for (const f of ["roomNumber", "occupants", "hotelName", "checkIn", "checkOut", "notes"] as const) {
+    for (const f of ["roomNumber", "occupants", "hotelName", "checkIn", "checkOut", "notes", "room"] as const) {
       const s = v[f].trim();
       if (s) out[f] = s;
     }

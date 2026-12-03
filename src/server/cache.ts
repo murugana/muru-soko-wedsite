@@ -18,7 +18,7 @@ import { cache as perRequest } from "react";
 import { getDb } from "./db";
 import { dataVersions } from "./db/schema";
 
-export const TRACKED_TABLES = ["events", "guests", "hotels", "notifications", "party_rooms", "push_subscriptions"] as const;
+export const TRACKED_TABLES = ["events", "guests", "hotels", "notifications", "party_rooms", "push_subscriptions", "rooms"] as const;
 export type TrackedTable = (typeof TRACKED_TABLES)[number];
 export type Versions = Record<TrackedTable, number>;
 
@@ -42,7 +42,9 @@ export const CACHE_POLICY = {
   /** Every party's rooms (admin Guests tab, "By party"). */
   allPartyRooms: { deps: ["party_rooms"], maxAgeMs: 10 * 60_000 },
   /** Rooms linked across parties (shared rooms: guest /accommodation + admin Room list); party names/hotels are on guests. */
-  roomLinks: { deps: ["party_rooms", "guests"], maxAgeMs: 10 * 60_000 },
+  roomLinks: { deps: ["party_rooms", "guests", "rooms"], maxAgeMs: 10 * 60_000 },
+  /** The room list (rooms 1–40 …: floor, beds, the hotel's number) — guest /accommodation + admin Rooms tab. */
+  rooms: { deps: ["rooms"], maxAgeMs: 10 * 60_000 },
 } as const satisfies Record<string, { deps: readonly TrackedTable[]; maxAgeMs: number }>;
 export type CachePolicyName = keyof typeof CACHE_POLICY;
 

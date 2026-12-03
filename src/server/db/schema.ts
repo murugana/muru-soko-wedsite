@@ -103,6 +103,36 @@ export const guests = pgTable(
  * in src/lib/arrival.ts), the same key that groups guests into parties. A party without rows here falls back to its
  * members' own room fields (guests.room_number, roommates, extra_bed). Written only by the party rooms procedure
  * (POST /api/admin/parties/rooms), which replaces a party's whole list. `sort` = order shown (0-based).
+/**
+ * The room list: every room the couple has booked (e.g. rooms 1–40 at the wedding resort), with what the hotel tells
+ * us about it. `label` is the couple's own number for the room (1–40), not the hotel's room number (`roomNumber`,
+ * null until the hotel assigns it). Party rooms point at a room by label (party_rooms.room_label).
+ * Hand-written migration: drizzle/0013_rooms.sql (data_versions trigger included).
+ */
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The couple's number for the room: "1" … "40" (unique, any text up to 20 characters). */
+    label: text("label").notNull(),
+    /** null = the wedding resort (content/site.json venue); otherwise another hotel's name (free text). */
+    hotelName: text("hotel_name"),
+    /** 0 = ground floor, 1 = first floor, …; null = not known. */
+    floor: smallint("floor"),
+    /** "king" (one king bed) or "twin" (two single beds); null = not known. */
+    bedType: text("bed_type", { enum: ["king", "twin"] }),
+    extraBeds: smallint("extra_beds").notNull().default(0),
+    /** The hotel's room number, once the hotel assigns it. */
+    roomNumber: text("room_number"),
+    notes: text("notes"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("rooms_label_key").on(t.label)],
+);
+export type RoomRow = typeof rooms.$inferSelect;
+
+/**
  * Hand-written migration: drizzle/0009_party_rooms.sql (data_versions trigger included).
  */
 export const partyRooms = pgTable(
@@ -123,6 +153,8 @@ export const partyRooms = pgTable(
     checkIn: date("check_in", { mode: "string" }),
     checkOut: date("check_out", { mode: "string" }),
     notes: text("notes"),
+    /** The room-list room this party room is in (rooms.label); null = not assigned yet. */
+    roomLabel: text("room_label").references(() => rooms.label, { onDelete: "set null", onUpdate: "cascade" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
