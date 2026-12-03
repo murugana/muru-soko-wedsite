@@ -262,6 +262,8 @@ const hotelFields = {
   latitude: coordinate(-90, 90, "Latitude"),
   longitude: coordinate(-180, 180, "Longitude"),
   phone: z.string().trim().max(40).nullish().transform((v) => (v ? v : null)),
+  venueTravel: z.string().trim().max(300).nullish().transform((v) => (v ? v : null)),
+  venueDirectionsUrl: optUrl,
 };
 const bothOrNeither = (h: { latitude?: number | null; longitude?: number | null }) =>
   (h.latitude == null) === (h.longitude == null);

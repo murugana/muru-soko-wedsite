@@ -123,6 +123,16 @@ export interface UiCopy {
     partyKid: string;
     partyKids: string;
     partySplit: string;
+    /** Line under the hotel name: staying at the wedding resort / at another hotel. */
+    onProperty: string;
+    offProperty: string;
+    /** "Getting to the venue" section for guests at another hotel: `{venue}` = the resort's short name, `{travel}` =
+     *  the hotel's "Getting to the venue" note (admin Hotels tab); venueShuttlesNoTravel when the hotel has none. */
+    venueTitle: string;
+    venueWhere: string;
+    venueShuttles: string;
+    venueShuttlesNoTravel: string;
+    venueDirections: string;
   };
 }
 

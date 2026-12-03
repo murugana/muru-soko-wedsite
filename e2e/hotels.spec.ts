@@ -42,6 +42,29 @@ test.describe("hotels", () => {
     await ctx.close();
   });
 
+  test("guests at an off-site hotel see where the events are, shuttles / Uber and directions", async ({ page, admin, makeGuest }) => {
+    const name = `Palm Court ${uid()}`;
+    const res = await admin.post("/api/admin/hotels", {
+      data: { name, venueTravel: "3 km away, about 7–10 minutes depending on traffic", venueDirectionsUrl: "https://maps.app.goo.gl/e2eDirections" },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const g = await makeGuest({ hotelName: name, stayingOnProperty: false });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/accommodation");
+    const v = page.getByTestId("venue-travel");
+    await expect(v.getByRole("heading", { name: "Getting to the venue" })).toBeVisible();
+    await expect(v).toContainText("All the events are at Fortune Beach Resort, ECR Chennai.");
+    await expect(v).toContainText("You can also book an Uber — 3 km away, about 7–10 minutes depending on traffic.");
+    await expect(v.getByRole("link", { name: "Directions to Fortune Beach Resort, ECR Chennai" })).toHaveAttribute("href", "https://maps.app.goo.gl/e2eDirections");
+  });
+
+  test("guests staying on property don't get the getting-to-the-venue section", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/accommodation");
+    await expect(page.getByTestId("accommodation-details")).toBeVisible();
+    await expect(page.getByTestId("venue-travel")).toHaveCount(0);
+  });
+
   test("the resort's details show for guests staying on property", async ({ page }) => {
     await loginViaApi(page, "Guest");
     await page.goto("/accommodation");

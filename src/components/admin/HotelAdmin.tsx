@@ -161,6 +161,9 @@ function HotelForm({ hotel, onDone }: { hotel: HotelRecord | null; onDone?: () =
         {field("longitude", "Longitude", { inputMode: "decimal", placeholder: "80.2408" })}
       </div>
       {field("phone", "Phone", { type: "tel", inputMode: "tel" })}
+      <p className="-mb-2 text-sm text-ink-soft">For hotels away from the wedding venue (guests there see a “Getting to the venue” section):</p>
+      {field("venueTravel", "Getting to the venue", { placeholder: "3 km away, about 7–10 minutes depending on traffic" })}
+      {field("venueDirectionsUrl", "Directions to the venue (Google Maps link)", { type: "url", inputMode: "url", placeholder: "https://maps.app.goo.gl/…" })}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
           {msg.text}

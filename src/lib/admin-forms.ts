@@ -422,9 +422,20 @@ export interface HotelFormValues {
   latitude: string;
   longitude: string;
   phone: string;
+  venueTravel: string;
+  venueDirectionsUrl: string;
 }
 
-export const EMPTY_HOTEL_FORM: HotelFormValues = { name: "", address: "", mapUrl: "", latitude: "", longitude: "", phone: "" };
+export const EMPTY_HOTEL_FORM: HotelFormValues = {
+  name: "",
+  address: "",
+  mapUrl: "",
+  latitude: "",
+  longitude: "",
+  phone: "",
+  venueTravel: "",
+  venueDirectionsUrl: "",
+};
 
 export function hotelToForm(h: Hotel): HotelFormValues {
   return {
@@ -434,6 +445,8 @@ export function hotelToForm(h: Hotel): HotelFormValues {
     latitude: h.latitude == null ? "" : String(h.latitude),
     longitude: h.longitude == null ? "" : String(h.longitude),
     phone: h.phone ?? "",
+    venueTravel: h.venueTravel ?? "",
+    venueDirectionsUrl: h.venueDirectionsUrl ?? "",
   };
 }
 
@@ -461,6 +474,8 @@ export function buildHotelPayload(v: HotelFormValues): { payload: HotelInput | n
   if (!v.name.trim()) errors.name = "Name is required";
   const mapUrl = v.mapUrl.trim();
   if (mapUrl && !/^https?:\/\//i.test(mapUrl)) errors.mapUrl = "Paste the full link, starting with https://";
+  const venueDirectionsUrl = v.venueDirectionsUrl.trim();
+  if (venueDirectionsUrl && !/^https?:\/\//i.test(venueDirectionsUrl)) errors.venueDirectionsUrl = "Paste the full link, starting with https://";
   if (Object.keys(errors).length > 0) return { payload: null, errors };
   return {
     payload: {
@@ -470,6 +485,8 @@ export function buildHotelPayload(v: HotelFormValues): { payload: HotelInput | n
       latitude,
       longitude,
       phone: blankToNull(v.phone),
+      venueTravel: blankToNull(v.venueTravel),
+      venueDirectionsUrl: blankToNull(venueDirectionsUrl),
     },
     errors,
   };

@@ -79,6 +79,26 @@ export default async function AccommodationPage() {
     </section>
   ) : null;
 
+  // Off-site hotel: where the events actually are, the shuttles / Uber, and directions from the hotel.
+  const venue =
+    hotel && !a.stayingOnProperty ? (
+      <section data-testid="venue-travel" aria-labelledby="venue-travel-title" className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5">
+        <h3 id="venue-travel-title" className="label text-center">
+          {copy.venueTitle}
+        </h3>
+        <p className="mt-3">{fill(copy.venueWhere, { venue: site.venue.shortName })}</p>
+        {site.venue.address ? <p className="text-ink-soft">{site.venue.address}</p> : null}
+        <p className="mt-3 text-ink-soft">{info?.venueTravel ? fill(copy.venueShuttles, { travel: info.venueTravel }) : copy.venueShuttlesNoTravel}</p>
+        {info?.venueDirectionsUrl || site.venue.mapUrl ? (
+          <p className="mt-3">
+            <a className="link" href={info?.venueDirectionsUrl || site.venue.mapUrl} target="_blank" rel="noopener noreferrer">
+              {fill(copy.venueDirections, { venue: site.venue.shortName })}
+            </a>
+          </p>
+        ) : null}
+      </section>
+    ) : null;
+
   const details = (
     <section data-testid="accommodation-details" aria-labelledby="stay-title" className="card card-framed px-6 py-9 text-center sm:px-12">
       <p className="eyebrow">Your stay</p>
@@ -88,9 +108,9 @@ export default async function AccommodationPage() {
             {hotel ?? copy.noHotel}
           </h2>
           {!hotel ? null : a.stayingOnProperty ? (
-            <p className="mt-1 text-ink-soft italic">At the wedding resort — everything is a short walk away.</p>
+            <p className="mt-1 text-ink-soft italic">{copy.onProperty}</p>
           ) : (
-            <p className="mt-1 text-ink-soft italic">Shuttles will take you to and from each event.</p>
+            <p className="mt-1 text-ink-soft italic">{copy.offProperty}</p>
           )}
           {info && (info.address || info.phone || mapLink) ? (
             <address data-testid="hotel-details" className="mt-4 grid gap-1 text-ink-soft not-italic">
@@ -118,6 +138,7 @@ export default async function AccommodationPage() {
                 </div>
               ))}
           </dl>
+          {venue}
           {roomList}
           {a.notes ? <p className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-ink-soft italic">{a.notes}</p> : null}
         </>

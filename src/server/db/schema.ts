@@ -37,6 +37,10 @@ export const hotels = pgTable(
     latitude: doublePrecision("latitude"),
     longitude: doublePrecision("longitude"),
     phone: text("phone"),
+    /** Off-site hotels: getting to the wedding venue by car, shown to guests ("3 km away, about 7–10 minutes"). */
+    venueTravel: text("venue_travel"),
+    /** Off-site hotels: Google Maps directions from the hotel to the wedding venue. */
+    venueDirectionsUrl: text("venue_directions_url"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },

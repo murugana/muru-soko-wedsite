@@ -10,7 +10,7 @@ describe("buildHotelPayload", () => {
       form({ name: "  Seaside Inn ", address: " ", mapUrl: "https://maps.app.goo.gl/x", latitude: "12.79", longitude: "80.24" }),
     );
     expect(errors).toEqual({});
-    expect(payload).toEqual({ name: "Seaside Inn", address: null, mapUrl: "https://maps.app.goo.gl/x", latitude: 12.79, longitude: 80.24, phone: null });
+    expect(payload).toEqual({ name: "Seaside Inn", address: null, mapUrl: "https://maps.app.goo.gl/x", latitude: 12.79, longitude: 80.24, phone: null, venueTravel: null, venueDirectionsUrl: null });
   });
 
   it("accepts a pasted 'lat, lng' pair in the latitude box", () => {
@@ -20,14 +20,24 @@ describe("buildHotelPayload", () => {
   it("reports missing name, bad link and half or out-of-range coordinates", () => {
     expect(buildHotelPayload(form({ name: " " })).errors).toEqual({ name: "Name is required" });
     expect(buildHotelPayload(form({ mapUrl: "maps.google.com" })).errors).toHaveProperty("mapUrl");
+    expect(buildHotelPayload(form({ venueDirectionsUrl: "maps.app.goo.gl/x" })).errors).toHaveProperty("venueDirectionsUrl");
     expect(buildHotelPayload(form({ latitude: "12" })).errors).toHaveProperty("longitude");
     expect(buildHotelPayload(form({ latitude: "95", longitude: "80" })).errors).toHaveProperty("latitude");
     expect(buildHotelPayload(form({ latitude: "abc", longitude: "80" })).payload).toBeNull();
   });
 
   it("round-trips an existing hotel", () => {
-    const h = { id: "1", name: "A", address: "B", mapUrl: null, latitude: 1.5, longitude: -2, phone: null };
-    expect(buildHotelPayload(hotelToForm(h)).payload).toEqual({ name: "A", address: "B", mapUrl: null, latitude: 1.5, longitude: -2, phone: null });
+    const h = { id: "1", name: "A", address: "B", mapUrl: null, latitude: 1.5, longitude: -2, phone: null, venueTravel: "3 km away", venueDirectionsUrl: "https://maps.app.goo.gl/d" };
+    expect(buildHotelPayload(hotelToForm(h)).payload).toEqual({
+      name: "A",
+      address: "B",
+      mapUrl: null,
+      latitude: 1.5,
+      longitude: -2,
+      phone: null,
+      venueTravel: "3 km away",
+      venueDirectionsUrl: "https://maps.app.goo.gl/d",
+    });
   });
 });
 

@@ -65,6 +65,10 @@ export interface Hotel {
   latitude: number | null;
   longitude: number | null;
   phone: string | null;
+  /** Off-site hotels: getting to the wedding venue by car ("3 km away, about 7–10 minutes depending on traffic"). */
+  venueTravel: string | null;
+  /** Off-site hotels: Google Maps directions from the hotel to the wedding venue. */
+  venueDirectionsUrl: string | null;
 }
 
 /** Admin view of a hotel. */
