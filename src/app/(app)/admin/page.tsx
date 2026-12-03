@@ -38,43 +38,73 @@ async function sampleRows(): Promise<string> {
   }
 }
 
+/** One admin section's data, or `fallback` (logged with the section name and stack) if loading it fails. */
+async function section<T>(name: string, load: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await load;
+  } catch (err) {
+    console.error(`[admin] loading "${name}" failed:`, (err as Error)?.stack ?? err);
+    return fallback;
+  }
+}
+
+/** A section's derived data, or `fallback` (logged) if computing it throws. */
+function computed<T>(name: string, run: () => T, fallback: T): T {
+  try {
+    return run();
+  } catch (err) {
+    console.error(`[admin] computing "${name}" failed:`, (err as Error)?.stack ?? err);
+    return fallback;
+  }
+}
+
 export default async function AdminPage() {
   // Admins and viewers (read-only: no forms or edit buttons; the API refuses their changes too).
   const admin = await requireStaff();
   const readOnly = admin.role !== "admin";
-  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList] = await Promise.all([
-    getSite(),
-    getUi(),
-    getInvitations(),
-    listAllEvents(),
-    listGuests(),
-    listHotels(),
-    listAdminNotificationPage({}),
-    listNotificationPage(admin),
+  const [site, ui, invitations] = await Promise.all([getSite(), getUi(), getInvitations()]);
+  // Each database-backed section loads on its own: if one fails, the rest of the page still renders (that section
+  // shows empty) and the failure is logged with its name and stack, instead of the whole page erroring.
+  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList] = await Promise.all([
+    section("events", listAllEvents(), []),
+    section("guests", listGuests(), []),
+    section("hotels", listHotels(), []),
+    section("allNotifications", listAdminNotificationPage({}), { notifications: [], nextCursor: null, guest: null }),
+    section("myNotifications", listNotificationPage(admin), { notifications: [], nextCursor: null }),
     sampleRows(),
-    countDevices(admin.id),
-    countAllDevices(),
-    readOnly ? Promise.resolve([]) : listApiTokens(),
-    listPartyRooms(),
-    listRoomLinks(),
-    listRooms(),
+    section("myDevices", countDevices(admin.id), 0),
+    section("totalDevices", countAllDevices(), 0),
+    readOnly ? Promise.resolve([]) : section("apiTokens", listApiTokens(), []),
+    section("partyRooms", listPartyRooms(), {}),
+    section("roomLinks", listRoomLinks(), { list: [], shares: {} }),
+    section("rooms", listRooms(), []),
   ]);
 
   // Rooms tab: each room-list room with its party rooms; every party (for assigning), from the cached guest list.
-  const rooms = roomsWithParties(roomList, roomLinks.list);
-  const roomParties: RoomsTabParty[] = Object.entries(partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))))
-    .map(([key, info]) => ({ key, name: info.name, rooms: partyRooms[key] ?? [] }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const rooms = computed("rooms", () => roomsWithParties(roomList, roomLinks.list), []);
+  const roomParties: RoomsTabParty[] = computed(
+    "roomParties",
+    () =>
+      Object.entries(partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))))
+        .map(([key, info]) => ({
+          key,
+          name: info.name,
+          rooms: partyRooms[key] ?? [],
+          members: guests.filter((g) => (g.partyName ?? "").trim().replace(/\s+/g, " ").toLowerCase() === key).map((g) => `${g.firstName} ${g.lastName}`),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [],
+  );
 
   // Directory tab: every guest with their room, extra bed, floor and hotel (from the same cached data).
-  const directory = buildDirectory({
+  const directory = computed("directory", () => buildDirectory({
     guests,
     partyRooms,
     shares: roomLinks.shares,
     rooms: roomList,
     resortNames: [site.venue.name, site.venue.shortName],
     resortLabel: site.venue.shortName,
-  });
+  }), []);
 
   // Test → "View as guest": every other guest, and who the admin is viewing as right now.
   const { viewingAs } = await getViewer();

@@ -22,6 +22,15 @@ test.describe("room list", () => {
     await expect(row.getByTestId("room-entry")).toContainText(party);
     await expect(row).toHaveAttribute("data-assigned", "true");
 
+    // Search finds the room by a guest's name (not just the party name); a miss shows "No rooms match."
+    const search = page.getByTestId("room-search");
+    await search.fill(g.lastName);
+    await expect(page.locator('[data-testid="room-row"]')).toHaveCount(1);
+    await expect(row).toBeVisible();
+    await search.fill(`zz-nobody-${id}`);
+    await expect(page.getByText("No rooms match.")).toBeVisible();
+    await search.fill("");
+
     const ctx = await browser.newContext({ baseURL });
     const gp = await ctx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);
