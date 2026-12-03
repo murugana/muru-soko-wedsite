@@ -118,13 +118,16 @@ describe("login with part of a multi-word last name", () => {
     expect((await login("Adm", "0000")).status).toBe(401);
   });
 
-  it("rate limit unchanged: successful part logins don't count, failed ones (incl. ambiguous) do", async () => {
+  it("rate limit: successful part logins don't count, failed ones (incl. ambiguous) do", async () => {
     const ip = "198.51.100.23";
     for (let i = 0; i < 3; i++) expect((await login("Thattamparambil", "4321", ip)).status).toBe(200);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await login("Menon", "8888", ip)).status).toBe(401);
-    for (let i = 1; i < RATE_LIMIT_MAX_FAILURES; i++) expect((await login("Viswa", "4321", ip)).status).toBe(401);
-    const blocked = await login("Thattamparambil", "4321", ip);
+    // Ambiguous part ("Viswa" matches several guests) fails and counts for that name from this IP.
+    for (let i = 0; i < RATE_LIMIT_MAX_FAILURES; i++) expect((await login("Viswa", "4321", ip)).status).toBe(401);
+    // Other names from the same IP (shared Wi-Fi) still get in.
+    expect((await login("Thattamparambil", "4321", ip)).status).toBe(200);
+    const blocked = await login("Viswa", "4321", ip);
     expect(blocked.status).toBe(429);
     expect(blocked.body.error).toMatch(/Too many attempts/);
   });
