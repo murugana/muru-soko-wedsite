@@ -19,6 +19,8 @@ vi.mock("@/lib/session", () => ({
     invitations: [],
     partyName: "Swaminathan family",
     partySize: 3,
+    partyAdults: null,
+    partyKids: null,
     arrival: null,
     arrivalSelfArranged: false,
     accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
