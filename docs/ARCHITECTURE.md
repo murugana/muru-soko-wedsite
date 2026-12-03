@@ -276,7 +276,9 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
   stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
   bed type are admin-only.
 - Reads: `listRooms()` (cache policy `rooms`); `roomLinks` also depends on `rooms`. The Rooms tab shows per-floor and
-  assigned / free counts, a filter, each room's party rooms, and edit / remove / add.
+  assigned / free counts, a filter, a search (`searchRooms()` in `src/lib/rooms.ts`: "7" / "room 7" finds that room by
+  label or hotel number; other text matches every word against hotel, notes, party names, occupants and the party's
+  guests' names), each room's party rooms, and edit / remove / add.
 
 ### Notification history
 

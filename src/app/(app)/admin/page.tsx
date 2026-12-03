@@ -57,7 +57,12 @@ export default async function AdminPage() {
   // Rooms tab: each room-list room with its party rooms; every party (for assigning), from the cached guest list.
   const rooms = roomsWithParties(roomList, roomLinks.list);
   const roomParties: RoomsTabParty[] = Object.entries(partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))))
-    .map(([key, info]) => ({ key, name: info.name, rooms: partyRooms[key] ?? [] }))
+    .map(([key, info]) => ({
+      key,
+      name: info.name,
+      rooms: partyRooms[key] ?? [],
+      members: guests.filter((g) => (g.partyName ?? "").trim().replace(/\s+/g, " ").toLowerCase() === key).map((g) => `${g.firstName} ${g.lastName}`),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
