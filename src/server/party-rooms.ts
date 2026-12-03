@@ -5,11 +5,12 @@
  * `setPartyRooms()` (POST /api/admin/parties/rooms): each party's whole list is replaced; dry run = preview with a
  * per-room diff; all-or-nothing in one transaction.
  */
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
-import { diffRooms, MAX_ROOMS_PER_PARTY, toRoom } from "@/lib/party-rooms";
-import type { PartyRoom, PartyRoomsResponse, PartyRoomsResult } from "@/lib/types";
+import { getSite } from "@/lib/content";
+import { diffRooms, linkPartyRooms, MAX_ROOMS_PER_PARTY, partyInfoFrom, roomNumberKey, shareText, toRoom } from "@/lib/party-rooms";
+import type { PartyRoom, PartyRoomsResponse, PartyRoomsResult, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { cached } from "./cache";
 import { getDb } from "./db";
 import { guests, partyRooms, type PartyRoomRow } from "./db/schema";
@@ -121,6 +122,43 @@ export async function listPartyRooms(): Promise<Record<string, PartyRoom[]>> {
   return cached("allPartyRooms", "all", () => listPartyRoomsDb());
 }
 
+/** Names that mean "the wedding resort" when typed as a room's / party's hotel (content/site.json venue). */
+export async function resortNames(): Promise<string[]> {
+  const site = await getSite();
+  return [site.venue.name, site.venue.shortName];
+}
+
+export type RoomLinks = { list: RoomListEntry[]; shares: RoomShares };
+
+/**
+ * Rooms linked across parties (`linkPartyRooms`): the admin Room list and, per party, who from other parties shares
+ * each room. Two queries (every room + party names / hotels from guests), no per-party queries.
+ */
+export async function loadRoomLinksDb(): Promise<RoomLinks> {
+  const db = await getDb();
+  const [rooms, members, resort] = await Promise.all([
+    listPartyRoomsDb(),
+    db.select({ partyName: guests.partyName, hotelName: guests.hotelName }).from(guests).where(isNotNull(guests.partyName)),
+    resortNames(),
+  ]);
+  return linkPartyRooms(rooms, partyInfoFrom(members), resort);
+}
+
+/** Cached room links (policy `roomLinks`: party_rooms + guests stamps, since party names and hotels come from guests). */
+export async function listRoomLinks(): Promise<RoomLinks> {
+  return cached("roomLinks", "all", () => loadRoomLinksDb());
+}
+
+/**
+ * For a guest's /accommodation: per room of their party (same order as `getPartyRooms`), the other parties' entries in
+ * that room. The page shows only their "who's in it" and party name.
+ */
+export async function getRoomShares(partyName: string | null | undefined): Promise<RoomShare[][]> {
+  const key = partyKey(partyName);
+  if (!key) return [];
+  return (await listRoomLinks()).shares[key] ?? [];
+}
+
 // ---------------------------------------------------------------------------------------------
 // The procedure
 
@@ -134,7 +172,7 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
   const db = await getDb();
   return db.transaction(async (tx) => {
     const members = await tx
-      .select({ id: guests.id, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName })
+      .select({ id: guests.id, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName, hotelName: guests.hotelName })
       .from(guests)
       .orderBy(asc(guests.lastName), asc(guests.firstName));
     const parties = new Map<string, { spellings: Map<string, number>; members: { id: string; firstName: string; lastName: string }[] }>();
@@ -150,10 +188,8 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
     const spelling = (s: Map<string, number>) => [...s.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0][0];
 
     const parsed = input.map((raw) => partyRoomsItemSchema.safeParse(raw));
-    const keys = [...new Set(parsed.flatMap((p) => (p.success ? [partyKey(p.data.partyName)!] : [])))];
-    const existingRows = keys.length
-      ? await tx.select().from(partyRooms).where(inArray(partyRooms.partyKey, keys)).orderBy(asc(partyRooms.sort), asc(partyRooms.createdAt))
-      : [];
+    // Every party's rooms (a small table): this request's parties for the diff, all of them for the shared-room notes.
+    const existingRows = await tx.select().from(partyRooms).orderBy(asc(partyRooms.sort), asc(partyRooms.createdAt));
     const existing = new Map<string, PartyRoom[]>();
     for (const r of existingRows) existing.set(r.partyKey, [...(existing.get(r.partyKey) ?? []), toPartyRoom(r)]);
 
@@ -177,6 +213,23 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
       const changed = changes.some((c) => c.action !== "unchanged");
       return { result: { index, action: changed ? "update" : "unchanged", party: info, rooms: changes }, key, rooms: changed ? rooms : undefined };
     });
+
+    // Shared rooms, as they will be after this request: room numbers also used by another party (a note, not an error).
+    const after: Record<string, PartyRoom[]> = Object.fromEntries(existing);
+    for (const p of plans) if (p.key && p.rooms) after[p.key] = p.rooms;
+    const { shares } = linkPartyRooms(after, partyInfoFrom(members), await resortNames());
+    for (const p of plans) {
+      if (p.result.action === "error" || !p.result.party) continue;
+      const key = p.result.party.key;
+      const warnings: Record<string, string> = {};
+      (shares[key] ?? []).forEach((others, i) => {
+        const number = after[key]?.[i]?.roomNumber;
+        if (others.length && roomNumberKey(number)) {
+          warnings[`rooms.${i}.roomNumber`] = `Room ${number} is also used by ${shareText(others)}: both parties will see they share it.`;
+        }
+      });
+      if (Object.keys(warnings).length) p.result.warnings = warnings;
+    }
 
     const errors = plans.filter((p) => p.result.action === "error").length;
     const saved = !dryRun && errors === 0;

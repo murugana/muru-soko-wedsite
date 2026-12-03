@@ -20,7 +20,16 @@ export interface SiteConfig {
   /** Morning check-out time shown with the guest's check-out date, e.g. "11:00 AM". */
   checkOutTime?: string;
   venue: { name: string; shortName: string; address: string; mapUrl: string; phone: string };
-  transportCoordinator: { name: string; phone: string; whatsapp: string; hours: string };
+  transportCoordinator: {
+    name: string;
+    /** Empty until the coordinator is confirmed — the site then shows `pendingNote` instead of call/WhatsApp. */
+    phone: string;
+    whatsapp: string;
+    hours: string;
+    pendingNote: string;
+    /** Same, without naming the coordinator (event cards with their own note, e.g. the Mehendi). */
+    pendingContactNote: string;
+  };
   donation: { label: string; url: string; blurb: string };
   contact: { name: string; email: string };
   thankYouTamil: string;
@@ -103,6 +112,8 @@ export interface UiCopy {
     /** Marks the guest's own room. */
     yourRoom: string;
     extraBed: string;
+    /** A room shared with another party's guests: `{who}` = "Karthik (The Karthik family)". */
+    sharingWith: string;
     /** Card heading when the party has rooms but no hotel is set yet. */
     noHotel: string;
     /** Party row's adults / kids ("The Sharma family · 4 people · 2 adults, 2 kids"); `{n}` = the number, partySplit

@@ -1,14 +1,19 @@
 import { requireAdmin } from "@/server/auth";
 import { handle, json, parseBody } from "@/server/http";
-import { listPartyRoomsDb, partyRoomsBodySchema, setPartyRooms } from "@/server/party-rooms";
+import { listPartyRoomsDb, loadRoomLinksDb, partyRoomsBodySchema, setPartyRooms } from "@/server/party-rooms";
 
 export const dynamic = "force-dynamic";
 
-/** Every party's rooms, read fresh: `{ rooms: { [partyKey]: PartyRoom[] } }`. Admin session or admin API token. */
+/**
+ * Every party's rooms, read fresh: `{ rooms: { [partyKey]: PartyRoom[] }, shares: { [partyKey]: RoomShare[][] },
+ * roomList: RoomListEntry[] }` — `shares` / `roomList` link rooms across parties (same room number at the same hotel).
+ * Admin session or admin API token.
+ */
 export const GET = handle(async (req: Request) => {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
-  return json({ rooms: await listPartyRoomsDb() });
+  const [rooms, links] = await Promise.all([listPartyRoomsDb(), loadRoomLinksDb()]);
+  return json({ rooms, shares: links.shares, roomList: links.list });
 });
 
 /**

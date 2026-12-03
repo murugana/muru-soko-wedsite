@@ -3,11 +3,14 @@ import { expect, loginViaApi, test, uid, uniqueIp } from "./support/fixtures";
 /** A party has several rooms (party rooms): guests see every room of their party; admins edit them in By party. */
 test.describe("party rooms", () => {
   test("a guest in a two-room party sees both rooms on /accommodation, with their own room marked", async ({ page, browser, baseURL, makeGuest, admin }, testInfo) => {
-    const party = `The Sharma family ${uid()}`;
-    const ram = await makeGuest({ firstName: "Ram", partyName: party, partySize: 6, roomNumber: "214" });
+    // Room numbers are unique per test: rooms with the same number at the same hotel are linked across parties (shared rooms).
+    const id = uid();
+    const party = `The Sharma family ${id}`;
+    const r214 = `214-${id}`;
+    const ram = await makeGuest({ firstName: "Ram", partyName: party, partySize: 6, roomNumber: r214 });
     const lakshmi = await makeGuest({ firstName: "Lakshmi", partyName: party, partySize: 6, lastName: ram.lastName + "p" });
     const rooms = [
-      { roomNumber: "214", occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true },
+      { roomNumber: r214, occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true },
       { occupants: "Parents: Raghavan & Lakshmi", people: 2, notes: "Ground floor, near the lift" },
     ];
 
@@ -18,7 +21,7 @@ test.describe("party rooms", () => {
     expect(p.results[0]).toMatchObject({ action: "update", party: { name: party }, rooms: [{ action: "add" }, { action: "add" }] });
     await loginViaApi(page, ram.lastName, ram.last4);
     await page.goto("/accommodation");
-    await expect(page.getByTestId("accommodation-details")).toContainText("214");
+    await expect(page.getByTestId("accommodation-details")).toContainText(r214);
     await expect(page.getByTestId("party-rooms")).toHaveCount(0); // the dry run saved nothing
 
     const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
@@ -29,7 +32,7 @@ test.describe("party rooms", () => {
     await expect(list.getByRole("heading", { name: "Your party's rooms" })).toBeVisible();
     const items = list.getByTestId("party-room");
     await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toContainText("Room 214");
+    await expect(items.nth(0)).toContainText(`Room ${r214}`);
     await expect(items.nth(0)).toContainText("Ram, Priya + 2 kids");
     await expect(items.nth(0)).toContainText("4 people · Extra bed");
     await expect(items.nth(0)).toHaveAttribute("data-own", "true");
@@ -58,15 +61,17 @@ test.describe("party rooms", () => {
   });
 
   test("admin adds a room in By party (preview → save); the guest sees it after a reload", async ({ page, browser, baseURL, makeGuest }, testInfo) => {
-    const party = `The Nair family ${uid()}`;
-    const guest = await makeGuest({ firstName: "Vinod", partyName: party, partySize: 5, roomNumber: "301" });
+    const id = uid();
+    const party = `The Nair family ${id}`;
+    const [r301, r302] = [`301-${id}`, `302-${id}`];
+    const guest = await makeGuest({ firstName: "Vinod", partyName: party, partySize: 5, roomNumber: r301 });
 
     // Guest first: no party rooms yet → their own room as before.
     const gctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gpage = await gctx.newPage();
     await loginViaApi(gpage, guest.lastName, guest.last4);
     await gpage.goto("/accommodation");
-    await expect(gpage.getByTestId("accommodation-details")).toContainText("301");
+    await expect(gpage.getByTestId("accommodation-details")).toContainText(r301);
     await expect(gpage.getByTestId("party-rooms")).toHaveCount(0);
 
     await loginViaApi(page, "Admin");
@@ -75,15 +80,15 @@ test.describe("party rooms", () => {
     await page.getByRole("button", { name: "By party" }).click();
     const card = page.getByTestId("party-group").filter({ hasText: party });
     await expect(card).toHaveCount(1);
-    await expect(card.getByTestId("party-rooms-admin")).toContainText("from guest details: 301 (Vinod)");
+    await expect(card.getByTestId("party-rooms-admin")).toContainText(`from guest details: ${r301} (Vinod)`);
     await card.getByRole("button", { name: `Edit rooms of ${party}` }).click();
     const form = card.getByTestId("party-rooms-form");
     await expect(form).toHaveAttribute("data-hydrated", "true");
-    await form.getByLabel("Room 1 · Room number").fill("301");
+    await form.getByLabel("Room 1 · Room number").fill(r301);
     await form.getByLabel("Room 1 · Who's in it").fill("Vinod, Meera + 1 kid");
     await form.getByLabel("Room 1 · People").fill("3");
     await form.getByRole("button", { name: "Add room" }).click();
-    await form.getByLabel("Room 2 · Room number").fill("302");
+    await form.getByLabel("Room 2 · Room number").fill(r302);
     await form.getByLabel("Room 2 · Who's in it").fill("Grandparents");
     await form.getByLabel("Room 2 · People").fill("2");
     await form.getByLabel("Room 2 · Extra bed").check();
@@ -94,15 +99,79 @@ test.describe("party rooms", () => {
     await form.getByRole("button", { name: "Save rooms" }).click();
     await expect(form.getByRole("status").filter({ hasText: "Saved the rooms" })).toHaveText(`Saved the rooms of ${party}.`);
     await expect(card).toHaveAttribute("data-rooms", "2");
-    await expect(card.getByTestId("party-room-line").nth(1)).toHaveText("Room 302 · Grandparents · 2 people · extra bed");
+    await expect(card.getByTestId("party-room-line").nth(1)).toHaveText(`Room ${r302} · Grandparents · 2 people · extra bed`);
 
     await gpage.reload();
     const items = gpage.getByTestId("party-room");
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toHaveAttribute("data-own", "true");
-    await expect(items.nth(1)).toContainText("Room 302");
+    await expect(items.nth(1)).toContainText(`Room ${r302}`);
     await expect(items.nth(1)).toContainText("Grandparents");
     await expect(items.nth(1)).toContainText("2 people · Extra bed");
     await gctx.close();
+  });
+
+  test("a room shared by two parties: each guest sees who they share with; changing one number removes the link", async ({ page, browser, baseURL, makeGuest, admin }, testInfo) => {
+    test.slow(); // two guests + admin, several reloads (WebKit in CI is ~4x slower)
+    const id = uid();
+    const room = `R${id}`; // unique per test run: parallel tests never use the same room number
+    const swamiParty = `Swaminathan family ${id}`;
+    const karthikParty = `Karthik party ${id}`;
+    const swami = await makeGuest({ firstName: "Swaminathan", partyName: swamiParty, partySize: 3 });
+    const karthik = await makeGuest({ firstName: "Karthik", partyName: karthikParty, partySize: 1 });
+
+    const set = (partyName: string, rooms: unknown[], dryRun = false) =>
+      admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName, rooms }], ...(dryRun ? { dryRun } : {}) } });
+    expect((await set(swamiParty, [{ occupants: "Parents", people: 2 }, { roomNumber: room, occupants: "Swaminathan", people: 1 }])).status()).toBe(200);
+    // The second party's preview warns (informational) that the room number is already used.
+    const preview = await set(karthikParty, [{ roomNumber: room.toLowerCase(), occupants: "Karthik", people: 1 }], true);
+    expect(preview.status()).toBe(200);
+    expect((await preview.json()).results[0].warnings).toEqual({
+      "rooms.0.roomNumber": `Room ${room.toLowerCase()} is also used by Swaminathan (${swamiParty}): both parties will see they share it.`,
+    });
+    expect((await set(karthikParty, [{ roomNumber: room.toLowerCase(), occupants: "Karthik", people: 1 }])).status()).toBe(200);
+
+    // Swaminathan: his room says who he shares it with; his parents' room doesn't.
+    await loginViaApi(page, swami.lastName, swami.last4);
+    await page.goto("/accommodation");
+    const mine = page.getByTestId("party-room").filter({ hasText: `Room ${room}` });
+    await expect(mine.getByTestId("room-shared")).toHaveText(`Sharing with Karthik (${karthikParty})`);
+    await expect(page.getByTestId("party-room").filter({ hasText: "Parents" }).getByTestId("room-shared")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+    // Karthik (another party) sees Swaminathan — and nothing of the parents' room.
+    const ctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
+    const kpage = await ctx.newPage();
+    await loginViaApi(kpage, karthik.lastName, karthik.last4);
+    await kpage.goto("/accommodation");
+    await expect(kpage.getByTestId("room-shared")).toHaveText(`Sharing with Swaminathan (${swamiParty})`);
+    await expect(kpage.getByTestId("party-rooms")).not.toContainText("Parents");
+
+    // Admin: the By party card says "Shared with", and the Room list has one line with both parties.
+    const actx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
+    const apage = await actx.newPage();
+    await loginViaApi(apage, "Admin");
+    await apage.goto("/admin#guests");
+    await apage.getByPlaceholder("Search guests").fill(id);
+    await apage.getByRole("button", { name: "By party" }).click();
+    const card = apage.locator(`[data-testid="party-group"][data-party="${swamiParty}"]`);
+    await expect(card.getByTestId("party-room-shared")).toHaveText(`· Shared with Karthik (${karthikParty})`);
+    const other = apage.locator(`[data-testid="party-group"][data-party="${karthikParty}"]`);
+    await expect(other.getByTestId("party-room-shared")).toHaveText(`· Shared with Swaminathan (${swamiParty})`);
+    await apage.getByRole("button", { name: "Room list" }).click();
+    const line = apage.getByTestId("room-list-row").filter({ hasText: `Room ${room}` });
+    await expect(line).toHaveAttribute("data-shared", "true");
+    await expect(line.getByTestId("room-list-entry")).toHaveText([`Karthik · ${karthikParty} · 1 person`, `Swaminathan · ${swamiParty} · 1 person`]);
+    await actx.close();
+
+    // Karthik moves to another room: the link is gone on both sides.
+    expect((await set(karthikParty, [{ roomNumber: `${room}X`, occupants: "Karthik", people: 1 }])).status()).toBe(200);
+    await kpage.reload();
+    await expect(kpage.getByTestId("party-room")).toContainText(`Room ${room}X`);
+    await expect(kpage.getByTestId("room-shared")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("party-room").filter({ hasText: `Room ${room}` }).first()).toBeVisible();
+    await expect(page.getByTestId("room-shared")).toHaveCount(0);
+    await ctx.close();
   });
 });

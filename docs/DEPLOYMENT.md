@@ -193,6 +193,12 @@ curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
 - Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
   room number, else by their first name in "who's in it"). Parties without rooms keep showing each guest's own room as
   before; notes like "3 adults, 2 rooms" are not read automatically.
+- **Roommates from another party**: give both parties a room with the **same room number** (at the same hotel — leave
+  "Hotel" empty for the resort). Each side then sees "Sharing with <who's in it> (<party>)" on that room, e.g.
+  Swaminathan's room 214 "Swaminathan" + the Karthiks' room 214 "Karthik". Room numbers match ignoring capitals and
+  spaces; rooms without a number never link. The preview says "Room 214 is also used by …" — a note, not an error.
+  Change either number and the link is gone. **Admin → Guests → Room list** shows every room across parties sorted by
+  room number, with everyone in it, to check the final room list.
 Don't insert rows straight into the `guests` table (e.g. a Supabase dashboard upload): the login columns
 `last_name_normalized` and `phone_last4` are computed by the procedure, and guests without them can't sign in.
 

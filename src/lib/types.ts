@@ -343,6 +343,11 @@ export interface PartyRoomsResult {
   rooms: PartyRoomChange[];
   /** Problems by field ("partyName", "rooms.1.people", "_" = the row). */
   errors?: Record<string, string>;
+  /**
+   * Informational notes, never an error: "rooms.<i>.roomNumber" when that room number is also used by another party
+   * at the same hotel (both parties will be shown as sharing the room).
+   */
+  warnings?: Record<string, string>;
 }
 
 export interface PartyRoomsResponse {
@@ -352,6 +357,34 @@ export interface PartyRoomsResponse {
   /** Set when nothing was saved because a party has errors (HTTP 400). */
   error?: string;
 }
+
+/**
+ * Another party's room entry in the same room as one of this party's rooms: same room number (ignoring case and
+ * spaces) at the same hotel. Guests are shown only `occupants` + `partyName` of these.
+ */
+export interface RoomShare {
+  partyKey: string;
+  /** The other party's name as spelled by most of its members. */
+  partyName: string;
+  /** Position of the entry in the other party's room list. */
+  roomIndex: number;
+  occupants: string | null;
+  people: number | null;
+}
+
+/** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
+export interface RoomListEntry {
+  /** null = not assigned yet (each such entry is a line of its own). */
+  roomNumber: string | null;
+  /** The room's hotel (the entry's own, else its party's); null = the wedding resort. */
+  hotelName: string | null;
+  entries: (RoomShare & { extraBed: boolean })[];
+  /** People across the entries (entries without a count add nothing). */
+  people: number;
+}
+
+/** Cross-party room links: per party key, per room (same order as the party's rooms), the other parties' entries. */
+export type RoomShares = Record<string, RoomShare[][]>;
 
 /** An admin API token as listed in /admin (the secret itself is only returned once, on creation). */
 export interface ApiTokenRecord {

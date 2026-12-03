@@ -5,23 +5,38 @@ import { BusIcon, ChatIcon, HeartIcon, PhoneIcon } from "./ornaments";
 
 type Coordinator = SiteConfig["transportCoordinator"];
 
-/** Call / WhatsApp buttons for the transport coordinator. */
+/** True when the coordinator's phone / WhatsApp are filled in (content/site.json); until then we show `pendingNote`. */
+export function hasCoordinatorContact(c: Coordinator): boolean {
+  return Boolean(c.phone?.trim() || c.whatsapp?.trim());
+}
+
+/** "Details will be filled in later" line shown instead of a phone number and buttons. */
+function CoordinatorPending({ coordinator, className = "", plain = false }: { coordinator: Coordinator; className?: string; plain?: boolean }) {
+  return (
+    <p data-testid="coordinator-pending" className={`text-ink-soft italic ${className}`}>
+      {plain ? coordinator.pendingContactNote : coordinator.pendingNote}
+    </p>
+  );
+}
+
+/** Call / WhatsApp buttons for the transport coordinator (only the ones whose details are filled in). */
 export function CoordinatorActions({ coordinator, size = "sm" }: { coordinator: Coordinator; size?: "sm" | "md" }) {
   const cls = size === "sm" ? "btn btn-outline btn-sm" : "btn btn-outline";
+  const phone = coordinator.phone?.trim();
+  const whatsapp = coordinator.whatsapp?.trim();
+  if (!phone && !whatsapp) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      <a className={cls} href={telHref(coordinator.phone)} aria-label={`Call ${coordinator.name} at ${coordinator.phone}`}>
-        <PhoneIcon className="h-4 w-4" /> Call
-      </a>
-      <a
-        className={cls}
-        href={whatsappHref(coordinator.whatsapp)}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`WhatsApp ${coordinator.name}`}
-      >
-        <ChatIcon className="h-4 w-4" /> WhatsApp
-      </a>
+      {phone ? (
+        <a className={cls} href={telHref(phone)} aria-label={`Call ${coordinator.name} at ${phone}`}>
+          <PhoneIcon className="h-4 w-4" /> Call
+        </a>
+      ) : null}
+      {whatsapp ? (
+        <a className={cls} href={whatsappHref(whatsapp)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${coordinator.name}`}>
+          <ChatIcon className="h-4 w-4" /> WhatsApp
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -52,7 +67,7 @@ export function TransportInline({
           {contactLabel ? (
             <>
               <p className="text-[1.02rem] leading-snug text-ink-soft">{note}</p>
-              <p className="mt-1 text-sm text-ink-soft">{contactLabel}</p>
+              {hasCoordinatorContact(coordinator) ? <p className="mt-1 text-sm text-ink-soft">{contactLabel}</p> : null}
             </>
           ) : (
             <>
@@ -62,17 +77,23 @@ export function TransportInline({
                   Shuttle details
                 </Link>
               </p>
-              <p className="mt-1 text-sm text-ink-soft">
-                <span className="label mr-2">Coordinator</span>
-                <a className="link" href={telHref(coordinator.phone)}>
-                  {coordinator.phone}
-                </a>
-              </p>
+              {coordinator.phone?.trim() ? (
+                <p className="mt-1 text-sm text-ink-soft">
+                  <span className="label mr-2">Coordinator</span>
+                  <a className="link" href={telHref(coordinator.phone)}>
+                    {coordinator.phone}
+                  </a>
+                </p>
+              ) : null}
             </>
           )}
-          <div className="mt-3">
-            <CoordinatorActions coordinator={coordinator} />
-          </div>
+          {hasCoordinatorContact(coordinator) ? (
+            <div className="mt-3">
+              <CoordinatorActions coordinator={coordinator} />
+            </div>
+          ) : (
+            <CoordinatorPending coordinator={coordinator} className="mt-1 text-sm" plain={Boolean(contactLabel)} />
+          )}
         </div>
       </div>
     </div>
@@ -88,15 +109,23 @@ export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
       <h2 id="coordinator-title" className="mt-2 text-2xl">
         {coordinator.name}
       </h2>
-      <p className="mt-1 text-lg">
-        <a className="link tabular-nums" href={telHref(coordinator.phone)}>
-          {coordinator.phone}
-        </a>
-      </p>
-      <p className="mt-1 text-ink-soft italic">{coordinator.hours}</p>
-      <div className="mt-5 flex justify-center">
-        <CoordinatorActions coordinator={coordinator} size="md" />
-      </div>
+      {hasCoordinatorContact(coordinator) ? (
+        <>
+          {coordinator.phone?.trim() ? (
+            <p className="mt-1 text-lg">
+              <a className="link tabular-nums" href={telHref(coordinator.phone)}>
+                {coordinator.phone}
+              </a>
+            </p>
+          ) : null}
+          {coordinator.hours ? <p className="mt-1 text-ink-soft italic">{coordinator.hours}</p> : null}
+          <div className="mt-5 flex justify-center">
+            <CoordinatorActions coordinator={coordinator} size="md" />
+          </div>
+        </>
+      ) : (
+        <CoordinatorPending coordinator={coordinator} className="mt-3" />
+      )}
     </section>
   );
 }

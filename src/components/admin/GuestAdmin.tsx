@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, partySizeFromCounts, type GuestFormValues } from "@/lib/admin-forms";
 import { partyHint, partyOptions, type PartyOption } from "@/lib/guest-groups";
-import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom } from "@/lib/types";
+import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom, RoomListEntry, RoomShares } from "@/lib/types";
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
 import { InvitationPicker } from "./InvitationPicker";
@@ -38,6 +38,7 @@ export function GuestManager({
   timeZone = "Asia/Kolkata",
   reminderDefaults,
   partyRooms,
+  roomLinks,
 }: {
   guests: GuestRecord[];
   /** The invitation list (content/invitations.json). */
@@ -48,6 +49,8 @@ export function GuestManager({
   reminderDefaults?: ReminderDefaults;
   /** Every party's rooms by party key ("By party" view). */
   partyRooms?: Record<string, PartyRoom[]>;
+  /** Rooms linked across parties: shared-room badges ("By party") and the "Room list" view. */
+  roomLinks?: { list: RoomListEntry[]; shares: RoomShares };
 }) {
   // null = the form adds a new guest; otherwise it edits this one.
   const [editing, setEditing] = useState<GuestRecord | null>(null);
@@ -59,6 +62,7 @@ export function GuestManager({
         timeZone={timeZone}
         reminderDefaults={reminderDefaults}
         partyRooms={partyRooms}
+        roomLinks={roomLinks}
         onEdit={(g) => {
           setEditing(g);
           document.getElementById("guest-form-section")?.scrollIntoView?.();

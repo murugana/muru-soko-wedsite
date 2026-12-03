@@ -6,16 +6,17 @@ import { apiErrorMessage } from "@/lib/admin-forms";
 import { arrivalLine, missingArrivalParties, partyKey, partyLabel } from "@/lib/arrival";
 import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type PartyGroup } from "@/lib/guest-groups";
 import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_LABEL, NO_INVITATION_NOTE, unknownInvitations, type Invitation } from "@/lib/invitations";
-import type { GuestRecord, PartyRoom } from "@/lib/types";
+import type { GuestRecord, PartyRoom, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
-import { PartyRooms } from "./PartyRooms";
+import { PartyRooms, RoomList } from "./PartyRooms";
 
 const devicesLabel = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
 
 /**
  * Admin guest list: summary lines (parties missing arrival details + "Remind missing guests", guests with
- * notifications on), search + filters ("Show only missing arrival", "Show only guests with no devices"), and two
- * views — one row per guest, or "By party" (one card per party). All derived from the cached admin guest list.
+ * notifications on), search + filters ("Show only missing arrival", "Show only guests with no devices"), and three
+ * views — one row per guest, "By party" (one card per party) or "Room list" (every room across parties, to finalise
+ * the room list). All derived from the cached admin guest list and party rooms.
  */
 export function GuestList({
   guests,
@@ -25,6 +26,7 @@ export function GuestList({
   onRemoved,
   reminderDefaults,
   partyRooms = {},
+  roomLinks = { list: [], shares: {} },
 }: {
   guests: GuestRecord[];
   /** The invitation list (content/invitations.json): labels for the chips and the Invitation filter. */
@@ -35,11 +37,13 @@ export function GuestList({
   reminderDefaults?: ReminderDefaults;
   /** Every party's rooms by party key (party rooms); shown and edited in the "By party" view. */
   partyRooms?: Record<string, PartyRoom[]>;
+  /** Rooms linked across parties (same room number at the same hotel): "Shared with" lines and the Room list view. */
+  roomLinks?: { list: RoomListEntry[]; shares: RoomShares };
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<GuestFilters>({ query: "", onlyMissingArrival: false, onlyNoDevices: false, invitation: "" });
-  const [view, setView] = useState<"guests" | "parties">("guests");
+  const [view, setView] = useState<"guests" | "parties" | "rooms">("guests");
 
   const missing = useMemo(() => missingArrivalParties(guests), [guests]);
   const devices = useMemo(() => deviceSummary(guests), [guests]);
@@ -116,6 +120,9 @@ export function GuestList({
           <button type="button" className={`btn btn-sm ${view === "parties" ? "btn-gold" : "btn-outline"}`} aria-pressed={view === "parties"} onClick={() => setView("parties")}>
             By party
           </button>
+          <button type="button" className={`btn btn-sm ${view === "rooms" ? "btn-gold" : "btn-outline"}`} aria-pressed={view === "rooms"} onClick={() => setView("rooms")}>
+            Room list
+          </button>
         </div>
       </div>
 
@@ -176,11 +183,20 @@ export function GuestList({
             );
           })}
         </ul>
+      ) : view === "rooms" ? (
+        <RoomList list={roomLinks.list} query={filters.query} />
       ) : (
         <ul className="grid gap-4" aria-label="Parties">
           {groups.length === 0 ? <li className="card p-5 text-ink-soft italic">{filtered ? "No parties match." : "No guests yet."}</li> : null}
           {groups.map((p) => (
-            <PartyCard key={p.key} party={p} onEdit={onEdit} invitations={invitations} rooms={(p.partyName && partyRooms[partyKey(p.partyName)!]) || []} />
+            <PartyCard
+              key={p.key}
+              party={p}
+              onEdit={onEdit}
+              invitations={invitations}
+              rooms={(p.partyName && partyRooms[partyKey(p.partyName)!]) || []}
+              shares={(p.partyName && roomLinks.shares[partyKey(p.partyName)!]) || []}
+            />
           ))}
         </ul>
       )}
@@ -189,7 +205,19 @@ export function GuestList({
 }
 
 /** One party in the "By party" view: members, size vs. members on the list, extra beds, rooms, arrival, notifications. */
-function PartyCard({ party: p, onEdit, invitations, rooms }: { party: PartyGroup; onEdit?: (g: GuestRecord) => void; invitations: readonly Invitation[]; rooms: PartyRoom[] }) {
+function PartyCard({
+  party: p,
+  onEdit,
+  invitations,
+  rooms,
+  shares,
+}: {
+  party: PartyGroup;
+  onEdit?: (g: GuestRecord) => void;
+  invitations: readonly Invitation[];
+  rooms: PartyRoom[];
+  shares: RoomShare[][];
+}) {
   const title = p.partyName ?? `${p.members[0].firstName} ${p.members[0].lastName}`;
   const n = p.members.length;
   return (
@@ -223,7 +251,7 @@ function PartyCard({ party: p, onEdit, invitations, rooms }: { party: PartyGroup
           </li>
         ))}
       </ul>
-      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} /> : null}
+      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} shares={shares} /> : null}
       <p className={`mt-2 text-sm ${p.arrival.status === "missing" ? "text-ink-soft italic" : "text-ink-soft"}`} data-testid="party-arrival">
         {p.arrival.text}
       </p>

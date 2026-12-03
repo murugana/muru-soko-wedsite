@@ -219,6 +219,34 @@ session or API token), used by the admin "By party" editor and scripts alike:
 - Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
   the guest's own room number, else the only room whose occupants name the guest's first name).
 
+#### Shared rooms (one room, several parties)
+
+A room can be shared by people from **different** parties (Swaminathan's parents in one room, Swaminathan in another
+with a roommate from another party). No extra table or column: entries are linked by **room number + hotel**
+(`linkPartyRooms()` in `src/lib/party-rooms.ts`, pure):
+
+- Same room = room numbers equal ignoring case and all spaces (`roomNumberKey`: `" 2 14A "` = `"214a"`) **and** the same
+  hotel (`hotelKey`): the entry's own `hotelName`, else its party's hotel (the hotel most of its members have,
+  `partyInfoFrom()`), else the resort; the venue's names in `content/site.json` count as "the resort" too. Names compare
+  ignoring case / extra spaces.
+- Rooms without a number never link; a party never "shares" with itself; rows of a party no guest has any more
+  (renamed) are left out. Only `party_rooms` entries link — a party without party rooms keeps its members' own
+  `roommates` text.
+- Result: `shares[partyKey][roomIndex]` = the **other** parties' entries in that room (`RoomShare`: `partyKey`,
+  `partyName` (most common spelling), `roomIndex`, `occupants`, `people`), and `list` = the admin Room list
+  (`RoomListEntry[]`: resort rooms first, then other hotels, room numbers in natural order (`9` < `10`), each with every
+  party's entry and total people; unassigned entries last, one line each).
+- Reads: `listRoomLinks()` — cache policy `roomLinks` (deps `party_rooms` + `guests`, since party names and hotels come
+  from guests), one entry for everyone, built by two queries (all rooms + `party_name`/`hotel_name` of guests): no
+  per-party or per-room queries. `/accommodation` uses `getRoomShares(partyName)` (that party's slice);
+  `/admin` passes the whole thing to the Guests tab.
+- Privacy: a guest's page renders only `occupants` + `partyName` of entries sharing **their** party's rooms
+  ("Sharing with Karthik (The Karthiks)", copy `ui.accommodation.sharingWith`); nothing else of other parties.
+- The procedure adds informational `warnings` per party (`{"rooms.0.roomNumber": "Room 214 is also used by Karthik
+  (The Karthiks): both parties will see they share it."}`), computed on the state **after** the request (so two parties
+  sent together warn about each other). Never an error, on dry runs and real saves alike. `GET
+  /api/admin/parties/rooms` returns `{ rooms, shares, roomList }`, read fresh.
+
 ### Notification history
 
 Every notification is stored in `notifications` when it is sent (broadcast, event update, reminder, arrival reminder,

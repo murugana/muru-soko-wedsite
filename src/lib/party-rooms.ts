@@ -3,7 +3,16 @@
  * and the admin "By party" editor. No DB access.
  */
 import { peopleLabel } from "./arrival";
-import { PARTY_ROOM_FIELDS, type PartyRoom, type PartyRoomChange, type PartyRoomField, type PartyRoomInput } from "./types";
+import {
+  PARTY_ROOM_FIELDS,
+  type PartyRoom,
+  type PartyRoomChange,
+  type PartyRoomField,
+  type PartyRoomInput,
+  type RoomListEntry,
+  type RoomShare,
+  type RoomShares,
+} from "./types";
 
 export const MAX_ROOMS_PER_PARTY = 20;
 
@@ -120,6 +129,108 @@ export function roomSummary(room: PartyRoom): string {
 /** People across the rooms (rooms without a number don't count). */
 export function totalPeople(rooms: readonly Pick<PartyRoom, "people">[]): number {
   return rooms.reduce((n, r) => n + (r.people ?? 0), 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared rooms: one room used by several parties (e.g. a guest whose roommate is from another party)
+
+const looseText = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** " 2 14A " → "214a": room numbers match ignoring case and spaces; blank → null (an unassigned room never links). */
+export function roomNumberKey(n: string | null | undefined): string | null {
+  const s = (n ?? "").replace(/\s+/g, "").toLowerCase();
+  return s ? s : null;
+}
+
+/** Which hotel a room is at, for linking: "" = the wedding resort (no hotel, or one of `resortNames`), else the name ignoring case / extra spaces. */
+export function hotelKey(name: string | null | undefined, resortNames: readonly string[] = []): string {
+  const s = looseText(name);
+  if (!s) return "";
+  return resortNames.some((r) => looseText(r) === s) ? "" : s;
+}
+
+/** A party as the room links need it: its display name and its default hotel (null = the resort / not set). */
+export interface PartyInfo {
+  name: string;
+  hotelName: string | null;
+}
+
+const mostCommon = (counts: Map<string, number>): string | null =>
+  [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0]?.[0] ?? null;
+
+/**
+ * Parties from the guest list, by party key: the name as spelled by most members and the hotel most members are at
+ * (ties → alphabetical; members without a hotel don't count).
+ */
+export function partyInfoFrom(members: readonly { partyName: string | null; hotelName: string | null }[]): Record<string, PartyInfo> {
+  const acc = new Map<string, { names: Map<string, number>; hotels: Map<string, number> }>();
+  for (const m of members) {
+    const name = (m.partyName ?? "").trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    const key = name.toLowerCase();
+    let p = acc.get(key);
+    if (!p) acc.set(key, (p = { names: new Map(), hotels: new Map() }));
+    p.names.set(name, (p.names.get(name) ?? 0) + 1);
+    const hotel = (m.hotelName ?? "").trim();
+    if (hotel) p.hotels.set(hotel, (p.hotels.get(hotel) ?? 0) + 1);
+  }
+  const out: Record<string, PartyInfo> = {};
+  for (const [key, p] of acc) out[key] = { name: mostCommon(p.names)!, hotelName: mostCommon(p.hotels) };
+  return out;
+}
+
+const byRoomNumber = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/**
+ * Link rooms across parties. Two entries are the same room when their room numbers match (ignoring case and spaces)
+ * and they are at the same hotel — the room's own hotel, else its party's; no hotel or the resort's name = the resort.
+ * Rooms without a number never link; parties no guest belongs to any more (renamed) are left out.
+ *
+ * - `list`: the admin "Room list" — assigned rooms by hotel (resort first) then room number (natural order), each with
+ *   every party's entry; then each unassigned entry on its own line.
+ * - `shares`: per party key, per room (same order as its rooms), the OTHER parties' entries in that room.
+ */
+export function linkPartyRooms(
+  rooms: Readonly<Record<string, readonly PartyRoom[]>>,
+  parties: Readonly<Record<string, PartyInfo>>,
+  resortNames: readonly string[] = [],
+): { list: RoomListEntry[]; shares: RoomShares } {
+  const assigned = new Map<string, RoomListEntry & { hotel: string }>();
+  const unassigned: RoomListEntry[] = [];
+  const shares: RoomShares = {};
+  for (const key of Object.keys(rooms).sort()) {
+    const info = parties[key];
+    if (!info) continue;
+    shares[key] = rooms[key].map(() => []);
+    rooms[key].forEach((r, roomIndex) => {
+      const hotelName = r.hotelName ?? info.hotelName;
+      const hotel = hotelKey(hotelName, resortNames);
+      const entry = { partyKey: key, partyName: info.name, roomIndex, occupants: r.occupants, people: r.people, extraBed: r.extraBed };
+      const number = roomNumberKey(r.roomNumber);
+      const shownHotel = hotel ? hotelName : null;
+      if (!number) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
+      const id = `${hotel}\u0000${number}`;
+      let line = assigned.get(id);
+      if (!line) assigned.set(id, (line = { roomNumber: r.roomNumber, hotelName: shownHotel, hotel, entries: [], people: 0 }));
+      line.entries.push(entry);
+      line.people += r.people ?? 0;
+    });
+  }
+  const list: RoomListEntry[] = [...assigned.values()]
+    .sort((a, b) => (a.hotel === b.hotel ? byRoomNumber.compare(a.roomNumber!, b.roomNumber!) : !a.hotel ? -1 : !b.hotel ? 1 : a.hotel < b.hotel ? -1 : 1))
+    .map(({ hotel: _hotel, ...line }) => line);
+  for (const line of list) {
+    for (const e of line.entries) {
+      shares[e.partyKey][e.roomIndex] = line.entries.filter((o) => o.partyKey !== e.partyKey).map(({ extraBed: _bed, ...o }) => o);
+    }
+  }
+  unassigned.sort((a, b) => byRoomNumber.compare(a.entries[0].partyName, b.entries[0].partyName) || a.entries[0].roomIndex - b.entries[0].roomIndex);
+  return { list: [...list, ...unassigned], shares };
+}
+
+/** Who else is in a room: "Karthik (The Karthik family); The Iyers" (party name alone when "who's in it" is empty). */
+export function shareText(shares: readonly Pick<RoomShare, "occupants" | "partyName">[]): string {
+  return shares.map((s) => (s.occupants ? `${s.occupants} (${s.partyName})` : s.partyName)).join("; ");
 }
 
 // ---------------------------------------------------------------------------------------------

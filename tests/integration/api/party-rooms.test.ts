@@ -8,10 +8,10 @@ import { getDb, resetDbForTests } from "@/server/db";
 import { guests } from "@/server/db/schema";
 import { clearDataCache, readVersions } from "@/server/cache";
 import { createApiToken, revokeApiToken } from "@/server/api-tokens";
-import { getPartyRooms, listPartyRooms } from "@/server/party-rooms";
+import { getPartyRooms, getRoomShares, listPartyRooms, listRoomLinks } from "@/server/party-rooms";
 import { GET as getRooms, POST as setRooms } from "@/app/api/admin/parties/rooms/route";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
-import type { PartyRoomsResponse } from "@/lib/types";
+import type { PartyRoomsResponse, RoomListEntry } from "@/lib/types";
 import { loginAs, req } from "./_helpers";
 
 const post = (body: unknown, opts: { cookie?: string; headers?: Record<string, string> } = {}) => setRooms(req("POST", "/api/admin/parties/rooms", { body, ...opts }));
@@ -147,5 +147,94 @@ describe("party rooms procedure", () => {
     await db.execute(sql`update party_rooms set room_number = '301' where sort = 1`);
     expect((await getPartyRooms("The Sharma family")).map((r) => r.roomNumber)).toEqual(["214", "301"]);
     expect((await listPartyRooms())["the sharma family"][1].roomNumber).toBe("301");
+  });
+
+  describe("shared rooms (same room number at the same hotel, across parties)", () => {
+    it("a dry run warns (not an error) when a room number is used by another party; same party / other hotel / blank don't", async () => {
+      await post({ parties: [{ partyName: "The Sharma family", rooms: TWO_ROOMS }] }, { cookie: admin });
+      const v0 = await readVersions();
+      const res = await post(
+        {
+          dryRun: true,
+          parties: [
+            {
+              partyName: "The Iyers",
+              rooms: [{ roomNumber: " 214 ", occupants: "Asha" }, { roomNumber: "214", hotelName: "Some Other Hotel" }, { occupants: "Nobody yet" }],
+            },
+          ],
+        },
+        { cookie: admin },
+      );
+      expect(res.status).toBe(200);
+      const data: PartyRoomsResponse = await res.json();
+      expect(data.results[0].action).toBe("update");
+      expect(data.results[0].warnings).toEqual({
+        "rooms.0.roomNumber": "Room 214 is also used by Ram, Priya + 2 kids (The Sharma family): both parties will see they share it.",
+      });
+      expect(data.summary.errors).toBe(0);
+      expect((await readVersions()).party_rooms).toBe(v0.party_rooms);
+
+      // The Sharmas re-sending their own list: no warning (their own room, no other party in it yet).
+      const own: PartyRoomsResponse = await (await post({ dryRun: true, parties: [{ partyName: "The Sharma family", rooms: TWO_ROOMS }] }, { cookie: admin })).json();
+      expect(own.results[0].warnings).toBeUndefined();
+
+      // Both parties in one request: each is warned about the other (the state after the request).
+      const both: PartyRoomsResponse = await (
+        await post(
+          {
+            dryRun: true,
+            parties: [
+              { partyName: "The Sharma family", rooms: [{ roomNumber: "500", occupants: "Ram" }] },
+              { partyName: "The Iyers", rooms: [{ roomNumber: "500", occupants: "Asha" }, { roomNumber: "214" }] },
+            ],
+          },
+          { cookie: admin },
+        )
+      ).json();
+      expect(both.results[0].warnings).toEqual({ "rooms.0.roomNumber": expect.stringContaining("also used by Asha (The Iyers)") });
+      expect(both.results[1].warnings).toEqual({ "rooms.0.roomNumber": expect.stringContaining("also used by Ram (The Sharma family)") });
+    });
+
+    it("saving links both sides: GET returns shares + the room list; cached guest reads follow later changes (also raw SQL)", async () => {
+      clearDataCache();
+      await post({ parties: [{ partyName: "The Sharma family", rooms: TWO_ROOMS }] }, { cookie: admin });
+      expect(await getRoomShares("The Iyers")).toEqual([]);
+      const saved = await post({ parties: [{ partyName: "The Iyers", rooms: [{ roomNumber: "214", occupants: "Asha", people: 1 }] }] }, { cookie: admin });
+      expect(saved.status).toBe(200);
+      expect((await saved.json()).results[0].warnings).toEqual({ "rooms.0.roomNumber": expect.stringContaining("Room 214 is also used by") });
+
+      const listed = await (await getRooms(req("GET", "/x", { cookie: admin }))).json();
+      expect(listed.shares["the sharma family"]).toEqual([[{ partyKey: "the iyers", partyName: "The Iyers", roomIndex: 0, occupants: "Asha", people: 1 }], []]);
+      expect(listed.shares["the iyers"]).toEqual([[{ partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 0, occupants: "Ram, Priya + 2 kids", people: 4 }]]);
+      expect(listed.roomList.map((l: RoomListEntry) => [l.roomNumber, l.people, l.entries.map((e) => e.partyName)])).toEqual([
+        ["214", 5, ["The Iyers", "The Sharma family"]],
+        [null, 2, ["The Sharma family"]],
+      ]);
+
+      // Cached reads (guest page / admin) agree, and follow a change made straight in SQL (party_rooms stamp).
+      expect((await getRoomShares("the  iyers"))[0].map((s) => s.occupants)).toEqual(["Ram, Priya + 2 kids"]);
+      expect((await listRoomLinks()).list[0].entries).toHaveLength(2);
+      const db = await getDb();
+      await db.execute(sql`update party_rooms set room_number = '215' where party_key = 'the iyers'`);
+      expect(await getRoomShares("The Iyers")).toEqual([[]]);
+      expect((await getRoomShares("The Sharma family"))[0]).toEqual([]);
+      expect((await listRoomLinks()).list.map((l) => l.roomNumber)).toEqual(["214", "215", null]);
+      expect(await getRoomShares(null)).toEqual([]);
+    });
+
+    it("the party's own hotel counts: a party at another hotel doesn't share the resort's room 214", async () => {
+      clearDataCache();
+      await post({ parties: [{ partyName: "The Sharma family", rooms: TWO_ROOMS }] }, { cookie: admin });
+      await post({ parties: [{ partyName: "The Iyers", rooms: [{ roomNumber: "214" }] }] }, { cookie: admin });
+      expect((await getRoomShares("The Iyers"))[0]).toHaveLength(1);
+      const db = await getDb();
+      await db.execute(sql`insert into hotels (name) values ('Partner Hotel') on conflict do nothing`);
+      await db.execute(sql`update guests set hotel_name = 'Partner Hotel' where party_name = 'The Iyers'`);
+      expect((await getRoomShares("The Iyers"))[0]).toEqual([]); // guests stamp → reloaded
+      const dry: PartyRoomsResponse = await (await post({ dryRun: true, parties: [{ partyName: "The Iyers", rooms: [{ roomNumber: "214" }] }] }, { cookie: admin })).json();
+      expect(dry.results[0].warnings).toBeUndefined();
+      await db.execute(sql`update guests set hotel_name = null where party_name = 'The Iyers'`);
+      expect((await getRoomShares("The Iyers"))[0]).toHaveLength(1);
+    });
   });
 });
