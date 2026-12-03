@@ -26,12 +26,13 @@ vi.mock("@/lib/session", () => ({
     accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
   }),
 }));
+vi.mock("@/server/rooms", () => ({ listRooms: async () => [], inventoryByLabel: () => ({}) }));
 vi.mock("@/server/party-rooms", () => ({
   getPartyRooms: async () => state.rooms,
   getRoomShares: async () => state.shares,
 }));
 
-const room = (over: Partial<PartyRoom>): PartyRoom => ({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, ...over });
+const room = (over: Partial<PartyRoom>): PartyRoom => ({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null, ...over });
 const share = (over: Partial<RoomShare>): RoomShare => ({ partyKey: "the karthiks", partyName: "The Karthiks", roomIndex: 0, occupants: null, people: null, ...over });
 
 async function renderPage() {

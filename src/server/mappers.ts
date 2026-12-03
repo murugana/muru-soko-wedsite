@@ -13,6 +13,8 @@ export function toHotel(h: HotelRow): Hotel {
     latitude: h.latitude,
     longitude: h.longitude,
     phone: h.phone,
+    venueTravel: h.venueTravel,
+    venueDirectionsUrl: h.venueDirectionsUrl,
   };
 }
 

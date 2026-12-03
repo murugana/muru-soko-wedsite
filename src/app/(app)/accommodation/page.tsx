@@ -4,8 +4,10 @@ import { partyLabel, peopleLabel } from "@/lib/arrival";
 import { getSite, getUi } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
 import { fill, ownRoomIndex, shareText } from "@/lib/party-rooms";
+import { effectiveRoom, floorLabel } from "@/lib/rooms";
 import { requireGuest } from "@/lib/session";
 import { getPartyRooms, getRoomShares } from "@/server/party-rooms";
+import { inventoryByLabel, listRooms } from "@/server/rooms";
 
 export const generateMetadata = () => pageMetadata("accommodation");
 
@@ -23,7 +25,10 @@ export default async function AccommodationPage() {
   // Several rooms for the party (party rooms); none → the guest's own room fields, as before.
   // Shared rooms: per room, other parties' entries with the same room number at the same hotel (only their
   // "who's in it" + party name are shown).
-  const [rooms, shares] = await Promise.all([getPartyRooms(guest.partyName), getRoomShares(guest.partyName)]);
+  // Rooms assigned to a room-list room (rooms 1–40 …) show that room's hotel number, floor and extra beds.
+  const [partyRooms, shares, listed] = await Promise.all([getPartyRooms(guest.partyName), getRoomShares(guest.partyName), listRooms()]);
+  const inventory = inventoryByLabel(listed);
+  const rooms = partyRooms.map((r) => effectiveRoom(r, inventory));
   const own = ownRoomIndex(rooms, guest);
   const copy = ui.accommodation;
   const checkOut = formatDate(a.checkOut);
@@ -47,7 +52,9 @@ export default async function AccommodationPage() {
       <ul className="mt-4 grid gap-3">
         {rooms.map((r, i) => {
           const isOwn = i === own;
-          const details = [r.people ? peopleLabel(r.people) : null, r.extraBed ? copy.extraBed : null].filter(Boolean).join(" · ");
+          const extraBed = r.listed ? (r.listed.extraBeds > 0 ? copy.extraBed : copy.noExtraBed) : r.extraBed ? copy.extraBed : null;
+          const details = [r.people ? peopleLabel(r.people) : null, extraBed].filter(Boolean).join(" · ");
+          const floor = floorLabel(r.listed?.floor, copy);
           const otherHotel = r.hotelName && r.hotelName.toLowerCase() !== (hotel ?? "").toLowerCase() ? r.hotelName : null;
           const dates = [
             r.checkIn && r.checkIn !== a.checkIn ? formatDate(r.checkIn) : null,
@@ -69,6 +76,11 @@ export default async function AccommodationPage() {
               {r.occupants ? <p>{r.occupants}</p> : null}
               {shares[i]?.length ? <p data-testid="room-shared">{fill(copy.sharingWith, { who: shareText(shares[i]) })}</p> : null}
               {details ? <p className="text-ink-soft">{details}</p> : null}
+              {floor ? (
+                <p className="text-ink-soft" data-testid="room-floor">
+                  {floor}
+                </p>
+              ) : null}
               {otherHotel ? <p className="text-ink-soft">{otherHotel}</p> : null}
               {dates[0] || dates[1] ? <p className="text-ink-soft">{[dates[0], dates[1]].map((d) => d ?? "…").join(" – ")}</p> : null}
               {r.notes ? <p className="text-ink-soft italic">{r.notes}</p> : null}
@@ -79,6 +91,26 @@ export default async function AccommodationPage() {
     </section>
   ) : null;
 
+  // Off-site hotel: where the events actually are, the shuttles / Uber, and directions from the hotel.
+  const venue =
+    hotel && !a.stayingOnProperty ? (
+      <section data-testid="venue-travel" aria-labelledby="venue-travel-title" className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5">
+        <h3 id="venue-travel-title" className="label text-center">
+          {copy.venueTitle}
+        </h3>
+        <p className="mt-3">{fill(copy.venueWhere, { venue: site.venue.shortName })}</p>
+        {site.venue.address ? <p className="text-ink-soft">{site.venue.address}</p> : null}
+        <p className="mt-3 text-ink-soft">{info?.venueTravel ? fill(copy.venueShuttles, { travel: info.venueTravel }) : copy.venueShuttlesNoTravel}</p>
+        {info?.venueDirectionsUrl || site.venue.mapUrl ? (
+          <p className="mt-3">
+            <a className="link" href={info?.venueDirectionsUrl || site.venue.mapUrl} target="_blank" rel="noopener noreferrer">
+              {fill(copy.venueDirections, { venue: site.venue.shortName })}
+            </a>
+          </p>
+        ) : null}
+      </section>
+    ) : null;
+
   const details = (
     <section data-testid="accommodation-details" aria-labelledby="stay-title" className="card card-framed px-6 py-9 text-center sm:px-12">
       <p className="eyebrow">Your stay</p>
@@ -88,9 +120,9 @@ export default async function AccommodationPage() {
             {hotel ?? copy.noHotel}
           </h2>
           {!hotel ? null : a.stayingOnProperty ? (
-            <p className="mt-1 text-ink-soft italic">At the wedding resort — everything is a short walk away.</p>
+            <p className="mt-1 text-ink-soft italic">{copy.onProperty}</p>
           ) : (
-            <p className="mt-1 text-ink-soft italic">Shuttles will take you to and from each event.</p>
+            <p className="mt-1 text-ink-soft italic">{copy.offProperty}</p>
           )}
           {info && (info.address || info.phone || mapLink) ? (
             <address data-testid="hotel-details" className="mt-4 grid gap-1 text-ink-soft not-italic">
@@ -118,6 +150,7 @@ export default async function AccommodationPage() {
                 </div>
               ))}
           </dl>
+          {venue}
           {roomList}
           {a.notes ? <p className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-ink-soft italic">{a.notes}</p> : null}
         </>

@@ -20,7 +20,7 @@ describe("party rooms procedure schema", () => {
 
   it("rejects unknown fields, bad numbers and dates, check-out before check-in", () => {
     const issues = (v: unknown) => partyRoomSchema.safeParse(v).error?.issues.map((i) => [i.path.join("."), i.code]);
-    expect(issues({ room: "214" })).toEqual([["", "unrecognized_keys"]]);
+    expect(issues({ roomNo: "214" })).toEqual([["", "unrecognized_keys"]]);
     expect(partyRoomSchema.safeParse({ people: 0 }).success).toBe(false);
     expect(partyRoomSchema.safeParse({ people: 2.5 }).success).toBe(false);
     expect(partyRoomSchema.safeParse({ people: "2" }).success).toBe(false);

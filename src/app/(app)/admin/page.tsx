@@ -9,14 +9,18 @@ import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
+import { RoomsAdmin, type RoomsTabParty } from "@/components/admin/RoomsAdmin";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
 import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
+import { partyInfoFrom } from "@/lib/party-rooms";
+import { roomsWithParties } from "@/lib/rooms";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
 import { listPartyRooms, listRoomLinks } from "@/server/party-rooms";
+import { listRooms } from "@/server/rooms";
 import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -32,7 +36,7 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks] = await Promise.all([
+  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList] = await Promise.all([
     getSite(),
     getUi(),
     getInvitations(),
@@ -47,7 +51,14 @@ export default async function AdminPage() {
     listApiTokens(),
     listPartyRooms(),
     listRoomLinks(),
+    listRooms(),
   ]);
+
+  // Rooms tab: each room-list room with its party rooms; every party (for assigning), from the cached guest list.
+  const rooms = roomsWithParties(roomList, roomLinks.list);
+  const roomParties: RoomsTabParty[] = Object.entries(partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))))
+    .map(([key, info]) => ({ key, name: info.name, rooms: partyRooms[key] ?? [] }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
   const invitationOptions = buildInvitationOptions(guests, invitations);
@@ -113,6 +124,7 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+            { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} parties={roomParties} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
             {
               id: "test",
@@ -136,6 +148,12 @@ export default async function AdminPage() {
             },
           ]}
         />
+        {/* "Room in the room list" suggestions in the party rooms editor (Guests → By party). */}
+        <datalist id="room-list-labels">
+          {roomList.map((r) => (
+            <option key={r.label} value={r.label} />
+          ))}
+        </datalist>
       </div>
     </>
   );

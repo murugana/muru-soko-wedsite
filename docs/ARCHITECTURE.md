@@ -90,8 +90,10 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
 | `GET /api/admin/parties/rooms` | admin / token | → `{ rooms: { [partyKey]: PartyRoom[] } }` (read fresh) |
 | `POST /api/admin/parties/rooms` | admin / token | **The party rooms procedure.** `{ parties: PartyRoomsInput[] (1–200), dryRun?: boolean }` → `PartyRoomsResponse`; `200`, or `400` (nothing saved) when a party has errors and it wasn't a dry run. See **Party rooms** below |
+| `GET /api/admin/rooms` | admin / token | → `{ rooms: RoomWithParties[] }` (the room list, each room with its party rooms; read fresh) |
+| `POST /api/admin/rooms` | admin / token | **The room list procedure.** `{ rooms?: RoomInput[], remove?: string[] (labels), dryRun?: boolean }` → `RoomsResponse`; `200`, or `400` (nothing saved) when a room has errors and it wasn't a dry run. See **Room list** below |
 | `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
-| `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
+| `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`, `venueTravel?`, `venueDirectionsUrl?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
 | `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
 | `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
@@ -248,6 +250,34 @@ with a roommate from another party). No extra table or column: entries are linke
   sent together warn about each other). Never an error, on dry runs and real saves alike. `GET
   /api/admin/parties/rooms` returns `{ rooms, shares, roomList }`, read fresh.
 
+### Room list (rooms 1–40)
+
+The couple's own list of booked rooms — 40 at the wedding resort (20 ground floor, 20 first floor), other hotels
+later — in table `rooms` (drizzle/0013, hand-written, idempotent, `rooms` data_versions trigger): `label` (the couple's
+number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort), `floor` (0 = ground,
+1 = first, …), `bed_type` (`king` | `twin`), `extra_beds` (0–5), `room_number` (the **hotel's** number, null until the
+hotel assigns it) and `notes`. Written only by `setRooms()` in `src/server/rooms.ts` (`POST /api/admin/rooms`, admin
+→ Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty, `extraBeds` 0); each label
+in `remove` is deleted; per-room diff (`add` / `update` with `changes` / `unchanged` / `remove` / `error`), dry run,
+all-or-nothing. Removing a room that party rooms are assigned to warns; those party rooms become unassigned (FK
+`party_rooms.room_label` → `rooms.label`, ON DELETE SET NULL, ON UPDATE CASCADE).
+
+```jsonc
+// POST /api/admin/rooms
+{ "dryRun": true, "rooms": [ { "label": "1", "floor": 0 }, { "label": "21", "floor": 1, "bedType": "twin", "extraBeds": 1 } ] }
+```
+
+- **Assigning**: a party room's `room` (party rooms procedure, the editor's "Room in the room list", or the Rooms
+  tab's Assign / Unassign) is a room-list label; an unknown label is an error. Warnings: another party is assigned the
+  same room (`rooms.<i>.room`, a shared room — linked by label even without a hotel number), and a party room that
+  needs an extra bed in a room with none (`rooms.<i>.extraBed`).
+- **Guests** (`effectiveRoom()` in `src/lib/rooms.ts`): an assigned party room shows the room's **hotel** number (or
+  "Room to be assigned"), its floor with accessibility ("Ground floor — no stairs" / "First floor — reached by
+  stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
+  bed type are admin-only.
+- Reads: `listRooms()` (cache policy `rooms`); `roomLinks` also depends on `rooms`. The Rooms tab shows per-floor and
+  assigned / free counts, a filter, each room's party rooms, and edit / remove / add.
+
 ### Notification history
 
 Every notification is stored in `notifications` when it is sent (broadcast, event update, reminder, arrival reminder,
@@ -363,6 +393,10 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   link the same way.
   The wedding venue (`venue.shortName` in `content/site.json`) is ensured as a hotel at deploy, with empty details
   filled from site.json. Guests see the address, phone and an "Open in Google Maps" link on /accommodation.
+  Off-site hotels can have `venueTravel` ("3 km away, about 7–10 minutes depending on traffic") and
+  `venueDirectionsUrl` (drizzle/0012): guests there (`stayingOnProperty` false) get a "Getting to the venue" section —
+  where the events are, shuttles + "you can also book an Uber — {travel}", and a directions link (the resort's map link
+  when the hotel has none). Copy: `ui.accommodation.venue*`.
 - **Party & arrival**: guests have `partyName`, `partySize`, `partyAdults`, `partyKids` and `accommodation.extraBed`
   (admin form, upsert parameters of the same names, `extraBed`). Adults / kids are nullable smallint columns
   `party_adults` / `party_kids` with `CHECK (>= 0)` (drizzle/0010, hand-written, idempotent, **no backfill**: existing

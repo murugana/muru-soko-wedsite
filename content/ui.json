@@ -79,6 +79,17 @@
     "partyAdults": "{n} adults",
     "partyKid": "1 kid",
     "partyKids": "{n} kids",
-    "partySplit": "{adults}, {kids}"
+    "partySplit": "{adults}, {kids}",
+    "onProperty": "At the wedding resort — everything is a short walk away.",
+    "offProperty": "Shuttles will take you to and from each event.",
+    "venueTitle": "Getting to the venue",
+    "venueWhere": "All the events are at {venue}.",
+    "venueShuttles": "Shuttles will take you to and from each event. You can also book an Uber — {travel}.",
+    "venueShuttlesNoTravel": "Shuttles will take you to and from each event. You can also book an Uber.",
+    "venueDirections": "Directions to {venue}",
+    "floorGround": "Ground floor — no stairs",
+    "floorFirst": "First floor — reached by stairs",
+    "floorN": "Floor {n} — reached by stairs",
+    "noExtraBed": "No extra bed"
   }
 }

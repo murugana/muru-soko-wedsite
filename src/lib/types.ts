@@ -65,6 +65,10 @@ export interface Hotel {
   latitude: number | null;
   longitude: number | null;
   phone: string | null;
+  /** Off-site hotels: getting to the wedding venue by car ("3 km away, about 7–10 minutes depending on traffic"). */
+  venueTravel: string | null;
+  /** Off-site hotels: Google Maps directions from the hotel to the wedding venue. */
+  venueDirectionsUrl: string | null;
 }
 
 /** Admin view of a hotel. */
@@ -307,10 +311,15 @@ export interface PartyRoom {
   checkIn: string | null;
   checkOut: string | null;
   notes: string | null;
+  /**
+   * The room-list room (`Room.label`, e.g. "7") this party room is in; null = not assigned yet. When set, guests see
+   * that room's hotel number, floor and extra beds instead of `roomNumber` / `extraBed` / `hotelName`.
+   */
+  room: string | null;
 }
 
 /** The fields of a room, in the order of the procedure / admin editor. */
-export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes"] as const;
+export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes", "room"] as const;
 export type PartyRoomField = (typeof PARTY_ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/parties/rooms: omitted fields are empty (`extraBed` false) — the list is replaced. */
@@ -374,12 +383,71 @@ export interface RoomShare {
 
 /** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
 export interface RoomListEntry {
+  /** The room-list room (label) when the entries are assigned to one. */
+  room?: string | null;
   /** null = not assigned yet (each such entry is a line of its own). */
   roomNumber: string | null;
   /** The room's hotel (the entry's own, else its party's); null = the wedding resort. */
   hotelName: string | null;
   entries: (RoomShare & { extraBed: boolean })[];
   /** People across the entries (entries without a count add nothing). */
+  people: number;
+}
+
+/** Bed setup of a room-list room: one king bed or two single (twin) beds. */
+export const BED_TYPES = ["king", "twin"] as const;
+export type BedType = (typeof BED_TYPES)[number];
+
+/**
+ * One room of the room list (table `rooms`): every room the couple has booked, e.g. rooms 1–40 at the wedding resort.
+ * `label` is the couple's own number for it; `roomNumber` is the hotel's, once the hotel assigns it.
+ */
+export interface Room {
+  label: string;
+  /** null = the wedding resort; otherwise another hotel's name. */
+  hotelName: string | null;
+  /** 0 = ground floor, 1 = first floor, …; null = not known. */
+  floor: number | null;
+  bedType: BedType | null;
+  extraBeds: number;
+  /** The hotel's room number; null until the hotel assigns it. */
+  roomNumber: string | null;
+  notes: string | null;
+}
+
+export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "roomNumber", "notes"] as const;
+export type RoomField = (typeof ROOM_FIELDS)[number];
+
+/** One room in POST /api/admin/rooms: the room with this label is created or replaced (omitted fields are empty). */
+export type RoomInput = { label: string } & { [K in RoomField]?: Room[K] | null };
+
+/** What happens to one room of the room list. */
+export interface RoomChange {
+  /** Position in the request (`rooms`, then `remove`). */
+  index: number;
+  label: string | null;
+  action: "add" | "update" | "unchanged" | "remove" | "error";
+  from: Room | null;
+  to: Room | null;
+  changes?: Partial<Record<RoomField, { from: unknown; to: unknown }>>;
+  /** Problems by field ("label", "floor", …). */
+  errors?: Record<string, string>;
+  /** Informational: e.g. removing a room that party rooms are assigned to (they become unassigned). */
+  warnings?: Record<string, string>;
+}
+
+export interface RoomsResponse {
+  dryRun: boolean;
+  results: RoomChange[];
+  summary: { added: number; updated: number; unchanged: number; removed: number; errors: number };
+  /** Set when nothing was saved because a room has errors (HTTP 400). */
+  error?: string;
+}
+
+/** A room-list room with the party rooms assigned to it (admin Rooms tab). */
+export interface RoomWithParties extends Room {
+  entries: (RoomShare & { extraBed: boolean })[];
+  /** People across the entries. */
   people: number;
 }
 

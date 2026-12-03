@@ -12,8 +12,9 @@ import { getSite } from "@/lib/content";
 import { diffRooms, linkPartyRooms, MAX_ROOMS_PER_PARTY, partyInfoFrom, roomNumberKey, shareText, toRoom } from "@/lib/party-rooms";
 import type { PartyRoom, PartyRoomsResponse, PartyRoomsResult, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { cached } from "./cache";
+import { inventoryByLabel, listRoomsDb, roomLabelKey, toRoomRecord } from "./rooms";
 import { getDb } from "./db";
-import { guests, partyRooms, type PartyRoomRow } from "./db/schema";
+import { guests, partyRooms, rooms as roomsTable, type PartyRoomRow } from "./db/schema";
 
 export const MAX_PARTIES_PER_REQUEST = 200;
 
@@ -43,6 +44,7 @@ export const partyRoomSchema = z
     checkIn: roomDate("Check-in"),
     checkOut: roomDate("Check-out"),
     notes: roomText(500, "Notes"),
+    room: roomText(20, "Room"),
   })
   .strict()
   .refine((r) => !r.checkIn || !r.checkOut || r.checkOut >= r.checkIn, { message: "Check-out must be on or after check-in", path: ["checkOut"] });
@@ -92,6 +94,7 @@ export function toPartyRoom(r: PartyRoomRow): PartyRoom {
     checkIn: r.checkIn,
     checkOut: r.checkOut,
     notes: r.notes,
+    room: r.roomLabel,
   };
 }
 
@@ -141,7 +144,7 @@ export async function loadRoomLinksDb(): Promise<RoomLinks> {
     db.select({ partyName: guests.partyName, hotelName: guests.hotelName }).from(guests).where(isNotNull(guests.partyName)),
     resortNames(),
   ]);
-  return linkPartyRooms(rooms, partyInfoFrom(members), resort);
+  return linkPartyRooms(rooms, partyInfoFrom(members), resort, inventoryByLabel(await listRoomsDb()));
 }
 
 /** Cached room links (policy `roomLinks`: party_rooms + guests stamps, since party names and hotels come from guests). */
@@ -192,6 +195,9 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
     const existingRows = await tx.select().from(partyRooms).orderBy(asc(partyRooms.sort), asc(partyRooms.createdAt));
     const existing = new Map<string, PartyRoom[]>();
     for (const r of existingRows) existing.set(r.partyKey, [...(existing.get(r.partyKey) ?? []), toPartyRoom(r)]);
+    // The room list, for `room` (a label like "7", matched ignoring case and spaces).
+    const inventory = (await tx.select().from(roomsTable)).map(toRoomRecord);
+    const byLabel = new Map(inventory.map((r) => [roomLabelKey(r.label), r]));
 
     const seen = new Map<string, number>();
     const plans: { result: PartyRoomsResult; key?: string; rooms?: PartyRoom[] }[] = parsed.map((p, index) => {
@@ -209,6 +215,14 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
       }
       seen.set(key, index);
       const rooms = p.data.rooms.map(toRoom);
+      const roomErrors: Record<string, string> = {};
+      rooms.forEach((r, i) => {
+        if (!r.room) return;
+        const found = byLabel.get(roomLabelKey(r.room));
+        if (found) r.room = found.label;
+        else roomErrors[`rooms.${i}.room`] = `There is no room "${r.room}" in the room list (admin → Rooms)`;
+      });
+      if (Object.keys(roomErrors).length) return { result: { index, action: "error", party: info, rooms: [], errors: roomErrors } };
       const changes = diffRooms(existing.get(key) ?? [], rooms);
       const changed = changes.some((c) => c.action !== "unchanged");
       return { result: { index, action: changed ? "update" : "unchanged", party: info, rooms: changes }, key, rooms: changed ? rooms : undefined };
@@ -217,15 +231,26 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
     // Shared rooms, as they will be after this request: room numbers also used by another party (a note, not an error).
     const after: Record<string, PartyRoom[]> = Object.fromEntries(existing);
     for (const p of plans) if (p.key && p.rooms) after[p.key] = p.rooms;
-    const { shares } = linkPartyRooms(after, partyInfoFrom(members), await resortNames());
+    const { shares } = linkPartyRooms(after, partyInfoFrom(members), await resortNames(), inventoryByLabel(inventory));
     for (const p of plans) {
       if (p.result.action === "error" || !p.result.party) continue;
       const key = p.result.party.key;
       const warnings: Record<string, string> = {};
       (shares[key] ?? []).forEach((others, i) => {
-        const number = after[key]?.[i]?.roomNumber;
+        const room = after[key]?.[i];
+        if (others.length && room?.room) {
+          warnings[`rooms.${i}.room`] = `Room ${room.room} (room list) is also assigned to ${shareText(others)}: both parties will see they share it.`;
+          return;
+        }
+        const number = room?.roomNumber;
         if (others.length && roomNumberKey(number)) {
           warnings[`rooms.${i}.roomNumber`] = `Room ${number} is also used by ${shareText(others)}: both parties will see they share it.`;
+        }
+      });
+      (after[key] ?? []).forEach((r, i) => {
+        const inv = r.room ? byLabel.get(roomLabelKey(r.room)) : undefined;
+        if (inv && r.extraBed && inv.extraBeds === 0) {
+          warnings[`rooms.${i}.extraBed`] = `Needs an extra bed, but room ${inv.label} has none in the room list.`;
         }
       });
       if (Object.keys(warnings).length) p.result.warnings = warnings;
@@ -237,7 +262,9 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
       for (const p of plans) {
         if (!p.key || !p.rooms) continue;
         await tx.delete(partyRooms).where(eq(partyRooms.partyKey, p.key));
-        if (p.rooms.length) await tx.insert(partyRooms).values(p.rooms.map((r, sort) => ({ ...r, partyKey: p.key!, sort })));
+        if (p.rooms.length) {
+          await tx.insert(partyRooms).values(p.rooms.map(({ room, ...r }, sort) => ({ ...r, roomLabel: room, partyKey: p.key!, sort })));
+        }
       }
     }
 

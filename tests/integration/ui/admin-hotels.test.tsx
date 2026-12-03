@@ -13,6 +13,8 @@ const hotel: HotelRecord = {
   mapUrl: null,
   latitude: null,
   longitude: null,
+  venueTravel: null,
+  venueDirectionsUrl: null,
   phone: null,
   guests: 2,
 };

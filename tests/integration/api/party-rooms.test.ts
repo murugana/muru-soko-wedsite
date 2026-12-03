@@ -112,7 +112,7 @@ describe("party rooms procedure", () => {
           { partyName: "The Sharma family", rooms: TWO_ROOMS },
           { partyName: "The Sharmaa family", rooms: [] },
           { partyName: "the sharma family", rooms: [] },
-          { partyName: "The Iyers", rooms: [{ people: 0, room: "1" }] },
+          { partyName: "The Iyers", rooms: [{ people: 0, bed: "1" }] },
         ],
       },
       { cookie: admin },
@@ -123,7 +123,7 @@ describe("party rooms procedure", () => {
     expect(data.results.map((r) => r.action)).toEqual(["update", "error", "error", "error"]);
     expect(data.results[1].errors).toEqual({ partyName: expect.stringMatching(/No guest is in a party called "The Sharmaa family"/) });
     expect(data.results[2].errors).toEqual({ partyName: "This party is already in row 1 of this request" });
-    expect(data.results[3].errors).toEqual({ "rooms.0.room": 'Unknown field "room"', "rooms.0.people": expect.stringMatching(/at least 1/) });
+    expect(data.results[3].errors).toEqual({ "rooms.0.bed": 'Unknown field "bed"', "rooms.0.people": expect.stringMatching(/at least 1/) });
     expect(await listPartyRooms()).toEqual({});
   });
 
