@@ -101,8 +101,11 @@ test.describe("directory, viewer role, view as guest", () => {
     await expect(page.getByTestId("view-as-guest")).toContainText(`Viewing as Gita ${g.lastName}`);
     await page.getByRole("button", { name: "Stop viewing as guest" }).click();
     await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", "");
-    await page.goto("/");
+    // Stopping refreshes the page by itself (a full load on WebKit), so wait for it instead of navigating again —
+    // a page.goto here races that refresh ("navigation interrupted by another navigation").
     await expect(page.getByText("Vanakkam, Gita")).toHaveCount(0);
+    await expect(page.getByText("Vanakkam, Admin")).toBeVisible();
+    await page.waitForLoadState("load");
     // Not viewing as anyone: only "Logged in" shows.
     await page.getByTestId("menu-button").click();
     await expect(page.getByTestId("menu-panel").getByTestId("menu-logged-in")).toHaveText("Logged in: Admin Admin");
