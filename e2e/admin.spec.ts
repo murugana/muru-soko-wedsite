@@ -52,7 +52,7 @@ test.describe("admin events (UI)", () => {
     await expect(audience.getByTestId("event-invitation-reach")).toHaveText("Tick at least one invitation.");
     await expect(audience.getByRole("checkbox", { name: "Everything" })).toHaveCount(0);
     await audience.getByRole("checkbox", { name: "Social mixer" }).check();
-    await expect(audience.getByTestId("event-invitation-reach")).toHaveText(/^Seen by \d+ guests?\. Guests invited to “all” always see this\.$/);
+    await expect(audience.getByTestId("event-invitation-reach")).toHaveText(/^Seen by \d+ guests?\.$/);
     await form.getByRole("button", { name: "Create event" }).click();
     // Whatever the form says (confirmation, API error or a field's validation message) — so a failure shows why.
     const outcome = form.getByRole("status").or(form.getByRole("alert")).or(form.locator(".error-text"));
