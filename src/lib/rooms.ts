@@ -47,3 +47,31 @@ export function effectiveRoom(r: PartyRoom, inventory: Readonly<Record<string, R
   if (!listed) return { ...r, listed: null };
   return { ...r, roomNumber: listed.roomNumber, hotelName: listed.hotelName ?? r.hotelName, listed };
 }
+
+/**
+ * Admin Rooms tab search: a room matches when every word of `query` appears in its label, the hotel's room number,
+ * hotel name, notes, or the party name / occupants of a party room in it, or the names of that party's guests
+ * (`members`, by party key). A query that is exactly a room's label or hotel number ("7", "room 7") finds just that
+ * room. Case-insensitive; an empty query matches everything.
+ */
+export function searchRooms<T extends RoomWithParties>(rooms: readonly T[], query: string, members: Readonly<Record<string, readonly string[]>> = {}): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...rooms];
+  // "7" or "room 7": that room (by your numbering or the hotel's), not every room with a 7 in it.
+  const id = query.toLowerCase().replace(/^\s*room\s*/, "").replace(/\s+/g, "");
+  const exact = rooms.filter((r) => r.label.toLowerCase().replace(/\s+/g, "") === id || (r.roomNumber ?? "").toLowerCase().replace(/\s+/g, "") === id);
+  if (exact.length) return exact;
+  return rooms.filter((r) => {
+    const hay = [
+      `room ${r.label}`,
+      r.roomNumber,
+      r.hotelName,
+      r.notes,
+      ...r.entries.flatMap((e) => [e.partyName, e.occupants, ...(members[e.partyKey] ?? [])]),
+    ]
+      .filter(Boolean)
+      .join(" \n ")
+      .toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}

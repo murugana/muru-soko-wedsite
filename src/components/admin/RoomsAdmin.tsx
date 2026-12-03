@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
 import { roomToInput } from "@/lib/party-rooms";
-import { roomCounts } from "@/lib/rooms";
+import { roomCounts, searchRooms } from "@/lib/rooms";
 import type { BedType, PartyRoom, RoomInput, RoomsResponse, RoomWithParties } from "@/lib/types";
 import { callPartyRooms } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
@@ -15,6 +15,8 @@ export interface RoomsTabParty {
   key: string;
   name: string;
   rooms: PartyRoom[];
+  /** The party's guests ("First Last"), so the search finds a room by a guest's name. */
+  members?: string[];
 }
 
 const FLOORS: [string, string][] = [
@@ -73,8 +75,10 @@ async function callRooms(body: { rooms?: RoomInput[]; remove?: string[] }): Prom
  */
 export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parties: RoomsTabParty[] }) {
   const [filter, setFilter] = useState<"all" | "free" | "ground" | "first">("all");
+  const [query, setQuery] = useState("");
   const counts = roomCounts(rooms);
-  const shown = rooms.filter((r) =>
+  const members = Object.fromEntries(parties.map((p) => [p.key, p.members ?? []]));
+  const shown = searchRooms(rooms, query, members).filter((r) =>
     filter === "free" ? r.entries.length === 0 : filter === "ground" ? r.floor === 0 : filter === "first" ? r.floor === 1 : true,
   );
   const unassigned = parties.flatMap((p) => p.rooms.map((r, i) => ({ p, r, i })).filter(({ r }) => !r.room));
@@ -93,6 +97,17 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
           Room 1–40 is your own numbering; the hotel&apos;s room number is added once the hotel tells you. Guests see the hotel&apos;s number, the floor (and
           whether there are stairs) and whether there&apos;s an extra bed.
         </p>
+        <label className="mt-4 block">
+          <span className="sr-only">Search rooms</span>
+          <input
+            className="input"
+            type="search"
+            placeholder="Search rooms, guests or parties"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            data-testid="room-search"
+          />
+        </label>
         <div role="group" aria-label="Show" className="mt-4 flex flex-wrap gap-2">
           {(
             [

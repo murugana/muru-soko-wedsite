@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_ROOM, linkPartyRooms } from "@/lib/party-rooms";
-import { effectiveRoom, floorLabel, roomCounts, roomsWithParties } from "@/lib/rooms";
-import type { Room } from "@/lib/types";
+import { effectiveRoom, floorLabel, roomCounts, roomsWithParties, searchRooms } from "@/lib/rooms";
+import type { Room, RoomWithParties } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
 const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, roomNumber: null, notes: null, ...over });
@@ -36,5 +36,28 @@ describe("room list links", () => {
     const rooms = roomsWithParties([room("7", { floor: 0 }), room("8", { floor: 1 }), room("9")], linked.list);
     expect(rooms[0].entries).toHaveLength(2);
     expect(roomCounts(rooms)).toEqual({ total: 3, ground: 1, first: 1, otherFloor: 1, assigned: 1 });
+  });
+});
+
+describe("searchRooms", () => {
+  const room = (label: string, extra: Partial<RoomWithParties> = {}): RoomWithParties => ({
+    label, hotelName: null, floor: 0, bedType: null, extraBeds: 0, roomNumber: null, notes: null, entries: [], people: 0, ...extra,
+  });
+  const list = [
+    room("1", { entries: [{ partyKey: "ram's family", partyName: "Ram's family", roomIndex: 0, occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true }], people: 4 }),
+    room("2", { roomNumber: "114" }),
+    room("12"),
+  ];
+  const labels = (q: string, members = {}) => searchRooms(list, q, members).map((r) => r.label);
+  it("matches label, hotel number, party, occupants and guests' names; all words must match", () => {
+    expect(labels("")).toEqual(["1", "2", "12"]);
+    expect(labels("room 2")).toEqual(["2"]);
+    expect(labels("2")).toEqual(["2"]);
+    expect(labels("kids")).toEqual(["1"]);
+    expect(labels("114")).toEqual(["2"]);
+    expect(labels("divya")).toEqual(["1"]);
+    expect(labels("RAM'S")).toEqual(["1"]);
+    expect(labels("jagadeeswaran", { "ram's family": ["Ram Jagadeeswaran"] })).toEqual(["1"]);
+    expect(labels("divya 114")).toEqual([]);
   });
 });
