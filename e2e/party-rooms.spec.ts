@@ -22,7 +22,9 @@ test.describe("party rooms", () => {
     await loginViaApi(page, ram.lastName, ram.last4);
     await page.goto("/accommodation");
     await expect(page.getByTestId("accommodation-details")).toContainText(r214);
-    await expect(page.getByTestId("party-rooms")).toHaveCount(0); // the dry run saved nothing
+    // The dry run saved nothing: no rooms yet — the party list shows the other member from their guest record.
+    await expect(page.getByTestId("party-room")).toHaveCount(0);
+    await expect(page.getByTestId("party-member")).toHaveText([/Lakshmi/]);
 
     const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
     expect(applied.status(), await applied.text()).toBe(200);
