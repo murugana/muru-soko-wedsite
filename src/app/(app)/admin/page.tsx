@@ -16,7 +16,7 @@ import { getInvitations, getSite, getUi } from "@/lib/content";
 import { requireAdmin } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
-import { listPartyRooms } from "@/server/party-rooms";
+import { listPartyRooms, listRoomLinks } from "@/server/party-rooms";
 import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -32,7 +32,7 @@ async function sampleRows(): Promise<string> {
 
 export default async function AdminPage() {
   const admin = await requireAdmin();
-  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms] = await Promise.all([
+  const [site, ui, invitations, events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks] = await Promise.all([
     getSite(),
     getUi(),
     getInvitations(),
@@ -46,6 +46,7 @@ export default async function AdminPage() {
     countAllDevices(),
     listApiTokens(),
     listPartyRooms(),
+    listRoomLinks(),
   ]);
 
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
@@ -101,6 +102,7 @@ export default async function AdminPage() {
                     timeZone={site.timezone}
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
                     partyRooms={partyRooms}
+                    roomLinks={roomLinks}
                   />
                   <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">

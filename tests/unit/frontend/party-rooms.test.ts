@@ -5,8 +5,13 @@ import {
   EMPTY_ROOM_FORM,
   fill,
   formToRooms,
+  hotelKey,
+  linkPartyRooms,
   ownRoomIndex,
+  partyInfoFrom,
+  roomNumberKey,
   roomSummary,
+  shareText,
   roomToForm,
   roomToInput,
   toRoom,
@@ -83,5 +88,110 @@ describe("admin editor rows", () => {
   });
   it("roomToForm", () => {
     expect(roomToForm(room({ roomNumber: "214", people: 3 }))).toEqual({ ...EMPTY_ROOM_FORM, roomNumber: "214", people: "3" });
+  });
+});
+
+describe("shared rooms (linking rooms across parties)", () => {
+  const RESORT = ["Fortune Beach Resort, ECR Chennai (ITC Group)", "Fortune Beach Resort, ECR Chennai"];
+  const parties = {
+    "swaminathan family": { name: "Swaminathan family", hotelName: null },
+    "the karthiks": { name: "The Karthiks", hotelName: null },
+    "the iyers": { name: "The Iyers", hotelName: "Partner Hotel" },
+  };
+  const ids = (shares: { partyKey: string; roomIndex: number }[]) => shares.map((s) => `${s.partyKey}#${s.roomIndex}`);
+
+  it("roomNumberKey ignores case and spaces; blank → null", () => {
+    expect(roomNumberKey(" 2 14a ")).toBe("214a");
+    expect(roomNumberKey("214A")).toBe("214a");
+    expect(roomNumberKey("   ")).toBeNull();
+    expect(roomNumberKey(null)).toBeNull();
+  });
+  it("hotelKey: no hotel and the resort's names are the same hotel", () => {
+    expect(hotelKey(null, RESORT)).toBe("");
+    expect(hotelKey(" fortune beach resort,  ECR chennai ", RESORT)).toBe("");
+    expect(hotelKey("Partner  Hotel", RESORT)).toBe("partner hotel");
+  });
+  it("partyInfoFrom: most common spelling and hotel per party", () => {
+    expect(
+      partyInfoFrom([
+        { partyName: "The Iyers", hotelName: "Partner Hotel" },
+        { partyName: "the  iyers", hotelName: null },
+        { partyName: "The Iyers", hotelName: "Partner Hotel" },
+        { partyName: null, hotelName: "X" },
+      ]),
+    ).toEqual({ "the iyers": { name: "The Iyers", hotelName: "Partner Hotel" } });
+  });
+
+  it("the same number at the same hotel links (case / space-insensitive); each side sees the other", () => {
+    const { shares, list } = linkPartyRooms(
+      {
+        "swaminathan family": [room({ roomNumber: "212", occupants: "Parents", people: 2 }), room({ roomNumber: "214A", occupants: "Swaminathan", people: 1 })],
+        "the karthiks": [room({ roomNumber: " 214 a", occupants: "Karthik", people: 1, extraBed: true })],
+      },
+      parties,
+      RESORT,
+    );
+    expect(shares["swaminathan family"][0]).toEqual([]);
+    expect(shares["swaminathan family"][1]).toEqual([{ partyKey: "the karthiks", partyName: "The Karthiks", roomIndex: 0, occupants: "Karthik", people: 1 }]);
+    expect(ids(shares["the karthiks"][0])).toEqual(["swaminathan family#1"]);
+    expect(shareText(shares["the karthiks"][0])).toBe("Swaminathan (Swaminathan family)");
+    expect(list.map((l) => [l.roomNumber, l.entries.length, l.people])).toEqual([
+      ["212", 1, 2],
+      ["214A", 2, 2],
+    ]);
+    expect(list[1].entries[1]).toMatchObject({ partyName: "The Karthiks", extraBed: true });
+  });
+
+  it("a different hotel doesn't link; the party's hotel counts; the resort's name = no hotel", () => {
+    const { shares } = linkPartyRooms(
+      {
+        "swaminathan family": [room({ roomNumber: "214" }), room({ roomNumber: "300", hotelName: "Fortune Beach Resort, ECR Chennai" })],
+        "the karthiks": [room({ roomNumber: "214", hotelName: "Partner Hotel" }), room({ roomNumber: "300" })],
+        "the iyers": [room({ roomNumber: "214" })], // at Partner Hotel (the party's hotel)
+      },
+      parties,
+      RESORT,
+    );
+    expect(shares["swaminathan family"][0]).toEqual([]);
+    expect(ids(shares["the karthiks"][0])).toEqual(["the iyers#0"]);
+    expect(ids(shares["swaminathan family"][1])).toEqual(["the karthiks#1"]);
+  });
+
+  it("blank room numbers never link, a party never shares with itself, unknown (renamed) parties are left out", () => {
+    const { shares, list } = linkPartyRooms(
+      {
+        "swaminathan family": [room({ occupants: "A" }), room({ roomNumber: "5" }), room({ roomNumber: "5" })],
+        "the karthiks": [room({ occupants: "B" })],
+        "renamed party": [room({ roomNumber: "5" })],
+      },
+      parties,
+      RESORT,
+    );
+    expect(shares["swaminathan family"]).toEqual([[], [], []]);
+    expect(shares["the karthiks"]).toEqual([[]]);
+    expect(shares["renamed party"]).toBeUndefined();
+    expect(list.map((l) => [l.roomNumber, l.entries.map((e) => e.partyName)])).toEqual([
+      ["5", ["Swaminathan family", "Swaminathan family"]],
+      [null, ["Swaminathan family"]],
+      [null, ["The Karthiks"]],
+    ]);
+  });
+
+  it("room list: the resort first in natural room-number order, other hotels after; three parties in one room", () => {
+    const { list, shares } = linkPartyRooms(
+      {
+        "swaminathan family": [room({ roomNumber: "10" }), room({ roomNumber: "9" })],
+        "the karthiks": [room({ roomNumber: "10", occupants: "Karthik" }), room({ roomNumber: "1", hotelName: "Partner Hotel" })],
+        "the iyers": [room({ roomNumber: "10", hotelName: "Fortune Beach Resort, ECR Chennai", occupants: "Ravi" })],
+      },
+      parties,
+      RESORT,
+    );
+    expect(list.map((l) => [l.roomNumber, l.hotelName])).toEqual([
+      ["9", null],
+      ["10", null],
+      ["1", "Partner Hotel"],
+    ]);
+    expect(shareText(shares["swaminathan family"][0])).toBe("Ravi (The Iyers); Karthik (The Karthiks)");
   });
 });

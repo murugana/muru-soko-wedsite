@@ -103,6 +103,8 @@ export interface UiCopy {
     /** Marks the guest's own room. */
     yourRoom: string;
     extraBed: string;
+    /** A room shared with another party's guests: `{who}` = "Karthik (The Karthik family)". */
+    sharingWith: string;
     /** Card heading when the party has rooms but no hotel is set yet. */
     noHotel: string;
     /** Party row's adults / kids ("The Sharma family · 4 people · 2 adults, 2 kids"); `{n}` = the number, partySplit

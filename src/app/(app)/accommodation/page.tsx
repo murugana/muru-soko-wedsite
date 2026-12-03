@@ -3,9 +3,9 @@ import { OrnamentRule } from "@/components/ornaments";
 import { partyLabel, peopleLabel } from "@/lib/arrival";
 import { getSite, getUi } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
-import { fill, ownRoomIndex } from "@/lib/party-rooms";
+import { fill, ownRoomIndex, shareText } from "@/lib/party-rooms";
 import { requireGuest } from "@/lib/session";
-import { getPartyRooms } from "@/server/party-rooms";
+import { getPartyRooms, getRoomShares } from "@/server/party-rooms";
 
 export const generateMetadata = () => pageMetadata("accommodation");
 
@@ -21,7 +21,9 @@ export default async function AccommodationPage() {
   const [page, site, ui, guest] = await Promise.all([loadPage("accommodation"), getSite(), getUi(), requireGuest()]);
   const a = guest.accommodation;
   // Several rooms for the party (party rooms); none → the guest's own room fields, as before.
-  const rooms = await getPartyRooms(guest.partyName);
+  // Shared rooms: per room, other parties' entries with the same room number at the same hotel (only their
+  // "who's in it" + party name are shown).
+  const [rooms, shares] = await Promise.all([getPartyRooms(guest.partyName), getRoomShares(guest.partyName)]);
   const own = ownRoomIndex(rooms, guest);
   const copy = ui.accommodation;
   const checkOut = formatDate(a.checkOut);
@@ -65,6 +67,7 @@ export default async function AccommodationPage() {
                 {isOwn ? <span className="chip">{copy.yourRoom}</span> : null}
               </p>
               {r.occupants ? <p>{r.occupants}</p> : null}
+              {shares[i]?.length ? <p data-testid="room-shared">{fill(copy.sharingWith, { who: shareText(shares[i]) })}</p> : null}
               {details ? <p className="text-ink-soft">{details}</p> : null}
               {otherHotel ? <p className="text-ink-soft">{otherHotel}</p> : null}
               {dates[0] || dates[1] ? <p className="text-ink-soft">{[dates[0], dates[1]].map((d) => d ?? "…").join(" – ")}</p> : null}

@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
-import { EMPTY_ROOM_FORM, formToRooms, roomSummary, roomToForm, type RoomFormValues } from "@/lib/party-rooms";
-import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse } from "@/lib/types";
+import { peopleLabel } from "@/lib/arrival";
+import { EMPTY_ROOM_FORM, formToRooms, roomSummary, roomToForm, shareText, type RoomFormValues } from "@/lib/party-rooms";
+import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
 
 /** POST the party rooms procedure for one party. `data` is the procedure's response (also on 400). */
 export async function callPartyRooms(
@@ -30,9 +31,21 @@ const ACTION_LABEL = { add: "New", update: "Changed", remove: "Removed", unchang
 /**
  * Rooms of one party in the admin "By party" view: the list (or the members' own room numbers while the party has no
  * rooms) and an editor — add / edit / remove rooms → "Preview changes" (dry run) → "Save rooms" (only after a clean
- * preview; any edit drops it). Everything goes through POST /api/admin/parties/rooms.
+ * preview; any edit drops it). Everything goes through POST /api/admin/parties/rooms. A room another party also uses
+ * (same number, same hotel) says "Shared with …".
  */
-export function PartyRooms({ partyName, rooms, members }: { partyName: string; rooms: PartyRoom[]; members: GuestRecord[] }) {
+export function PartyRooms({
+  partyName,
+  rooms,
+  members,
+  shares = [],
+}: {
+  partyName: string;
+  rooms: PartyRoom[];
+  members: GuestRecord[];
+  /** Per room: other parties' entries in the same room. */
+  shares?: RoomShare[][];
+}) {
   const [editing, setEditing] = useState(false);
   const fallback = members.filter((m) => m.accommodation.roomNumber).map((m) => `${m.accommodation.roomNumber} (${m.firstName})`);
   return (
@@ -50,6 +63,12 @@ export function PartyRooms({ partyName, rooms, members }: { partyName: string; r
           {rooms.map((r, i) => (
             <li key={i} data-testid="party-room-line">
               {roomSummary(r)}
+              {shares[i]?.length ? (
+                <span className="text-ink-soft" data-testid="party-room-shared">
+                  {" "}
+                  · <span className="chip align-middle">Shared</span> with {shareText(shares[i])}
+                </span>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -177,6 +196,11 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               {input(i, "checkOut", "Check-out (if different)", { type: "date" })}
             </div>
             {input(i, "notes", "Notes")}
+            {result?.warnings?.[`rooms.${i}.roomNumber`] ? (
+              <p className="text-ink-soft italic" data-testid="party-room-warning">
+                {result.warnings[`rooms.${i}.roomNumber`]}
+              </p>
+            ) : null}
             <div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => edit(rows.filter((__, j) => j !== i))}>
                 Remove room {i + 1}
@@ -220,5 +244,48 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Admin "Room list": every room across parties, by hotel (the resort first) and room number, with each party's entry
+ * in it — to finalise the room list. Rooms without a number come last, one line per entry. `query` (the guest search)
+ * narrows it to lines whose room number, party or "who's in it" contain the text.
+ */
+export function RoomList({ list, query = "" }: { list: RoomListEntry[]; query?: string }) {
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? list.filter((l) => [l.roomNumber, l.hotelName, ...l.entries.flatMap((e) => [e.partyName, e.occupants])].some((t) => t && t.toLowerCase().includes(q)))
+    : list;
+  return (
+    <ul className="card divide-y divide-[var(--line-soft)] text-sm" aria-label="Room list">
+      {shown.length === 0 ? <li className="p-5 text-ink-soft italic">{q ? "No rooms match." : "No party rooms yet."}</li> : null}
+      {shown.map((l) => {
+        const parties = new Set(l.entries.map((e) => e.partyKey)).size;
+        return (
+          <li
+            key={`${l.hotelName ?? ""}|${l.roomNumber ?? ""}|${l.entries[0].partyKey}|${l.entries[0].roomIndex}`}
+            className="grid gap-1 p-4"
+            data-testid="room-list-row"
+            data-room-number={l.roomNumber ?? ""}
+            data-shared={parties > 1 ? "true" : undefined}
+          >
+            <p className="flex flex-wrap items-center gap-2 text-base">
+              <span className={l.roomNumber ? "tabular-nums" : "italic"}>
+                {[l.roomNumber ? `Room ${l.roomNumber}` : "Room to be assigned", l.hotelName, l.people ? peopleLabel(l.people) : null].filter(Boolean).join(" · ")}
+              </span>
+              {parties > 1 ? <span className="chip"> Shared</span> : null}
+            </p>
+            <ul className="grid gap-0.5 text-ink-soft">
+              {l.entries.map((e) => (
+                <li key={`${e.partyKey}|${e.roomIndex}`} data-testid="room-list-entry">
+                  {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "extra bed" : null].filter(Boolean).join(" · ")}
+                </li>
+              ))}
+            </ul>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

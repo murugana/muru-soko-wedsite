@@ -144,3 +144,94 @@ describe("party rooms in the admin By party view", () => {
     expect(await within(form).findByRole("alert")).toHaveTextContent('No guest is in a party called "X"');
   });
 });
+
+describe("shared rooms in the admin", () => {
+  const IYER_ROOM: PartyRoom = { ...ROOM, occupants: "Asha", people: 1, extraBed: false };
+  const roomLinks = {
+    shares: {
+      "the sharma family": [[{ partyKey: "the iyers", partyName: "The Iyers", roomIndex: 0, occupants: "Asha", people: 1 }]],
+      "the iyers": [[{ partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 0, occupants: "Ram, Priya + 2 kids", people: 4 }]],
+    },
+    list: [
+      {
+        roomNumber: "214",
+        hotelName: null,
+        people: 5,
+        entries: [
+          { partyKey: "the iyers", partyName: "The Iyers", roomIndex: 0, occupants: "Asha", people: 1, extraBed: false },
+          { partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 0, occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true },
+        ],
+      },
+      { roomNumber: "9", hotelName: "Partner Hotel", people: 2, entries: [{ partyKey: "the iyers", partyName: "The Iyers", roomIndex: 1, occupants: null, people: 2, extraBed: false }] },
+      { roomNumber: null, hotelName: null, people: 0, entries: [{ partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 1, occupants: "Parents", people: null, extraBed: false }] },
+    ],
+  };
+  const renderList = () => {
+    const user = userEvent.setup();
+    render(<GuestList guests={GUESTS} timeZone={TZ} partyRooms={{ "the sharma family": [ROOM], "the iyers": [IYER_ROOM] }} roomLinks={roomLinks} />);
+    return user;
+  };
+
+  it("By party: each side's room line says who it is shared with", async () => {
+    const user = renderList();
+    await user.click(screen.getByRole("button", { name: "By party" }));
+    const card = (name: string) => screen.getAllByTestId("party-group").find((c) => c.getAttribute("data-party") === name)!;
+    expect(within(card("The Sharma family")).getByTestId("party-room-line")).toHaveTextContent(
+      "Room 214 · Ram, Priya + 2 kids · 4 people · extra bed · Shared with Asha (The Iyers)",
+    );
+    expect(within(card("The Iyers")).getByTestId("party-room-shared")).toHaveTextContent("Shared with Ram, Priya + 2 kids (The Sharma family)");
+  });
+
+  it("the editor's preview shows the procedure's shared-room note (informational: Save stays enabled)", async () => {
+    const user = renderList();
+    await user.click(screen.getByRole("button", { name: "By party" }));
+    const iyers = screen.getAllByTestId("party-group").find((c) => c.getAttribute("data-party") === "The Iyers")!;
+    await user.click(within(iyers).getByRole("button", { name: "Edit rooms of The Iyers" }));
+    const form = within(iyers).getByTestId("party-rooms-form");
+    await waitFor(() => expect(form).toHaveAttribute("data-hydrated", "true"));
+    await user.clear(within(form).getByLabelText("Room 1 · People"));
+    await user.type(within(form).getByLabelText("Room 1 · People"), "2");
+    const note = "Room 214 is also used by Ram, Priya + 2 kids (The Sharma family): both parties will see they share it.";
+    fetchMock.mockResolvedValueOnce(
+      json(
+        response({
+          results: [
+            {
+              index: 0,
+              action: "update",
+              party: { name: "The Iyers", key: "the iyers", members: [] },
+              rooms: [{ index: 0, action: "update", from: IYER_ROOM, to: { ...IYER_ROOM, people: 2 }, changes: { people: { from: 1, to: 2 } } }],
+              warnings: { "rooms.0.roomNumber": note },
+            },
+          ],
+        }),
+      ),
+    );
+    await user.click(within(form).getByRole("button", { name: "Preview changes" }));
+    expect(await within(form).findByTestId("party-room-warning")).toHaveTextContent(note);
+    expect(within(form).queryByRole("alert")).toBeNull();
+    expect(within(form).getByRole("button", { name: "Save rooms" })).toBeEnabled();
+  });
+
+  it("Room list: every room across parties with its occupants, shared rooms marked; the search narrows it", async () => {
+    const user = renderList();
+    await user.click(screen.getByRole("button", { name: "Room list" }));
+    const rows = within(screen.getByRole("list", { name: "Room list" })).getAllByTestId("room-list-row");
+    expect(rows.map((r) => r.getAttribute("data-room-number"))).toEqual(["214", "9", ""]);
+    expect(rows[0]).toHaveAttribute("data-shared", "true");
+    expect(rows[0]).toHaveTextContent("Room 214 · 5 people Shared");
+    expect(within(rows[0]).getAllByTestId("room-list-entry").map((e) => e.textContent)).toEqual([
+      "Asha · The Iyers · 1 person",
+      "Ram, Priya + 2 kids · The Sharma family · 4 people · extra bed",
+    ]);
+    expect(rows[1]).not.toHaveAttribute("data-shared");
+    expect(rows[1]).toHaveTextContent("Room 9 · Partner Hotel · 2 people");
+    expect(rows[2]).toHaveTextContent("Room to be assigned");
+
+    await user.type(screen.getByPlaceholderText("Search guests"), "parents");
+    expect(within(screen.getByRole("list", { name: "Room list" })).getAllByTestId("room-list-row").map((r) => r.getAttribute("data-room-number"))).toEqual([""]);
+    await user.clear(screen.getByPlaceholderText("Search guests"));
+    await user.type(screen.getByPlaceholderText("Search guests"), "nobody");
+    expect(screen.getByText("No rooms match.")).toBeInTheDocument();
+  });
+});
