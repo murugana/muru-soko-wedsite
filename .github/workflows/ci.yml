@@ -1,9 +1,12 @@
 name: CI
 
+# Pull requests only (not every push as well), and not for docs-only changes: on a private repo every minute counts
+# against the 2,000/month free Actions minutes. Merges to main are already tested by their PR.
 on:
-  push:
-    branches: ["**"]
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -7,9 +7,10 @@
 # schedule is limited to wedding week (Dec 7-11, UTC) — about 1,440 minutes. Widen it if events move.
 name: Event reminders
 
+# The schedule is OFF: reminders are triggered every 5 minutes by an external cron-job.org job instead, which
+# costs no Actions minutes (a scheduled run here bills a full minute each time — ~1,440 for wedding week, more than
+# is left of the free 2,000/month). Kept as a manual backup: Actions → Event reminders → Run workflow.
 on:
-  schedule:
-    - cron: "*/5 * 7-11 12 *"
   workflow_dispatch:
 
 concurrency:
