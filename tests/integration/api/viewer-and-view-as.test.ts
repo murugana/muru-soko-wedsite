@@ -37,10 +37,12 @@ describe("viewer role (sees admin, can't change anything)", () => {
     expect((await res.json()).guest).toMatchObject({ role: "viewer" });
   });
 
-  it("can read every admin list", async () => {
+  it("can read every admin list except guest details", async () => {
+    // Guest details (phones, logins, invitations) are admins-only: a viewer could act on them.
+    expect((await listGuests(req("GET", "/api/admin/guests", { cookie: viewer }))).status).toBe(403);
+    expect((await listGuests(req("GET", "/api/admin/guests", { cookie: admin }))).status).toBe(200);
     for (const [name, handler] of [
       ["events", listEvents],
-      ["guests", listGuests],
       ["hotels", listHotels],
       ["notifications", listNotifications],
       ["party rooms", getPartyRooms],

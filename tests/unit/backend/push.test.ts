@@ -90,16 +90,16 @@ describe("push sender (mocked web-push)", () => {
     expect(rows[0].guestId).toBe(b.id);
   });
 
-  it("event pushes reach whoever can see the event: `all`, matching effective invitations, admins", async () => {
+  it("event pushes reach whoever can see the event: matching effective invitations, admins", async () => {
     const meh = await addGuest("Meh", ["mehendi"]);
     const both = await addGuest("Both", ["mehendi", "marriage"]);
     const none = await addGuest("None", []);
-    const all = await addGuest("All", ["all"]);
+    const all = await addGuest("All", ["all"]); // a leftover retired "all" = every invitation
     await addGuest("Mixer", ["social-mixer"]);
     const db = await getDb();
     const rows = await db.select().from(guests);
     const admins = rows.filter((g) => g.role === "admin").map((g) => g.id);
-    const testGuest = rows.find((g) => g.lastName === "Guest")!; // seeded test account: ["all"]
+    const testGuest = rows.find((g) => g.lastName === "Guest")!; // seeded test account: every invitation
     expect(new Set(await guestIdsForEvent(["mehendi"]))).toEqual(new Set([meh.id, both.id, all.id, testGuest.id, ...admins]));
     // No invitation → reception only.
     expect(new Set(await guestIdsForEvent(["reception"]))).toEqual(new Set([none.id, all.id, testGuest.id, ...admins]));
@@ -107,11 +107,15 @@ describe("push sender (mocked web-push)", () => {
 
   it("notification pushes reach guests holding a chosen key exactly (`none` = no invitation) + admins", async () => {
     const meh = await addGuest("Meh", ["mehendi"]);
-    await addGuest("All", ["all"]);
+    const wed = await addGuest("Wed", ["marriage"]);
     const none = await addGuest("None", []);
     const db = await getDb();
-    const admins = (await db.select().from(guests)).filter((g) => g.role === "admin").map((g) => g.id);
-    expect(new Set(await guestIdsForInvitations(["mehendi"]))).toEqual(new Set([meh.id, ...admins]));
+    const rows = await db.select().from(guests);
+    const admins = rows.filter((g) => g.role === "admin").map((g) => g.id);
+    // Everyone else holding "mehendi" (the seeded test Guest holds every invitation).
+    const others = rows.filter((g) => g.role !== "admin" && g.id !== meh.id && g.invitations.includes("mehendi")).map((g) => g.id);
+    expect(new Set(await guestIdsForInvitations(["mehendi"]))).toEqual(new Set([meh.id, ...others, ...admins]));
+    expect(await guestIdsForInvitations(["mehendi"])).not.toContain(wed.id);
     expect(new Set(await guestIdsForInvitations(["none"]))).toEqual(new Set([none.id, ...admins]));
   });
 });

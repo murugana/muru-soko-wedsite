@@ -8,10 +8,10 @@ import { normalizeLastName, phoneLast4, slugify } from "../normalize";
 
 type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-/** The always-present test accounts (log in with last name + "0000"). Both are invited to everything (`all`). */
+/** The always-present test accounts (log in with last name + "0000"). Both hold every invitation. */
 export const TEST_ACCOUNTS = [
-  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2, invitations: ["all"] },
-  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1, invitations: ["all"] },
+  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
+  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
 ];
 
 /** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size and

@@ -99,6 +99,13 @@
       "when": 1796500000000,
       "tag": "0013_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0014_retire_all_invitation",
+      "breakpoints": true
     }
   ]
 }

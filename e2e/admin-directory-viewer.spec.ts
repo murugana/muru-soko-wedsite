@@ -44,11 +44,11 @@ test.describe("directory, viewer role, view as guest", () => {
     await expect(page.getByTestId("admin-event-form")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Guests" }).click();
-    await expect(page.getByLabel("Guest list")).toBeVisible();
+    // Guest details (phones, logins, invitations) are admins-only: no Guests tab, and the API refuses the list.
+    await expect(page.getByRole("tab", { name: "Guests" })).toHaveCount(0);
+    await expect(page.getByLabel("Guest list")).toHaveCount(0);
     await expect(page.getByTestId("admin-guest-form")).toHaveCount(0);
-    await expect(page.getByTestId("admin-guest-table")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+    expect((await page.request.get("/api/admin/guests")).status()).toBe(403);
     await page.getByRole("tab", { name: "Notify" }).click();
     await expect(page.getByTestId("admin-notify-form")).toHaveCount(0);
     await expect(page.getByTestId("admin-notifications")).toBeVisible();

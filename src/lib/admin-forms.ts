@@ -37,7 +37,7 @@ export interface EventFormValues {
   startsAtLocal: string;
   endsAtLocal: string;
   dressCode: string;
-  /** Invitation keys whose holders see the event (at least one; `all` holders always do). */
+  /** Invitation keys whose holders see the event (at least one). */
   audience: string[];
   /** "" = none, otherwise minutes */
   reminderMinutesBefore: string;
@@ -175,7 +175,7 @@ export function notifyReach(options: InvitationOptions, selection: readonly stri
   return options.groups.reduce((n, grp) => (inNotificationAudience(grp.keys, selection) ? n + grp.count : n), 0);
 }
 
-/** Guests who can see an event for `audience` (`all` holders, and guests with no invitation count as reception). */
+/** Guests who can see an event for `audience` (guests with no invitation count as reception). */
 export function eventReach(options: InvitationOptions, audience: readonly string[]): number {
   if (audience.length === 0) return 0;
   return options.groups.reduce((n, grp) => (canSeeEvent({ role: "guest", invitations: grp.keys }, audience) ? n + grp.count : n), 0);

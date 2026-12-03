@@ -6,7 +6,6 @@ import { MAX_PARTY_PEOPLE } from "@/lib/party-counts";
 import siteJson from "../../content/site.json";
 import {
   ADMIN_TEST_AUDIENCE,
-  ALL_INVITATION,
   EVENT_INVITATION_KEYS,
   INVITATION_KEYS,
   normalizeInvitations,
@@ -41,8 +40,8 @@ const invitationList = z
 
 export const EVENT_AUDIENCE_REQUIRED = "Choose at least one invitation";
 /**
- * An event's audience: at least one invitation key (no implicit "everyone"). `all` is implicit — its holders see every
- * event — so it isn't accepted here. `admin-test` (admin Test tab events, admins only) is allowed too.
+ * An event's audience: at least one invitation key (no implicit "everyone"). `admin-test` (admin Test tab events,
+ * admins only) is allowed too.
  */
 const eventAudience = z
   .array(z.string({ message: "Each invitation must be text" }).trim().min(1).max(50), { message: "Audience must be a list of invitation keys" })
@@ -50,8 +49,6 @@ const eventAudience = z
   .transform((keys) => normalizeInvitations(keys))
   .superRefine((keys, ctx) => {
     if (keys.length === 0) return void ctx.addIssue({ code: "custom", message: EVENT_AUDIENCE_REQUIRED });
-    if (keys.includes(ALL_INVITATION))
-      return void ctx.addIssue({ code: "custom", message: "Guests invited to “all” see every event already — choose the other invitations" });
     const unknown = keys.filter((k) => !EVENT_INVITATION_KEYS.includes(k) && k !== ADMIN_TEST_AUDIENCE);
     if (unknown.length) ctx.addIssue({ code: "custom", message: unknownInvitationMessage(unknown, EVENT_INVITATION_KEYS) });
   });

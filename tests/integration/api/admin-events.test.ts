@@ -57,7 +57,7 @@ describe("admin events API", () => {
     expect((await bad.json()).issues.endsAt).toBeTruthy();
   });
 
-  it("an event needs at least one invitation from the list (no implicit everyone, no `all`)", async () => {
+  it("an event needs at least one invitation from the list (no implicit everyone)", async () => {
     const issue = async (body: Record<string, unknown>) => {
       const res = await create(req("POST", "/x", { cookie: admin, body: eventBody(body) }));
       expect(res.status).toBe(400);
@@ -70,7 +70,10 @@ describe("admin events API", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).issues.audience).toBeTruthy();
     expect(await issue({ audience: ["family"] })).toBe("Unknown invitation “family”. Use one of: marriage, reception, resort-events, social-mixer, mehendi");
-    expect(await issue({ audience: ["all"] })).toMatch(/“all” see every event already/);
+    // A leftover retired "all" is read as every invitation.
+    const everyone = await (await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Everyone", audience: ["all"] }) }))).json();
+    expect(everyone.event.audience).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
+    expect((await del(req("DELETE", "/x", { cookie: admin }), ctx(everyone.event.id))).status).toBe(204);
     const { event } = await (await create(req("POST", "/x", { cookie: admin, body: eventBody({ title: "Valid", audience: ["Mehendi", "mehendi"] }) }))).json();
     expect(event.audience).toEqual(["mehendi"]);
     const p = await patch(req("PATCH", "/x", { cookie: admin, body: { audience: [] } }), ctx(event.id));
@@ -99,7 +102,7 @@ describe("admin events API", () => {
     const starts = all.map((e: { startsAt: string }) => e.startsAt);
     expect([...starts].sort()).toEqual(starts);
 
-    // a Mehendi invitee sees it (legacy field name `tags` still accepted), and so does the seeded Guest ("all")
+    // a Mehendi invitee sees it (legacy field name `tags` still accepted), and so does the seeded Guest (every invitation)
     const fam = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "F", lastName: "Fam", phone: "555-4321", tags: ["mehendi"] } }));
     expect(fam.status).toBe(201);
     const famCookie = await loginAs("Fam", "4321");

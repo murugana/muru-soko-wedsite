@@ -155,7 +155,8 @@ test.describe("admin events (UI)", () => {
 
   test("visibility matrix: each invitation sees its seeded events; none → reception only; several combine", async ({ page, baseURL, makeGuest }, testInfo) => {
     const cases: [string[], string[]][] = [
-      [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
+      [["marriage", "reception", "resort-events", "social-mixer", "mehendi"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
+      [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]], // retired "all" = every invitation
       [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
       [["reception"], ["reception"]],
       [[], ["reception"]],
@@ -168,7 +169,7 @@ test.describe("admin events (UI)", () => {
       const g = await makeGuest({ invitations });
       const c = await apiClient(baseURL!, testInfo, g.lastName, g.last4);
       const slugs = ((await (await c.get("/api/events")).json()).events as { slug: string }[]).map((e) => e.slug);
-      // Only the seeded events: other tests' events (social-mixer) may be visible to "all" / "social-mixer" guests.
+      // Only the seeded events: other tests' events (social-mixer) may be visible to "social-mixer" guests.
       expect(slugs.filter((s) => SEED_SLUGS.includes(s)), JSON.stringify(invitations)).toEqual(expected);
       await c.dispose();
     }

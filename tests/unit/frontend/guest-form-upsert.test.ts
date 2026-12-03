@@ -36,7 +36,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
   it("invitations: no invitation is left out when adding; editing them sends the new list (in list order)", () => {
     expect(buildGuestUpsert({ ...filled, invitations: [] }).item).not.toHaveProperty("invitations");
     const original = { id: "g1", values: filled };
-    expect(buildGuestUpsert({ ...filled, invitations: ["all"] }, original).item).toEqual({ id: "g1", invitations: ["all"] });
+    expect(buildGuestUpsert({ ...filled, invitations: ["mehendi"] }, original).item).toEqual({ id: "g1", invitations: ["mehendi"] });
     expect(buildGuestUpsert({ ...filled, invitations: [] }, original).item).toEqual({ id: "g1", invitations: [] });
   });
 

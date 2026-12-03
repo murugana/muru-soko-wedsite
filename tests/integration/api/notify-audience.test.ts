@@ -12,12 +12,12 @@ import { ctx, loginAs, req } from "./_helpers";
 const sub = (name: string) => ({ subscription: { endpoint: `https://push.example/${name}`, expirationTime: null, keys: { p256dh: "p", auth: "a" } } });
 
 /**
- * Admin → Notify sends to a chosen set of invitations, matched EXACTLY on guests' own keys (no implicit `all` or
+ * Admin → Notify sends to a chosen set of invitations, matched EXACTLY on guests' own keys (no implicit
  * reception), with `none` for guests without an invitation. There is no "everyone": an empty audience is a 400.
  */
 describe("notify by invitation (exact match)", () => {
   let admin: string;
-  let seededGuest: string; // test account: "all"
+  let seededGuest: string; // test account: every invitation
   let mehendi: string; // mehendi + marriage
   let wedding: string; // marriage only
   let plain: string; // no invitation
@@ -58,28 +58,26 @@ describe("notify by invitation (exact match)", () => {
   beforeEach(() => sender.mockClear());
   afterAll(() => setPushSender(null));
 
-  it("reaches only guests holding the invitation (+ admins) — not guests invited to `all`", async () => {
+  it("reaches only guests holding the invitation (+ admins)", async () => {
     const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Mehendi at 4", body: "On the lawn", audience: ["MEHENDI"] } }));
     expect(res.status).toBe(200);
     const { notification } = await res.json();
-    expect(notification).toMatchObject({ kind: "broadcast", title: "Mehendi at 4", recipients: 2, audience: ["mehendi"] });
-    expect(endpoints()).toEqual(["admin", "mehendi"]);
+    expect(notification).toMatchObject({ kind: "broadcast", title: "Mehendi at 4", recipients: 3, audience: ["mehendi"] });
+    expect(endpoints()).toEqual(["admin", "guest", "mehendi"]);
 
-    expect(await titles(mehendi)).toContain("Mehendi at 4");
-    expect(await titles(admin)).toContain("Mehendi at 4");
-    for (const c of [wedding, plain, seededGuest]) expect(await titles(c)).not.toContain("Mehendi at 4");
+    for (const c of [mehendi, admin, seededGuest]) expect(await titles(c)).toContain("Mehendi at 4");
+    for (const c of [wedding, plain]) expect(await titles(c)).not.toContain("Mehendi at 4");
   });
 
   it("several invitations reach the union, each guest once", async () => {
     const res = await notify(req("POST", "/x", { cookie: admin, body: { title: "Wedding photo", body: "Bring everyone", audience: ["marriage", "mehendi"] } }));
-    expect((await res.json()).notification.recipients).toBe(3);
-    expect(endpoints()).toEqual(["admin", "mehendi", "wedding"]);
+    expect((await res.json()).notification.recipients).toBe(4);
+    expect(endpoints()).toEqual(["admin", "guest", "mehendi", "wedding"]);
     expect(await titles(wedding)).toContain("Wedding photo");
     expect(await titles(plain)).not.toContain("Wedding photo");
-    expect(await titles(seededGuest)).not.toContain("Wedding photo");
   });
 
-  it("“none” reaches guests with no invitation set; `all` reaches only guests holding `all`", async () => {
+  it("“none” reaches guests with no invitation set; a leftover `all` means every invitation (not “none”)", async () => {
     await notify(req("POST", "/x", { cookie: admin, body: { title: "Reception only", body: "Hi", audience: ["none"] } }));
     expect(endpoints()).toEqual(["admin", "plain"]);
     expect(await titles(plain)).toContain("Reception only");
@@ -87,10 +85,10 @@ describe("notify by invitation (exact match)", () => {
     sender.mockClear();
     // `reception` is an exact key: the plain guest (no invitation) is NOT in it.
     await notify(req("POST", "/x", { cookie: admin, body: { title: "Reception key", body: "Hi", audience: ["reception"] } }));
-    expect(endpoints()).toEqual(["admin"]);
+    expect(endpoints()).toEqual(["admin", "guest"]);
     sender.mockClear();
     await notify(req("POST", "/x", { cookie: admin, body: { title: "Everything", body: "Hi", audience: ["all"] } }));
-    expect(endpoints()).toEqual(["admin", "guest"]);
+    expect(endpoints()).toEqual(["admin", "guest", "mehendi", "wedding"]);
     expect(await titles(seededGuest)).toContain("Everything");
   });
 
@@ -126,7 +124,7 @@ describe("notify by invitation (exact match)", () => {
     expect((await bad(["x".repeat(51)])).issues?.["audience.0"]).toBeTruthy();
     expect((await bad(Array.from({ length: 51 }, (_, i) => `t${i}`))).issues?.audience).toBeTruthy();
     const unknown = await bad(["mehendi", "family"]);
-    expect(unknown.issues?.audience).toBe("Unknown invitation “family”. Use one of: all, marriage, reception, resort-events, social-mixer, mehendi, none");
+    expect(unknown.issues?.audience).toBe("Unknown invitation “family”. Use one of: marriage, reception, resort-events, social-mixer, mehendi, none");
     expect(sender).not.toHaveBeenCalled();
     // Nothing was recorded for the rejected sends.
     expect(await titles(admin)).not.toContain("x");

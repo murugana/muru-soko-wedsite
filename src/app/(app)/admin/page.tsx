@@ -167,6 +167,10 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+            // Guest details (phones, logins, invitations, edits) are for admins only — never viewers.
+            ...(readOnly
+              ? []
+              : [
             {
               id: "guests",
               label: "Guests",
@@ -192,6 +196,7 @@ export default async function AdminPage() {
                 </div>
               ),
             },
+                ]),
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
             { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} parties={roomParties} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },

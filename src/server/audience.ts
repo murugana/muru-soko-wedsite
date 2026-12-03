@@ -10,7 +10,7 @@ export interface AudienceGuest {
   invitations: readonly string[];
 }
 
-/** Event visibility: admins see everything; guests with `all`, or with an effective invitation in the audience. */
+/** Event visibility: admins see everything; guests with an effective invitation in the audience. */
 export function eventVisibleTo(audience: readonly string[], guest: AudienceGuest): boolean {
   return canSeeEvent(guest, audience);
 }
