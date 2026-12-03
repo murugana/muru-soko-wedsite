@@ -86,6 +86,8 @@ export const guests = pgTable(
   },
   (t) => [
     uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4),
+    // Login looks guests up by phone ending alone and matches last-name parts in code (drizzle/0011).
+    index("guests_phone_last4_idx").on(t.phoneLast4),
     check("guests_party_adults_check", sql`${t.partyAdults} >= 0`),
     check("guests_party_kids_check", sql`${t.partyKids} >= 0`),
   ],

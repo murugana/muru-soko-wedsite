@@ -12,7 +12,7 @@ import { toGuestProfile } from "./mappers";
 import { getHotelByName } from "./hotels";
 import { cached } from "./cache";
 import { errorResponse } from "./http";
-import { digitsOnly, normalizeLastName } from "./normalize";
+import { digitsOnly, matchLastNameForLogin, normalizeLastName } from "./normalize";
 import { bearerToken, verifyApiToken } from "./api-tokens";
 
 export { normalizeLastName };
@@ -216,6 +216,25 @@ export type LoginResult =
 export const LOGIN_FAILED_MESSAGE =
   "We couldn't find a guest with that last name and phone number. Please check and try again.";
 
+/**
+ * Pick the guest a login refers to among the guests with the typed phone ending. A guest matches when the typed
+ * (normalised) last name equals their whole normalised last name, or one word / a contiguous run of words of it
+ * (two-part surnames: "Viswanathan Thattamparambil", "Thattamparambil" and "Viswanathan" all work). An exact
+ * whole-name match wins (the login key is unique, so there is at most one); otherwise exactly one partial match is
+ * needed. Several partial matches → "ambiguous": the caller fails the login without picking one.
+ */
+export function pickLoginGuest<T extends { lastName: string; lastNameNormalized: string }>(
+  typedNormalized: string,
+  candidates: T[],
+): { guest: T } | { guest: null; ambiguous: number } {
+  if (!typedNormalized) return { guest: null, ambiguous: 0 };
+  const exact = candidates.find((g) => g.lastNameNormalized === typedNormalized);
+  if (exact) return { guest: exact };
+  const partial = candidates.filter((g) => matchLastNameForLogin(typedNormalized, g.lastName) !== null);
+  if (partial.length === 1) return { guest: partial[0] };
+  return { guest: null, ambiguous: partial.length > 1 ? partial.length : 0 };
+}
+
 /** Verify credentials (rate limited per IP). Same response whether the name or the digits are wrong. */
 export async function login(lastName: string, phoneLast4Input: string, ip: string, now = new Date()): Promise<LoginResult> {
   if (await isRateLimited(ip, now)) {
@@ -224,14 +243,17 @@ export async function login(lastName: string, phoneLast4Input: string, ip: strin
   const norm = normalizeLastName(lastName);
   const digits = digitsOnly(phoneLast4Input);
   const db = await getDb();
-  const [row] =
-    norm && digits.length === 4
-      ? await db
-          .select()
-          .from(guests)
-          .where(and(eq(guests.lastNameNormalized, norm), eq(guests.phoneLast4, digits)))
-          .limit(1)
-      : [];
+  // Narrow by phone ending in SQL (index guests_phone_last4_idx, drizzle/0011: a handful of rows), match the name
+  // parts in code.
+  const candidates =
+    norm && digits.length === 4 ? await db.select().from(guests).where(eq(guests.phoneLast4, digits)) : [];
+  const picked = pickLoginGuest(norm, candidates);
+  if (!picked.guest && picked.ambiguous > 1) {
+    // Never tell the client that several guests match (that would leak who is on the list); the couple can fix it
+    // by asking the guest to type their full last name.
+    console.warn(`[login] ambiguous last name "${norm}" with phone ending ${digits}: ${picked.ambiguous} guests match`);
+  }
+  const row = picked.guest;
   await recordLoginAttempt(ip, norm, !!row, now);
   if (!row) return { ok: false, status: 401, error: LOGIN_FAILED_MESSAGE };
   await db.update(guests).set({ lastLoginAt: now }).where(eq(guests.id, row.id));

@@ -1,5 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLastName, parseTags, phoneLast4, slugify, uniqueSlug } from "@/server/normalize";
+import {
+  lastNameLoginForms,
+  lastNameWords,
+  matchLastNameForLogin,
+  normalizeLastName,
+  parseTags,
+  phoneLast4,
+  slugify,
+  uniqueSlug,
+} from "@/server/normalize";
+
+describe("last-name login forms (two-part surnames)", () => {
+  it("splits words on spaces and hyphens, normalising each; apostrophes and dots stay inside a word", () => {
+    expect(lastNameWords("Viswanathan Thattamparambil")).toEqual(["viswanathan", "thattamparambil"]);
+    expect(lastNameWords("  García-Márquez ")).toEqual(["garcia", "marquez"]);
+    expect(lastNameWords("Smith – Jones")).toEqual(["smith", "jones"]);
+    expect(lastNameWords("O'Brien   St. John")).toEqual(["obrien", "st", "john"]);
+    expect(lastNameWords("Guest")).toEqual(["guest"]);
+    expect(lastNameWords(" - ")).toEqual([]);
+  });
+
+  it("single-word surnames have exactly today's one form", () => {
+    expect([...lastNameLoginForms("Guest")]).toEqual(["guest"]);
+    expect([...lastNameLoginForms("O’Brien")]).toEqual(["obrien"]);
+  });
+
+  it("two words: the full name and each word", () => {
+    expect([...lastNameLoginForms("Viswanathan Thattamparambil")].sort()).toEqual(
+      ["thattamparambil", "viswanathan", "viswanathanthattamparambil"].sort(),
+    );
+  });
+
+  it("three words: every contiguous run, but not a non-contiguous pair", () => {
+    const forms = lastNameLoginForms("de la Cruz");
+    expect([...forms].sort()).toEqual(["cruz", "de", "dela", "delacruz", "la", "lacruz"].sort());
+    expect(forms.has("decruz")).toBe(false);
+  });
+
+  it.each([
+    ["Viswanathan Thattamparambil", "Viswanathan Thattamparambil", "exact"],
+    ["viswanathan-thattamparambil", "Viswanathan Thattamparambil", "exact"],
+    ["  VISWANATHANTHATTAMPARAMBIL ", "Viswanathan Thattamparambil", "exact"],
+    ["Thattamparambil", "Viswanathan Thattamparambil", "part"],
+    ["viswanathan", "Viswanathan Thattamparambil", "part"],
+    ["  Viswanathan  ", "Viswanathan Thattamparambil", "part"],
+    ["Marquez", "García-Márquez", "part"],
+    ["GARCIA", "García Márquez", "part"],
+    ["la cruz", "de la Cruz", "part"],
+    ["De La", "de la Cruz", "part"],
+    ["Guest", "Guest", "exact"],
+    ["Viswa", "Viswanathan Thattamparambil", null],
+    ["Thattam", "Viswanathan Thattamparambil", null],
+    ["Thattamparambil Viswanathan", "Viswanathan Thattamparambil", null],
+    ["de Cruz", "de la Cruz", null],
+    ["Gues", "Guest", null],
+    ["", "Guest", null],
+  ] as const)("typed %j vs %j → %s", (typed, stored, expected) => {
+    expect(matchLastNameForLogin(normalizeLastName(typed), stored)).toBe(expected);
+  });
+});
 
 describe("normalizeLastName", () => {
   it.each([
