@@ -4,6 +4,11 @@ summary: Shuttles, rides to the events and back to the airport.
 order: 6
 ---
 
+## Getting to the celebrations
+
+All the celebrations are at **Fortune Beach Resort, ECR Chennai**. Shuttles run from the partner hotels (below),
+and if you need to get there at other times, ride-hailing apps like **Uber** and **Ola** work well.
+
 ## Shuttles
 
 Complimentary shuttles run between partner hotels and the wedding venue before and after each event.

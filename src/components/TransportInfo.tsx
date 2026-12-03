@@ -91,8 +91,9 @@ export function TransportInline({
             <div className="mt-3">
               <CoordinatorActions coordinator={coordinator} />
             </div>
-          ) : (
-            <CoordinatorPending coordinator={coordinator} className="mt-1 text-sm" plain={Boolean(contactLabel)} />
+          ) : contactLabel ? null : (
+            // The plain "Questions? Contact us" variant (e.g. the Mehendi) shows no "details will be filled in later" line.
+            <CoordinatorPending coordinator={coordinator} className="mt-1 text-sm" />
           )}
         </div>
       </div>

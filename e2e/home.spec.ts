@@ -186,6 +186,10 @@ test.describe("home", () => {
     for (let i = 0; i < ALL_SLUGS.length; i++) {
       await expect(cards.nth(i).getByTestId("transport-info")).toBeVisible();
     }
+    // Events at the resort say so ("it's at Fortune Beach Resort — ask the coordinator"), not "away from the resort".
+    const atResort = page.locator('[data-testid="event-card"]:not([data-event-slug="reception"]):not([data-event-slug="mehendi"])').first();
+    await expect(atResort.getByTestId("transport-info")).toContainText("This is at Fortune Beach Resort, ECR");
+    await expect(atResort.getByTestId("transport-info")).not.toContainText("away from the resort");
   });
 
   test("story photos lazy-load", async ({ page }) => {

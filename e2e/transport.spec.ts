@@ -146,7 +146,7 @@ test.describe("transport page: staying at the resort or not", () => {
     await expect(mehendi).not.toContainText(ui.transportNote);
     await expect(mehendi).not.toContainText(/coordinator/i);
     await expect(mehendi.getByRole("link", { name: "Shuttle details" })).toHaveCount(0);
-    await expect(mehendi.getByTestId("coordinator-pending")).toContainText("filled in later");
+    await expect(mehendi.getByTestId("coordinator-pending")).toHaveCount(0); // no "details will be filled in later"
     await expect(mehendi.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
 
     const reception = page.locator("#event-reception").getByTestId("transport-info");

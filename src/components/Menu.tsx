@@ -52,6 +52,21 @@ export function Menu({
   }, [isAdminProp]);
   const isAdmin = isAdminProp ?? isAdminFromCookie;
   const [loggingOut, setLoggingOut] = useState(false);
+  // Who is logged in (and who they are viewing the site as), fetched when the menu opens — the layout stays static.
+  const [viewer, setViewer] = useState<{ loggedIn: string | null; viewingAs: string | null } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch("/api/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.viewer) setViewer(body.viewer);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -190,7 +205,20 @@ export function Menu({
         </nav>
         {footer ? <div className="mt-4 px-6">{footer}</div> : null}
         <div className="mt-6 px-6">
-          <button type="button" onClick={logout} disabled={loggingOut} className="btn btn-outline w-full">
+          {viewer?.loggedIn ? (
+            <p className="mb-1 text-center text-sm text-ink-soft" data-testid="menu-logged-in">
+              {viewer.loggedIn}
+            </p>
+          ) : null}
+          {viewer?.viewingAs ? (
+            <p className="mb-1 text-center text-sm">
+              {/* A full page load, so Admin opens on the Test tab (its hash is read on load). */}
+              <a href="/admin#test" className="text-gold-deep underline" data-testid="menu-viewing-as">
+                {viewer.viewingAs}
+              </a>
+            </p>
+          ) : null}
+          <button type="button" onClick={logout} disabled={loggingOut} className="btn btn-outline mt-3 w-full">
             {loggingOut ? "Logging out…" : "Log out"}
           </button>
         </div>

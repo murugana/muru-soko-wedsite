@@ -30,7 +30,8 @@ export interface SiteConfig {
     /** Same, without naming the coordinator (event cards with their own note, e.g. the Mehendi). */
     pendingContactNote: string;
   };
-  donation: { label: string; url: string; blurb: string };
+  /** `url` empty → `pendingNote` is shown instead of the button. */
+  donation: { label: string; url: string; blurb: string; pendingNote?: string };
   contact: { name: string; email: string };
   thankYouTamil: string;
 }
@@ -48,6 +49,8 @@ export interface UiCopy {
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
   login: { title: string; intro: string; help: string };
   transportNote: string;
+  /** Event card note for an event AT the resort, shown to guests staying elsewhere. */
+  transportAtResort?: string;
   /** Per-event replacement for `transportNote` (by event slug); such cards get no ride promise / shuttle link. */
   transportNoteByEvent?: Record<string, string>;
   /** Contact line on an overridden event's transport note. */
@@ -63,6 +66,8 @@ export interface UiCopy {
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
+  /** Burger menu, above Log out: who is logged in, and who they are viewing the site as (admin → Test). */
+  menu?: { loggedIn: string; viewingAs: string };
   /** Arrival form on /travel and the home-page reminder banner. `partyDone` fills {name} and {flight}. */
   arrival: {
     title: string;

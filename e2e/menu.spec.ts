@@ -74,14 +74,15 @@ test.describe("menu", () => {
     });
   }
 
-  test("transport page shows the coordinator card; gifts shows the donation link", async ({ page, makeGuest }) => {
+  test("transport page shows the coordinator card; gifts says the donation link is coming (no dead link)", async ({ page, makeGuest }) => {
     const g = await makeGuest({ stayingOnProperty: false, hotelName: "Placeholder Nearby Hotel" }); // sees the shuttle table
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/transport");
     await expect(page.getByTestId("transport-info")).toContainText("Transport coordinator");
     await expect(page.locator("table").first()).toBeVisible(); // GFM table
     await page.goto("/gifts");
-    await expect(page.getByRole("link", { name: /Donate/ })).toHaveAttribute("href", /^https:\/\//);
+    await expect(page.getByTestId("donation-pending")).toHaveText("The donation link will be added here shortly.");
+    await expect(page.getByRole("link", { name: /Donate/ })).toHaveCount(0);
   });
 
   test("Notifications link opens the inbox", async ({ page }) => {
