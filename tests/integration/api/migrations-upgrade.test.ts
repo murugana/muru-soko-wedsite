@@ -290,3 +290,26 @@ describe("0008_invitations on existing data", () => {
     for (const e of seed) expect((await rows<{ audience: string[] }>(db, `select audience from events where slug = '${e.slug}'`))[0].audience, e.slug).toEqual(e.audience);
   });
 });
+
+describe("drizzle migrator on an existing database", () => {
+  it("applies the newest migration to a database migrated up to the one before (as production is upgraded)", async () => {
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const os = await import("node:os");
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+    // A copy of the migrations folder without the newest migration.
+    const older = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+    fs.mkdirSync(path.join(older, "meta"));
+    for (const e of journal.entries.slice(0, -1)) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(older, `${e.tag}.sql`));
+    fs.writeFileSync(path.join(older, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }));
+
+    const client = new PGlite();
+    const db = drizzle(client);
+    await migrate(db, { migrationsFolder: older });
+    const count = async () => Number((await rows<{ n: number }>(client, "select count(*)::int as n from drizzle.__drizzle_migrations"))[0].n);
+    expect(await count()).toBe(journal.entries.length - 1);
+    await migrate(db, { migrationsFolder: dir });
+    expect(await count()).toBe(journal.entries.length);
+    fs.rmSync(older, { recursive: true, force: true });
+  });
+});
