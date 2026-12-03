@@ -3,6 +3,7 @@ import { greetingName } from "@/lib/names";
 import { ArrivalBanner } from "@/components/ArrivalBanner";
 import { EnableNotifications } from "@/components/EnableNotifications";
 import { EventCard } from "@/components/EventCard";
+import { StayCard } from "@/components/StayCard";
 import { FeaturedEvent } from "@/components/FeaturedEvent";
 import { OrnamentRule } from "@/components/ornaments";
 import { SyncSiteDates } from "@/components/SiteDates";
@@ -12,9 +13,11 @@ import { fill, getSite, getUi } from "@/lib/content";
 import { groupEventsByDay, isPast, needsTransport, pickFeaturedEvent } from "@/lib/events";
 import { requireGuest } from "@/lib/session";
 import { transportNoteFor } from "@/lib/transport-note";
+import { stayTimeline, type StayTimelineItem } from "@/lib/party-stay";
 import { getPartyArrival } from "@/server/arrival";
 import { getRequestNow } from "@/server/clock";
 import { datesDisplayFor, stayHintForEvents } from "@/server/guest-dates";
+import { getGuestStay } from "@/server/party-stay";
 import { listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
 
@@ -26,9 +29,13 @@ export default async function HomePage() {
   const guest = await requireGuest();
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
   const featured = pickFeaturedEvent(events, now);
-  const days = groupEventsByDay(events, site.timezone);
   // This guest's dates (Dec 8 – 10 for Mehendi invitees, else the wedding dates); also kept in sync for the header.
-  const [dates, party] = await Promise.all([datesDisplayFor(events), getPartyArrival(guest)]);
+  const [dates, party, stay] = await Promise.all([datesDisplayFor(events), getPartyArrival(guest), getGuestStay(guest, site.venue.shortName)]);
+  // The guest's own check-in / check-out sit on the timeline with the events (not featured, no reminders or .ics).
+  const stayItems: StayTimelineItem[] = ui.stay
+    ? stayTimeline(stay.own, { timeZone: site.timezone, checkInTime: site.checkInTime, checkOutTime: site.checkOutTime })
+    : [];
+  const days = groupEventsByDay<(typeof events)[number] | StayTimelineItem>([...events, ...stayItems], site.timezone);
   const arrivalMissing = !party.filled;
 
   return (
@@ -129,16 +136,20 @@ export default async function HomePage() {
                   <span className="h-px flex-1 bg-gradient-to-r from-[var(--line)] to-transparent" aria-hidden="true" />
                 </h3>
                 <div className="grid gap-6">
-                  {day.events.map((e) => (
-                    <EventCard
-                      key={e.id}
-                      event={e}
-                      site={site}
-                      showTransport={needsTransport(guest, e)}
-                      transportNote={transportNoteFor(ui, e.slug, { eventOnProperty: e.onProperty })}
-                      past={isPast(e, now)}
-                    />
-                  ))}
+                  {day.events.map((e) =>
+                    "kind" in e ? (
+                      <StayCard key={e.id} item={e} site={site} copy={ui.stay!} past={isPast({ startsAt: e.startsAt, endsAt: null }, now)} />
+                    ) : (
+                      <EventCard
+                        key={e.id}
+                        event={e}
+                        site={site}
+                        showTransport={needsTransport(guest, e)}
+                        transportNote={transportNoteFor(ui, e.slug, { eventOnProperty: e.onProperty })}
+                        past={isPast(e, now)}
+                      />
+                    ),
+                  )}
                 </div>
               </section>
             );

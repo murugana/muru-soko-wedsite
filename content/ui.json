@@ -71,6 +71,7 @@
   },
   "accommodation": {
     "roomsTitle": "Your party's rooms",
+    "partyTitle": "Your party",
     "room": "Room {number}",
     "roomUnassigned": "Room to be assigned",
     "yourRoom": "Your room",
@@ -93,6 +94,16 @@
     "floorFirst": "First floor — reached by stairs",
     "floorN": "Floor {n} — reached by stairs",
     "noExtraBed": "No extra bed"
+  },
+  "stay": {
+    "checkInLabel": "Check-in",
+    "checkOutLabel": "Check-out",
+    "checkInTitle": "Check in at {hotel}",
+    "checkOutTitle": "Check out of {hotel}",
+    "checkInNoHotel": "Check in to your hotel",
+    "checkOutNoHotel": "Check out of your hotel",
+    "room": "Room {number}",
+    "link": "Your room and party details"
   },
   "menu": {
     "loggedIn": "Logged in: {name}",

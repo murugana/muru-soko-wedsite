@@ -17,6 +17,8 @@ export interface SiteConfig {
   timezone: string;
   homeTimezone: string;
   dates: { start: string; end: string; display: string };
+  /** Hotel check-in time for the timeline's "Check in" entry, e.g. "2:00 PM" (noon when unset). */
+  checkInTime?: string;
   /** Morning check-out time shown with the guest's check-out date, e.g. "11:00 AM". */
   checkOutTime?: string;
   venue: { name: string; shortName: string; address: string; mapUrl: string; phone: string };
@@ -110,9 +112,22 @@ export interface UiCopy {
     adminNoticeCleared: string;
     adminNoticePreviousSelf: string;
   };
+  /** Home timeline: the guest's own check-in / check-out (`StayCard`). Titles fill {hotel}; `room` fills {number}. */
+  stay?: {
+    checkInLabel: string;
+    checkOutLabel: string;
+    checkInTitle: string;
+    checkOutTitle: string;
+    checkInNoHotel: string;
+    checkOutNoHotel: string;
+    room: string;
+    link: string;
+  };
   /** /accommodation when the guest's party has several rooms (party rooms). `room` fills {number}. */
   accommodation: {
     roomsTitle: string;
+    /** Heading when the party list also has members who aren't in a party room ("Your party"). */
+    partyTitle?: string;
     room: string;
     roomUnassigned: string;
     /** Marks the guest's own room. */
