@@ -182,6 +182,37 @@ describe("0010_party_adults_kids on existing data", () => {
   });
 });
 
+describe("0011_guests_phone_last4_idx on existing data", () => {
+  it("adds a phone-ending index without touching guests or the unique login key, and it is idempotent", async () => {
+    const db = await dbAt("0010");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values
+      ('a','Viswanathan Thattamparambil','viswanathanthattamparambil','+91 98400 14321','4321'),('b','B','b','2222','2222')`);
+    const before = await rows(db, "select * from guests order by last_name");
+    const file = migrations.find((f) => f.startsWith("0011"))!;
+    await apply(db, file);
+    await apply(db, file); // safe to run twice
+    expect(await rows(db, "select * from guests order by last_name")).toEqual(before);
+    expect(await rows(db, "select indexname from pg_indexes where tablename = 'guests' order by indexname")).toEqual(
+      expect.arrayContaining([{ indexname: "guests_login_key" }, { indexname: "guests_phone_last4_idx" }]),
+    );
+    // The (last_name_normalized, phone_last4) key is still unique.
+    await expect(
+      db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values ('c','B','b','9992222','2222')`),
+    ).rejects.toThrow(/guests_login_key/);
+  });
+
+  it("is registered in the drizzle journal after 0010, with a snapshot chained to 0010's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e10 = journal.entries.find((e) => e.tag.startsWith("0010"))!;
+    const e11 = journal.entries.find((e) => e.tag === "0011_guests_phone_last4_idx")!;
+    expect(e11.idx).toBe(11);
+    expect(e11.when).toBeGreaterThan(e10.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0011").prevId).toBe(snap("0010").id);
+    expect(Object.keys(snap("0011").tables["public.guests"].indexes)).toEqual(expect.arrayContaining(["guests_login_key", "guests_phone_last4_idx"]));
+  });
+});
+
 describe("0005_party_and_arrival on existing data", () => {
   it("adds party and arrival columns without touching existing guests, and old-style inserts still work", async () => {
     const db = await dbAt("0004");

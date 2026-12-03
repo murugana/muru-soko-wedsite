@@ -97,8 +97,11 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
-  spaces, hyphens, apostrophes and accents. A guest is found by (last name, last 4 digits): existing guests are
-  updated, new ones created.
+  spaces, hyphens, apostrophes and accents. Guests with two (or more) last names can sign in with the whole name or
+  either part ("Viswanathan Thattamparambil", "Thattamparambil" or "Viswanathan"); the phone digits pick the right
+  person. If two guests with the same phone ending share a surname word, that word alone won't sign either in (they
+  use their full last name). When importing, a guest is found by the **whole** (last name, last 4 digits): existing
+  guests are updated, new ones created — so always enter the full last name, a single part would create a second guest.
 - `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
   `all` (everything), `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),

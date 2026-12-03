@@ -1,4 +1,4 @@
-import { expect, test, uniqueIp } from "./support/fixtures";
+import { expect, test, uid, uniqueIp } from "./support/fixtures";
 
 async function fillLogin(page: import("@playwright/test").Page, lastName: string, digits: string) {
   const enter = page.getByRole("button", { name: "Enter" });
@@ -67,6 +67,26 @@ test.describe("auth", () => {
     await page2.goto(new URL("/", baseURL).href);
     await expect(page2.getByText("Vanakkam, Test")).toBeVisible();
     await ctx2.close();
+  });
+
+  test("a guest with two last names signs in with the full name or either part", async ({ page, makeGuest, baseURL }) => {
+    test.slow(); // four form logins (WebKit in CI is much slower)
+    const first = `Viswanathan${uid()}`;
+    const second = `Thattamparambil${uid()}`;
+    const g = await makeGuest({ firstName: "Murali", lastName: `${first} ${second}` });
+    for (const typed of [`${first} ${second}`, second, first.toUpperCase(), `${first}-${second}`.toLowerCase()]) {
+      await page.context().clearCookies();
+      await page.goto("/login");
+      await fillLogin(page, typed, g.last4);
+      await expect(page, typed).toHaveURL(new URL("/", baseURL).href);
+      await expect(page.getByText("Vanakkam, Murali")).toBeVisible();
+    }
+    // A fragment that isn't a whole word fails with the usual message.
+    await page.context().clearCookies();
+    await page.goto("/login");
+    await fillLogin(page, first.slice(0, 6), g.last4);
+    await expect(page.locator("#login-error")).toContainText("couldn't find a guest");
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test("visiting /login while logged in goes home", async ({ page }) => {

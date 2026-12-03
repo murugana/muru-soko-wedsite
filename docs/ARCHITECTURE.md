@@ -68,7 +68,7 @@ logged in and 403 for non-admins. Every `/api/admin/*` route (except token manag
 
 | Method & path | Auth | Body → Response |
 | --- | --- | --- |
-| `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `400` invalid input; `401` no match; `429` too many attempts (10 failures / 15 min / IP) |
+| `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `lastName` may be the whole last name or any word / contiguous run of words of it (see Domain rules → Login); `400` invalid input; `401` no match or ambiguous; `429` too many attempts (10 failures / 15 min / IP) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
@@ -154,7 +154,8 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   the same request changes don't count, so renaming every member of a party in one request keeps the new spelling.
   Each result with a party name reports `party: { name, status: "existing" | "new", members }` (other guests already
   in it) — "new" flags typos in the guest table preview.
-- **Matching**: on the login key (normalized last name + last 4 phone digits); then `lastName`/`phone` only identify the
+- **Matching**: on the login key (normalized last name + last 4 phone digits), always the **whole** last name — unlike
+  guest login, a part of a two-word surname does not match (no accidental merges); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
 - **Fields**: omitted = unchanged (a new guest gets the default: role guest, no invitation, `false`, empty); `null` =
@@ -299,6 +300,22 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
 
 - **Login**: `lastName` compared case-insensitively, trimmed, diacritics/spaces/hyphens ignored;
   `phoneLast4` = last 4 digits of the stored phone. `(normalizedLastName, phoneLast4)` is unique.
+  - **Multi-word last names** (`login()` / `pickLoginGuest()` in `src/server/auth.ts`, rules in
+    `src/server/normalize.ts`): a guest matches when the phone ending matches **and** the typed name (normalized) equals
+    the whole normalized last name **or** one word **or** any contiguous run of words of it. Words are split on spaces
+    and hyphens/dashes (apostrophes and dots stay in the word). So "Viswanathan Thattamparambil" can sign in as
+    `Viswanathan Thattamparambil`, `Thattamparambil` or `Viswanathan`; "de la Cruz" also as `la Cruz` / `de la` (not
+    `de Cruz`: not contiguous). Single-word names behave exactly as before; a fragment of a word never matches.
+  - **Lookup**: guests are selected by `phone_last4` in SQL (index `guests_phone_last4_idx`, drizzle/0011) and the name
+    is matched in code.
+  - **Ambiguity**: an exact whole-name match wins (at most one, the login key is unique). Otherwise exactly one guest
+    must match by a part; if several do (same phone ending, shared surname word) the login fails with the same `401`
+    text as any other miss (never hinting that several guests exist) and the server logs
+    `[login] ambiguous last name … : N guests match`. Those guests sign in with their full last name or another part.
+  - Rate limiting (10 failures / 15 min / IP, failures incl. ambiguous ones) and every error message are unchanged.
+  - **Only login is lenient.** The guest upsert procedure (admin form / table / API, seeding) still matches the login
+    key **exactly** (whole normalized last name + last 4 digits): a row with only one part of a surname is a different
+    guest (created, not merged), so a partial name can never overwrite someone else's record.
 - **Test accounts** (always seeded): `Admin` / `0000` (role admin, party "Admin" of 2), `Guest` / `0000` (role guest,
   party "Guest" of 1), both invited to `all`. The party name/size and invitations are only filled in where still empty,
   so admin edits stick. (`scripts/seed.ts` honours `SEED_GUEST_INVITATIONS` to set the Guest's invitations — the e2e
