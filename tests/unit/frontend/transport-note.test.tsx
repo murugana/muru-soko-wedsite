@@ -15,6 +15,9 @@ describe("transportNoteFor (per-event transport note)", () => {
       contactLabel: uiJson.transportQuestions,
     });
     expect(transportNoteFor(uiJson, "reception")).toEqual({ text: uiJson.transportNote, contactLabel: null });
+    // An event AT the resort, shown to a guest staying elsewhere: "it's at the resort, ask the coordinator".
+    expect(transportNoteFor(uiJson, "reception", { eventOnProperty: true })).toEqual({ text: uiJson.transportAtResort, contactLabel: null });
+    expect(uiJson.transportAtResort).toMatch(/Fortune Beach Resort/);
   });
 
   it("no or blank overrides fall back to the default note", () => {
@@ -45,11 +48,12 @@ describe("coordinator details pending (content/site.json)", () => {
     expect(box.querySelector('a[href^="tel:"], a[href*="wa.me"]')).toBeNull();
   });
 
-  it("the Mehendi card says contact details come later, without naming the coordinator", () => {
+  it("the Mehendi card shows only its note — no 'details come later' line, no coordinator", () => {
     const n = transportNoteFor(uiJson, "mehendi");
     render(<TransportInline coordinator={pending} note={n.text} contactLabel={n.contactLabel} />);
     const box = screen.getByTestId("transport-info");
-    expect(within(box).getByTestId("coordinator-pending")).toHaveTextContent(pending.pendingContactNote);
+    expect(box).toHaveTextContent(n.text);
+    expect(within(box).queryByTestId("coordinator-pending")).toBeNull();
     expect(box).not.toHaveTextContent(/coordinator/i);
     expect(box.querySelector('a[href^="tel:"], a[href*="wa.me"]')).toBeNull();
   });

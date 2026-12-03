@@ -11,9 +11,13 @@ export interface TransportNote {
 }
 
 export function transportNoteFor(
-  copy: { transportNote: string; transportNoteByEvent?: Record<string, string>; transportQuestions: string },
+  copy: { transportNote: string; transportNoteByEvent?: Record<string, string>; transportQuestions: string; transportAtResort?: string },
   slug: string,
+  /** The event is at the resort (shown to a guest staying elsewhere): `transportAtResort` — "it's at the resort, ask the coordinator". */
+  opts: { eventOnProperty?: boolean } = {},
 ): TransportNote {
+  const atResort = copy.transportAtResort?.trim();
+  if (opts.eventOnProperty && atResort) return { text: atResort, contactLabel: null };
   const override = copy.transportNoteByEvent?.[slug]?.trim();
   return override ? { text: override, contactLabel: copy.transportQuestions } : { text: copy.transportNote, contactLabel: null };
 }

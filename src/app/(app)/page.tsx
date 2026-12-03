@@ -135,7 +135,7 @@ export default async function HomePage() {
                       event={e}
                       site={site}
                       showTransport={needsTransport(guest, e)}
-                      transportNote={transportNoteFor(ui, e.slug)}
+                      transportNote={transportNoteFor(ui, e.slug, { eventOnProperty: e.onProperty })}
                       past={isPast(e, now)}
                     />
                   ))}

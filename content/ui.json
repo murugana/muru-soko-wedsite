@@ -17,6 +17,7 @@
     "help": "Trouble signing in? Message us and we'll sort it out."
   },
   "transportNote": "This event is away from the resort — the transport coordinator can help you get there.",
+  "transportAtResort": "This is at Fortune Beach Resort, ECR. If you need help getting here, reach out to the transport coordinator.",
   "transportNoteByEvent": {
     "mehendi": "This event is away from the resort. Reach out if you have any transport-related questions."
   },

@@ -47,6 +47,13 @@ export function FeaturedEvent({
       <p className="mt-2 inline-flex items-center gap-1.5 text-ink-soft">
         <MapPinIcon className="h-4 w-4 text-gold" /> {event.venueName}
       </p>
+      {event.mapUrl ? (
+        <p className="mt-0.5">
+          <a href={event.mapUrl} target="_blank" rel="noopener noreferrer" className="link text-sm" data-testid="featured-map-link">
+            Open in Maps
+          </a>
+        </p>
+      ) : null}
       <div className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-6">
         <Countdown
           startsAt={event.startsAt}

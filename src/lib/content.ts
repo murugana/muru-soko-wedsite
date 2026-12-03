@@ -48,6 +48,8 @@ export interface UiCopy {
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
   login: { title: string; intro: string; help: string };
   transportNote: string;
+  /** Event card note for an event AT the resort, shown to guests staying elsewhere. */
+  transportAtResort?: string;
   /** Per-event replacement for `transportNote` (by event slug); such cards get no ride promise / shuttle link. */
   transportNoteByEvent?: Record<string, string>;
   /** Contact line on an overridden event's transport note. */
