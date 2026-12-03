@@ -212,8 +212,8 @@ export function Menu({
           ) : null}
           {viewer?.viewingAs ? (
             <p className="mb-1 text-center text-sm">
-              {/* A full page load, so Admin opens on the Test tab (its hash is read on load). */}
-              <a href="/admin#test" className="text-gold-deep underline" data-testid="menu-viewing-as">
+              {/* Jumps to the "View as guest" panel at the bottom of this page (admins only). */}
+              <a href="#view-as" onClick={() => setOpen(false)} className="text-gold-deep underline" data-testid="menu-viewing-as">
                 {viewer.viewingAs}
               </a>
             </p>

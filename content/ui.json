@@ -3,6 +3,7 @@
   "greeting": "Vanakkam, {firstName}",
   "featuredLabel": "Up next",
   "happeningNow": "Happening now",
+  "openInMaps": "Open in Google Maps",
   "scheduleTitle": "The Celebrations",
   "scheduleIntro": "All times are local to Chennai (IST), with Seattle time alongside.",
   "storyTitle": "From our travels",

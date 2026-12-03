@@ -100,6 +100,7 @@ admins only. Every `/api/admin/*` route (except token management) also accepts
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`, `venueTravel?`, `venueDirectionsUrl?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
 | `PATCH /api/admin/hotels/:id` | admin | `Partial<HotelInput>` → `{ hotel }` (renaming carries its guests along) |
 | `DELETE /api/admin/hotels/:id` | admin | → `204` (its guests are unlinked) |
+| `GET /api/admin/view-as` | admin (cookie only) | → `{ guests: { id, name, partyName }[], current }` (every other guest, sorted; who is being viewed or `null`) |
 | `POST /api/admin/view-as` | admin (cookie only) | `{ guestId }` → `{ guest: { id, firstName, lastName } }` + HttpOnly `ms_view_as` cookie (12 h); `400` yourself / bad id, `404` unknown. See **View as guest** |
 | `DELETE /api/admin/view-as` | admin (cookie only) | → `204`, cookie cleared |
 | `GET /api/admin/tokens` | admin (cookie only) | → `{ tokens: ApiTokenRecord[] }` (never secrets or hashes) |
@@ -331,7 +332,10 @@ form's Role select, the guest table's role column or the upsert procedure).
 
 ### View as guest
 
-Admin → Test → **View as guest** (`ViewAsGuest`): pick a guest → `POST /api/admin/view-as` sets the HttpOnly
+**View as guest** (`AdminViewAs` → `ViewAsGuest`) sits below everything (after the footer) on every page, for admins
+only — the owners asked for it there instead of Admin → Test. Pages stay static: the panel is a client island in
+`src/app/(app)/layout.tsx` that shows only when the UI-only `ms_role` cookie says `admin`, and loads its guest list and
+current state from `GET /api/admin/view-as` (admins only, cookie session; guests and viewers get 403). Pick a guest → `POST /api/admin/view-as` sets the HttpOnly
 `ms_view_as` cookie (the guest's id) and opens `/`. While it is set, and **only while the real session — checked against
 the database — is an admin's** (`resolveViewer()` / `viewAsTarget()` in `src/server/auth.ts`):
 
@@ -340,8 +344,8 @@ the database — is an admin's** (`resolveViewer()` / `viewAsTarget()` in `src/s
   `getSessionGuest()` (always the real user), so the Admin link and page keep working;
 - guest API routes (`requireGuest(req)`) answer `GET` / `HEAD` as that guest and refuse every other method with `403`
   (`VIEW_AS_READ_ONLY`), so a flight, "own way" or push subscription can never be saved for them (or for the admin);
-- guest pages are unchanged (no banner — look and feel is fixed); the Test tab shows "Viewing as …" with **Stop viewing
-  as guest** (`DELETE`). Logout, a new login and a signed-out proxy pass clear the cookie; it expires after 12 hours.
+- the panel shows "Viewing as …" with **Stop viewing as guest** (`DELETE`); the menu's "Viewing as …" line jumps to it
+  (`#view-as`). Logout, a new login and a signed-out proxy pass clear the cookie; it expires after 12 hours.
 
 ### Admin API tokens
 

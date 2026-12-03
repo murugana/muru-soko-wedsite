@@ -143,7 +143,8 @@ your flight". Confirmations go to an always-present `role="status"` live region 
 | `admin-notifications` | `/admin` Notify tab, "Notifications"; list `admin-notification-list` (`aria-label` "Notifications", `aria-busy` while loading, `data-count`), entries `admin-notification` (`data-kind`, `data-notification-id`; "To: …" line `admin-notification-to`), `admin-notification-filters`, chosen guest `admin-notification-guest` (`data-guest-id`), button `admin-notifications-older` | `data-view`: `all` / `mine`; `data-hydrated` |
 | `guest-directory` | `/admin` Directory tab; search box "Search the directory", group "Group by" (By party / By room / By hotel); `directory-count` (`data-count`); `directory-group` per group (`data-group` = its title); `directory-row` per guest | `data-view`; rows: `data-guest-id`, `data-first-floor` |
 | `admin-read-only` | `/admin` for viewers: "You can see everything here, but not change it." | |
-| `view-as-guest` | `/admin` Test tab, "View as guest": select "View as guest", "View as this guest", while viewing "Viewing as …" + "Open their home page" / "Stop viewing as guest" | `data-viewing` (guest id, empty when not viewing) |
+| `admin-view-as` | admins only: "View as guest" panel below the footer on every page (`id="view-as"`, client-rendered from the `ms_role` cookie) | |
+| `view-as-guest` | inside `admin-view-as`: select "View as guest", "View as this guest", while viewing "Viewing as …" + "Open their home page" / "Stop viewing as guest" | `data-viewing` (guest id, empty when not viewing) |
 | `admin-api-tokens` | `/admin` Test tab, "API access"; new secret in `api-token-secret` (shown once); rows `api-token-row` (`data-revoked`) | |
 
 Accessible names worth using: login fields "Last name" and "Last 4 digits of your phone", button "Enter";

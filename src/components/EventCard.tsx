@@ -4,6 +4,7 @@ import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { formatDualTime, formatTime, formatTimeRange, tzAbbreviation } from "@/lib/time";
 import { CalendarIcon, ClockIcon, DressIcon, MapPinIcon } from "./ornaments";
 import { TransportInline } from "./TransportInfo";
+import uiJson from "../../content/ui.json";
 
 export function CategoryBadge({ category }: { category: WeddingEvent["category"] }) {
   return <span className={`chip chip-${category}`}>{CATEGORY_LABEL[category]}</span>;
@@ -68,7 +69,7 @@ export function EventCard({
             {event.venueAddress ? <span className="block text-sm text-ink-soft">{event.venueAddress}</span> : null}
             {event.mapUrl ? (
               <a href={event.mapUrl} target="_blank" rel="noopener noreferrer" className="link text-sm">
-                Open in Maps
+                {uiJson.openInMaps}
               </a>
             ) : null}
           </dd>

@@ -1,6 +1,6 @@
 import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
-/** Admin → Directory (every guest in one place), the read-only "viewer" role and Admin → Test → "View as guest". */
+/** Admin → Directory (every guest in one place), the read-only "viewer" role and "View as guest" (admins only, bottom of every page). */
 test.describe("directory, viewer role, view as guest", () => {
   test("Directory lists a guest with room, shared, extra bed and first floor; search and By room", async ({ page, admin, makeGuest }) => {
     const id = uid();
@@ -39,6 +39,8 @@ test.describe("directory, viewer role, view as guest", () => {
     await loginViaApi(page, v.lastName, v.last4);
     await page.goto("/admin#events");
     await expect(page.getByTestId("admin-read-only")).toBeVisible();
+    await expect(page.getByTestId("admin-view-as")).toHaveCount(0);
+    expect((await page.request.get("/api/admin/view-as")).status()).toBe(403);
     await expect(page.getByRole("tab", { name: "Directory" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Test" })).toHaveCount(0);
     await expect(page.getByTestId("admin-event-form")).toHaveCount(0);
@@ -66,8 +68,19 @@ test.describe("directory, viewer role, view as guest", () => {
   test("admin views the site as a guest (read-only), then stops", async ({ page, makeGuest }) => {
     const g = await makeGuest({ firstName: "Gita" });
     await loginViaApi(page, "Admin");
+    // Not in Admin → Test any more: below everything on every page, for admins only.
     await page.goto("/admin#test");
-    const box = page.getByTestId("view-as-guest");
+    await expect(page.getByRole("tabpanel").getByTestId("view-as-guest")).toHaveCount(0);
+    await page.goto("/travel");
+    const box = page.getByTestId("admin-view-as").getByTestId("view-as-guest");
+    await expect(box).toBeVisible();
+    // It sits after the footer.
+    const below = await page.evaluate(() => {
+      const footer = document.querySelector("footer")!;
+      const panel = document.querySelector('[data-testid="admin-view-as"]')!;
+      return !!(footer.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(below).toBe(true);
     await box.getByLabel("View as guest").selectOption({ label: `Gita ${g.lastName}` });
     await box.getByRole("button", { name: "View as this guest" }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -77,14 +90,13 @@ test.describe("directory, viewer role, view as guest", () => {
     const put = await page.request.put("/api/me/arrival", { data: { selfArranged: true } });
     expect(put.status()).toBe(403);
 
-    // The menu says who is logged in and who they are viewing as; "Viewing as" links to Admin → Test.
+    // The menu says who is logged in and who they are viewing as; "Viewing as" jumps to the panel at the bottom.
     await page.getByTestId("menu-button").click();
     const panel = page.getByTestId("menu-panel");
     await expect(panel.getByTestId("menu-logged-in")).toHaveText("Logged in: Admin Admin");
     await expect(panel.getByTestId("menu-viewing-as")).toHaveText(`Viewing as Gita ${g.lastName}`);
     await panel.getByTestId("menu-viewing-as").click();
-    await expect(page).toHaveURL(/\/admin#test$/);
-    await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", /.+/);
+    await expect(page).toHaveURL(/#view-as$/);
     await expect(page.getByTestId("view-as-guest")).toHaveAttribute("data-viewing", /.+/);
     await expect(page.getByTestId("view-as-guest")).toContainText(`Viewing as Gita ${g.lastName}`);
     await page.getByRole("button", { name: "Stop viewing as guest" }).click();

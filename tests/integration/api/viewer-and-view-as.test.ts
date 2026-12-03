@@ -10,7 +10,7 @@ import { POST as notify } from "@/app/api/admin/notify/route";
 import { GET as getPartyRooms, POST as setPartyRooms } from "@/app/api/admin/parties/rooms/route";
 import { GET as getRooms, POST as setRooms } from "@/app/api/admin/rooms/route";
 import { GET as listTokens } from "@/app/api/admin/tokens/route";
-import { POST as startViewAs, DELETE as stopViewAs } from "@/app/api/admin/view-as/route";
+import { GET as viewAsState, POST as startViewAs, DELETE as stopViewAs } from "@/app/api/admin/view-as/route";
 import { GET as me } from "@/app/api/me/route";
 import { GET as getArrival, PUT as putArrival } from "@/app/api/me/arrival/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
@@ -110,6 +110,19 @@ describe("view as guest", () => {
     const stop = await stopViewAs(req("DELETE", "/x", { cookie: admin }));
     expect(stop.status).toBe(204);
     expect(stop.headers.getSetCookie().find((c) => c.startsWith(`${VIEW_AS_COOKIE}=`))).toContain("Max-Age=0");
+  });
+
+  it("GET lists every other guest and who is being viewed (admins only)", async () => {
+    const before = await (await viewAsState(req("GET", "/x", { cookie: admin }))).json();
+    expect(before.current).toBeNull();
+    expect(before.guests.map((g: { id: string }) => g.id)).toContain(guestId);
+    expect(before.guests.map((g: { id: string }) => g.id)).not.toContain(adminId);
+    const both = `${admin}; ${VIEW_AS_COOKIE}=${guestId}`;
+    const during = await (await viewAsState(req("GET", "/x", { cookie: both }))).json();
+    expect(during.current).toMatchObject({ id: guestId, name: "Test Guest" });
+    const guest = await loginAs("Guest");
+    expect((await viewAsState(req("GET", "/x", { cookie: guest }))).status).toBe(403);
+    expect((await viewAsState(req("GET", "/x"))).status).toBe(401);
   });
 
   it("rejects yourself, unknown guests and bad ids", async () => {

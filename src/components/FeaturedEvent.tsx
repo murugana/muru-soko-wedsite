@@ -5,6 +5,7 @@ import { formatDayLong, formatDualTime } from "@/lib/time";
 import { Countdown } from "./Countdown";
 import { CategoryBadge } from "./EventCard";
 import { MapPinIcon } from "./ornaments";
+import uiJson from "../../content/ui.json";
 
 /** Hero card for the featured "next" event with a live countdown. */
 export function FeaturedEvent({
@@ -50,7 +51,7 @@ export function FeaturedEvent({
       {event.mapUrl ? (
         <p className="mt-0.5">
           <a href={event.mapUrl} target="_blank" rel="noopener noreferrer" className="link text-sm" data-testid="featured-map-link">
-            Open in Maps
+            {uiJson.openInMaps}
           </a>
         </p>
       ) : null}
