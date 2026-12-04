@@ -108,7 +108,7 @@ export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
   const cells: GuestCells = {
     firstName: g.firstName,
     lastName: g.lastName,
-    phone: g.phone,
+    phone: g.phone ?? "",
     role: g.role,
     invitations: g.invitations.join(", "),
     hotelName: a.hotelName ?? "",

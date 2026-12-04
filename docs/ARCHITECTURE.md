@@ -167,6 +167,10 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   guest login, a part of a two-word surname does not match (no accidental merges); then `lastName`/`phone` only identify the
   guest and are not changed. With `id` the guest is targeted directly and `lastName`/`phone` may change — a changed
   login key bumps `token_version` (signs the guest out) and must not collide with another guest.
+- **No login**: `phone: null` (`-` in the table, blank in the guest form) saves a guest who won't log in (e.g. a child;
+  `guests.phone` / `phone_last4` NULL since drizzle/0015). They are listed in their party and rooms like anyone else
+  (admin list: "No login"), never match a login, and are matched on last name + **first name** when re-sent without
+  `id`. Giving them a phone later (by `id`) gives them a login.
 - **Fields**: omitted = unchanged (a new guest gets the default: role guest, no invitation, `false`, empty); `null` =
   clear. `firstName` is required for a new guest. Invitations are lower-cased and de-duplicated. The single-guest
   routes (`POST /api/admin/guests`, `PATCH /api/admin/guests/:id`) take `invitations` too (alias `tags`).

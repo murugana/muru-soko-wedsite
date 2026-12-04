@@ -199,7 +199,7 @@ export function GuestForm({
       <div className="grid gap-5 sm:grid-cols-2">
         {text("firstName", "First name")}
         {text("lastName", "Last name")}
-        {text("phone", "Phone (with country code)", { type: "tel", inputMode: "tel" })}
+        {text("phone", "Phone (with country code)", { type: "tel", inputMode: "tel", placeholder: "Empty = no login (e.g. a child)" })}
         <label className="field">
           <span>Role</span>
           <select className="input" name="role" value={v.role} onChange={(e) => set("role", e.target.value as GuestFormValues["role"])}>

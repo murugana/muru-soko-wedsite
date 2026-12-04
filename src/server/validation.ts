@@ -161,7 +161,8 @@ const partyKids = partyCount("kids", "partyKids");
 export const guestCreateSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(100),
   lastName: z.string().trim().min(1, "Last name is required").max(100),
-  phone,
+  /** null = a guest who won't log in (e.g. a child). */
+  phone: phone.nullable(),
   role: z.enum(["guest", "viewer", "admin"]).default("guest"),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
@@ -178,7 +179,7 @@ export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
 export const guestPatchSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
-  phone: phone.optional(),
+  phone: phone.nullable().optional(),
   role: z.enum(["guest", "viewer", "admin"]).optional(),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
@@ -365,11 +366,13 @@ export const guestUpsertItemSchema = z
       .max(100, "Last name is too long")
       .refine((v) => normalizeLastName(v) !== "", "Last name must contain letters")
       .optional(),
+    /** null = no phone: a guest who won't log in (e.g. a child). */
     phone: z
       .string({ message: "Phone must be text" })
       .trim()
       .max(40, "Phone is too long")
       .refine((p) => digitsOnly(p).length >= 4, "Phone must contain at least 4 digits")
+      .nullable()
       .optional(),
     role: z.enum(["guest", "viewer", "admin"], { message: 'Role must be "guest", "viewer" or "admin"' }).optional(),
     invitations: invitationList.nullable().transform((v) => v ?? []).optional(),

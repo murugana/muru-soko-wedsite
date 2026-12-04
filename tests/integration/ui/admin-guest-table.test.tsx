@@ -75,7 +75,7 @@ describe("GuestTable (add guests in a table)", () => {
     const headers = within(table).getAllByRole("columnheader");
     expect(headers[0]).toHaveTextContent("Row");
     expect(headers[1]).toHaveTextContent("First name");
-    expect(headers.map((h) => h.textContent)).toContain("PhoneWith country code; last 4 digits log in");
+    expect(headers.map((h) => h.textContent)).toContain("PhoneWith country code; last 4 digits log in. - = no login (e.g. a child)");
     expect(headers.at(-1)).toHaveTextContent("Row actions");
     expect(rowsOf()).toHaveLength(3);
     expect(cell(1, "Role").tagName).toBe("SELECT");

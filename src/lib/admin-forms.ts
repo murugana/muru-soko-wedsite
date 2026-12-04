@@ -263,7 +263,8 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
   const errors: Record<string, string> = {};
   if (!v.firstName.trim()) errors.firstName = "First name is required";
   if (!v.lastName.trim()) errors.lastName = "Last name is required";
-  if (v.phone.replace(/\D/g, "").length < 4) errors.phone = "Phone needs at least 4 digits";
+  // Blank phone = a guest who won't log in (e.g. a child).
+  if (v.phone.trim() && v.phone.replace(/\D/g, "").length < 4) errors.phone = "Phone needs at least 4 digits (or leave it empty: no login)";
   const sizeRaw = v.partySize.trim();
   let partySize = sizeRaw ? Number(sizeRaw) : null;
   if (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MAX_PARTY_PEOPLE))
@@ -289,7 +290,7 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
     payload: {
       firstName: v.firstName.trim(),
       lastName: v.lastName.trim(),
-      phone: v.phone.trim(),
+      phone: v.phone.trim() || null,
       role: v.role,
       invitations: knownInvitations(v.invitations),
       partyName: normalizePartyName(v.partyName),
@@ -331,7 +332,7 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
   return {
     firstName: g.firstName,
     lastName: g.lastName,
-    phone: g.phone,
+    phone: g.phone ?? "",
     role: g.role,
     // Only keys on the invitation list (old free-form tags are not offered and are dropped when invitations change).
     invitations: knownInvitations(g.invitations),

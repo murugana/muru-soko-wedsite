@@ -103,6 +103,8 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   person. If two guests with the same phone ending share a surname word, that word alone won't sign either in (they
   use their full last name). When importing, a guest is found by the **whole** (last name, last 4 digits): existing
   guests are updated, new ones created — so always enter the full last name, a single part would create a second guest.
+- `phone` = `-` (or blank in the guest form): a guest who won't log in, e.g. a child. They still show in their party
+  and rooms; two such guests with the same last name are told apart by first name.
 - `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
   `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),

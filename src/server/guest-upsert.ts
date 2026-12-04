@@ -7,6 +7,7 @@
  *
  * Rules:
  * - Each guest is matched on the login key (normalized last name + last 4 phone digits), or on `id` when given.
+ *   `phone: null` = a guest who won't log in (e.g. a child): no login key; matched on last name + first name instead.
  *   Existing → only the fields present are updated (omitted = unchanged, null = cleared). New → created.
  *   When matched on the login key, lastName and phone only identify the guest and are not changed; to change a
  *   guest's last name or phone, pass `id`.
@@ -134,7 +135,14 @@ export function resolveArrival(
   return { set: { arrivalFlight: flight, arrivalAt: at, arrivalSelfArranged: self } };
 }
 
-const loginKeyOf = (lastName: string, phone: string) => `${normalizeLastName(lastName)}|${phoneLast4(phone) ?? ""}`;
+/**
+ * The guest's key: their login key (normalized last name + phone ending); a guest without a phone (no login, e.g. a
+ * child) is keyed by last name + first name instead, so re-sending the same no-login row finds them again.
+ */
+const loginKeyOf = (lastName: string, phone: string | null, firstName = "") =>
+  phone ? `${normalizeLastName(lastName)}|${phoneLast4(phone) ?? ""}` : `${normalizeLastName(lastName)}|~${firstName.trim().replace(/\s+/g, " ").toLowerCase()}`;
+const rowKey = (g: Pick<GuestRow, "lastNameNormalized" | "phoneLast4" | "firstName">) =>
+  g.phoneLast4 ? `${g.lastNameNormalized}|${g.phoneLast4}` : `${g.lastNameNormalized}|~${g.firstName.trim().replace(/\s+/g, " ").toLowerCase()}`;
 
 const same = (a: unknown, b: unknown): boolean =>
   Array.isArray(a) && Array.isArray(b) ? [...a].sort().join("\u0000") === [...b].sort().join("\u0000") : a === b;
@@ -181,7 +189,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
   return db.transaction(async (tx) => {
     const allGuests = await tx.select().from(guests);
     const byId = new Map(allGuests.map((g) => [g.id, g]));
-    const byKey = new Map(allGuests.map((g) => [`${g.lastNameNormalized}|${g.phoneLast4}`, g]));
+    const byKey = new Map(allGuests.map((g) => [rowKey(g), g]));
     const hotelRows = await tx.select({ name: hotels.name }).from(hotels);
     const hotelByLower = new Map(hotelRows.map((h) => [h.name.toLowerCase(), h.name]));
 
@@ -196,7 +204,11 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     for (const raw of input) {
       const p = guestUpsertItemSchema.safeParse(raw);
       if (!p.success) continue;
-      const g = p.data.id ? byId.get(p.data.id.toLowerCase()) : p.data.lastName && p.data.phone ? byKey.get(loginKeyOf(p.data.lastName, p.data.phone)) : undefined;
+      const g = p.data.id
+        ? byId.get(p.data.id.toLowerCase())
+        : p.data.lastName && p.data.phone !== undefined
+          ? byKey.get(loginKeyOf(p.data.lastName, p.data.phone, p.data.firstName))
+          : undefined;
       if (g && p.data.partyName !== undefined && normalizePartyName(p.data.partyName) !== normalizePartyName(g.partyName)) renamed.add(g.id);
       const k = partyKey(p.data.partyName);
       if (k && !firstSpelling.has(k)) firstSpelling.set(k, p.data.partyName!);
@@ -229,9 +241,10 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       } else {
         const missing: Record<string, string> = {};
         if (item.lastName === undefined) missing.lastName = "Last name is required";
-        if (item.phone === undefined) missing.phone = "Phone is required";
+        if (item.phone === undefined) missing.phone = "Phone is required (or - / null for a guest who won't log in)";
+        if (item.phone === null && !item.firstName) missing.firstName = "First name is required for a guest without a phone";
         if (Object.keys(missing).length) return fail(missing, "invalid");
-        existing = byKey.get(loginKeyOf(item.lastName!, item.phone!));
+        existing = byKey.get(loginKeyOf(item.lastName!, item.phone!, item.firstName));
       }
 
       // Matched on the login key: lastName / phone only identify the guest (a lower-case name or a bare
@@ -241,10 +254,11 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         delete item.phone;
       }
       const lastName = item.lastName ?? existing?.lastName ?? "";
-      const phone = item.phone ?? existing?.phone ?? "";
-      const key = loginKeyOf(lastName, phone);
-      const login = { lastName, phoneLast4: phoneLast4(phone)! };
-      const keyChanged = !!existing && key !== `${existing.lastNameNormalized}|${existing.phoneLast4}`;
+      const phone = item.phone !== undefined ? item.phone : (existing?.phone ?? null);
+      const key = loginKeyOf(lastName, phone, item.firstName ?? existing?.firstName);
+      // No phone → no login (the guest is listed in their party and rooms but can't sign in).
+      const login = phone ? { lastName, phoneLast4: phoneLast4(phone)! } : null;
+      const keyChanged = !!existing && key !== rowKey(existing);
 
       if (existing && opts.createOnly)
         return fail({ phone: "A guest with this last name and phone ending already exists" }, "conflict", login);
@@ -313,13 +327,13 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           lastName,
           phone,
           lastNameNormalized: normalizeLastName(lastName),
-          phoneLast4: login.phoneLast4,
+          phoneLast4: login?.phoneLast4 ?? null,
         });
         return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write };
       }
       if (keyChanged) {
         write.lastNameNormalized = normalizeLastName(lastName);
-        write.phoneLast4 = login.phoneLast4;
+        write.phoneLast4 = login?.phoneLast4 ?? null;
         // Login credentials changed → sign out existing sessions.
         write.tokenVersion = existing.tokenVersion + 1;
       }

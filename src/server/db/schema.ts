@@ -54,8 +54,9 @@ export const guests = pgTable(
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     lastNameNormalized: text("last_name_normalized").notNull(),
-    phone: text("phone").notNull(),
-    phoneLast4: text("phone_last4").notNull(),
+    /** Null for a guest who won't log in (e.g. a child): no login key, still in their party and rooms. */
+    phone: text("phone"),
+    phoneLast4: text("phone_last4"),
     role: text("role", { enum: ["guest", "viewer", "admin"] }).notNull().default("guest"),
     /** Invitation keys (content/invitations.json); the column keeps its old name `tags`. Empty = reception only. */
     invitations: text("tags").array().notNull().default([]),

@@ -149,7 +149,7 @@ export function guestSearchText(g: GuestRecord, all: readonly GuestRecord[], tim
   return [
     g.firstName,
     g.lastName,
-    g.phone,
+    g.phone ?? "no login",
     hasNoInvitation(g.invitations) ? NO_INVITATION_NOTE : g.invitations.map((k) => `${k} ${invitationLabel(k)}`).join(" "),
     g.accommodation.hotelName ?? "",
     g.partyName ?? "",

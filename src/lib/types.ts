@@ -171,7 +171,8 @@ export interface GuestProfile {
 
 /** Admin view of a guest (includes phone). */
 export interface GuestRecord extends GuestProfile {
-  phone: string;
+  /** Null for a guest who won't log in (no login key; e.g. a child). */
+  phone: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   pushSubscriptions: number;
@@ -180,7 +181,8 @@ export interface GuestRecord extends GuestProfile {
 export type GuestInput = {
   firstName: string;
   lastName: string;
-  phone: string;
+  /** null = no login (e.g. a child). */
+  phone: string | null;
   role?: Role;
   /** Invitation keys (legacy alias accepted by the API: `tags`). */
   invitations?: string[];
@@ -233,8 +235,9 @@ export interface GuestUpsertInput {
   firstName?: string;
   /** Required unless `id` is given. */
   lastName?: string;
-  /** Required unless `id` is given. Any format; guests log in with the last 4 digits. */
-  phone?: string;
+  /** Required unless `id` is given. Any format; guests log in with the last 4 digits. `null` = no phone: the guest
+   *  won't log in (e.g. a child); such a guest is matched on last name + first name. */
+  phone?: string | null;
   role?: Role;
   /** Invitation keys from content/invitations.json (e.g. ["mehendi", "marriage"]); unknown keys are an error.
    *  `null` / `[]` = no invitation set (→ reception only). */

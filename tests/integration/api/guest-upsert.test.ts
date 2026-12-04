@@ -9,6 +9,7 @@ import { readVersions } from "@/server/cache";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { GET as list } from "@/app/api/admin/guests/route";
 import { GET as me } from "@/app/api/me/route";
+import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { parseGuestTsv } from "@/lib/guest-tsv";
 import type { GuestRecord, GuestUpsertResponse } from "@/lib/types";
 import { loginAs, req } from "./_helpers";
@@ -227,5 +228,37 @@ describe("guest upsert procedure", () => {
     expect(cleared.body.results[0]).toMatchObject({ action: "update", changes: { kid: { from: true, to: false } } });
     expect(await kidtest()).toEqual({ Indira: false, Adult: false });
     expect((await call({ guests: [{ id, kid: "maybe" }] })).body.results[0].errors).toHaveProperty("kid");
+  });
+
+  it("phone null = a guest who won't log in: listed (No login), matched on last + first name when re-sent, can't sign in", async () => {
+    const party = { partyName: "Nologin family", hotelName: HOTEL };
+    const rows = [
+      { firstName: "Indira", lastName: "Nologin", phone: null, kid: true, ...party },
+      { firstName: "Eshaan", lastName: "Nologin", phone: null, kid: true, ...party },
+    ];
+    const first = await call({ guests: rows });
+    expect(first.status).toBe(200);
+    expect(first.body.results.map((r) => [r.action, r.login])).toEqual([
+      ["create", null],
+      ["create", null],
+    ]);
+    const saved = (await all()).filter((g) => g.lastName === "Nologin");
+    expect(saved.map((g) => [g.firstName, g.phone, g.kid]).sort()).toEqual([
+      ["Eshaan", null, true],
+      ["Indira", null, true],
+    ]);
+    // Re-sending the same rows finds the same guests (no duplicates).
+    expect((await call({ guests: rows })).body.results.map((r) => r.action)).toEqual(["unchanged", "unchanged"]);
+    // The same name twice in one request is a conflict; a phone is still required unless null is said explicitly.
+    expect((await call({ guests: [rows[0], rows[0]] })).body.results[1].errors).toHaveProperty("lastName");
+    expect((await call({ guests: [{ firstName: "X", lastName: "Nologin" }] })).body.results[0].errors?.phone).toMatch(/won't log in/);
+    // Nobody can sign in without a phone.
+    const res = await loginRoute(req("POST", "/api/auth/login", { body: { lastName: "Nologin", phoneLast4: "0000" } }));
+    expect(res.status).toBe(401);
+    // Giving one a phone later (by id) gives them a login.
+    const indira = saved.find((g) => g.firstName === "Indira")!;
+    const upd = await call({ guests: [{ id: indira.id, phone: "+91 90000 55123" }] });
+    expect(upd.body.results[0]).toMatchObject({ action: "update", login: { lastName: "Nologin", phoneLast4: "5123" } });
+    expect((await loginRoute(req("POST", "/api/auth/login", { body: { lastName: "Nologin", phoneLast4: "5123" } }))).status).toBe(200);
   });
 });

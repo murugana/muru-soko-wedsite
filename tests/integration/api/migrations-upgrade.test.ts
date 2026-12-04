@@ -320,12 +320,15 @@ describe("0014_retire_all_invitation on existing data", () => {
   });
 });
 
-describe("0015_guest_kid on existing data", () => {
-  it("adds guests.is_kid, false for every existing guest", async () => {
+describe("0015_guest_kid (kids, guests without a phone) on existing data", () => {
+  it("adds guests.is_kid (false for every existing guest) and lets a guest have no phone (no login)", async () => {
     const db = await dbAt("0014");
     await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values ('a','Old','old','1111','1111')`);
     await apply(db, migrations.find((f) => f.startsWith("0015"))!);
     expect(await rows<{ is_kid: boolean }>(db, "select is_kid from guests")).toEqual([{ is_kid: false }]);
+    // Two no-login guests with the same last name don't collide on the login key (NULLs are distinct).
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized) values ('k1','Kid','kid'), ('k2','Kid','kid')`);
+    expect((await rows<{ n: number }>(db, "select count(*)::int as n from guests where phone is null"))[0].n).toBe(2);
   });
 
   it("is registered in the drizzle journal after 0014, with a snapshot chained to 0014's", () => {

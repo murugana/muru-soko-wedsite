@@ -1,5 +1,5 @@
 {
-  "id": "9d225d39-c7c2-4d64-bb22-d327c6fd5bb1",
+  "id": "ec97f723-a760-40ca-b9e2-5c90800b7a08",
   "prevId": "362960cc-f1b6-4eed-96e3-ac55223d85ea",
   "version": "7",
   "dialect": "postgresql",
@@ -369,13 +369,13 @@
           "name": "phone",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "phone_last4": {
           "name": "phone_last4",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "role": {
           "name": "role",
