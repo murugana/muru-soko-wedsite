@@ -11,7 +11,7 @@ export interface PickerGuest {
   firstName: string;
   lastName: string;
   partyName: string | null;
-  role: "guest" | "viewer" | "admin";
+  role: "guest" | "manager" | "admin";
 }
 
 type View = "all" | "mine";

@@ -146,7 +146,7 @@ export function GuestList({
                   <p className="text-lg leading-snug">
                     {g.firstName} {g.lastName}
                     {g.role === "admin" ? <span className="chip chip-wedding ml-2 align-middle">Admin</span> : null}
-                    {g.role === "viewer" ? <span className="chip ml-2 align-middle">Viewer</span> : null}
+                    {g.role === "manager" ? <span className="chip ml-2 align-middle">Manager</span> : null}
                   </p>
                   <p className="text-sm text-ink-soft">
                     {g.phone ? <span className="tabular-nums">{g.phone}</span> : <span data-testid="guest-no-login">No login</span>}

@@ -342,6 +342,35 @@ describe("0015_guest_kid (kids, guests without a phone) on existing data", () =>
   });
 });
 
+describe("0016_manager_and_support on existing data", () => {
+  it("renames viewers to managers (others untouched) and adds the support tables, cascading with the guest", async () => {
+    const db = await dbAt("0015");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,role) values
+      ('v','Viewer','viewer','1111','1111','viewer'), ('a','Admin','admin','2222','2222','admin'), ('g','Guest','guest','3333','3333','guest')`);
+    await apply(db, migrations.find((f) => f.startsWith("0016"))!);
+    expect(await rows<{ last_name: string; role: string }>(db, "select last_name, role from guests order by last_name")).toEqual([
+      { last_name: "Admin", role: "admin" },
+      { last_name: "Guest", role: "guest" },
+      { last_name: "Viewer", role: "manager" },
+    ]);
+    await db.exec(`insert into support_requests (guest_id, subject) select id, 'Help' from guests where last_name = 'Guest'`);
+    await db.exec(`insert into support_messages (request_id, author_id, author_name, body) select r.id, r.guest_id, 'g Guest', 'hi' from support_requests r`);
+    expect(await rows<{ status: string }>(db, "select status from support_requests")).toEqual([{ status: "open" }]);
+    await db.exec(`delete from guests where last_name = 'Guest'`);
+    expect((await rows<{ n: number }>(db, "select count(*)::int as n from support_messages"))[0].n).toBe(0);
+  });
+
+  it("is registered in the drizzle journal after 0015, with a snapshot chained to 0015's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e15 = journal.entries.find((e) => e.tag === "0015_guest_kid")!;
+    const e16 = journal.entries.find((e) => e.tag === "0016_manager_and_support")!;
+    expect(e16.idx).toBe(16);
+    expect(e16.when).toBeGreaterThan(e15.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0016").prevId).toBe(snap("0015").id);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migration to a database migrated up to the one before (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");

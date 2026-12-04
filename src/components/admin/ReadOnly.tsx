@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 
 /**
- * Read-only /admin for viewers (role "viewer"): admin components hide their forms and edit / delete / send buttons.
+ * Read-only /admin for managers (role "manager"): admin components hide their forms and edit / delete / send buttons.
  * Display only — every API route that changes something checks the role on the server (`requireAdmin` → 403).
  */
 const ReadOnlyContext = createContext(false);

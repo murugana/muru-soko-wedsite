@@ -1,7 +1,7 @@
 import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
-/** Admin → Directory (every guest in one place), the read-only "viewer" role and "View as guest" (admins only, bottom of every page). */
-test.describe("directory, viewer role, view as guest", () => {
+/** Admin → Directory (every guest in one place), the "manager" role and "View as guest" (admins only, bottom of every page). */
+test.describe("directory, manager role, view as guest", () => {
   test("Directory lists a guest with room, shared, extra bed and first floor; search and By room", async ({ page, admin, makeGuest }) => {
     const id = uid();
     const label = `d${id}`;
@@ -34,8 +34,8 @@ test.describe("directory, viewer role, view as guest", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test("a viewer sees /admin without any edit controls, and can't change anything", async ({ page, makeGuest }) => {
-    const v = await makeGuest({ firstName: "Vic", role: "viewer" });
+  test("a manager sees /admin without any edit controls, and can't change anything", async ({ page, makeGuest }) => {
+    const v = await makeGuest({ firstName: "Vic", role: "manager" });
     await loginViaApi(page, v.lastName, v.last4);
     await page.goto("/admin#events");
     await expect(page.getByTestId("admin-read-only")).toBeVisible();

@@ -148,7 +148,7 @@ export async function getGuestFromRequest(req: Request): Promise<GuestProfile | 
 
 /**
  * HttpOnly cookie holding the id of the guest an admin is viewing the site as. Honoured only while the real session
- * (checked against the database) belongs to an admin; never for viewers or guests.
+ * (checked against the database) belongs to an admin; never for managers or guests.
  */
 export const VIEW_AS_COOKIE = "ms_view_as";
 
@@ -211,17 +211,17 @@ export async function requireAdmin(req: Request, opts: { allowToken?: boolean } 
   }
   const guest = await getGuestFromRequest(req);
   if (!guest) return errorResponse(401, "Please log in");
-  if (guest.role === "viewer") return errorResponse(403, "Viewers can look but not change anything");
+  if (guest.role === "manager") return errorResponse(403, "Managers can look but not change anything");
   if (guest.role !== "admin") return errorResponse(403, "Admins only");
   return guest;
 }
 
-/** Roles that may open /admin and read admin data: admins (full access) and viewers (read-only). */
-export const isStaff = (role: Role): boolean => role === "admin" || role === "viewer";
+/** Roles that may open /admin and read admin data: admins (full access) and managers (read-only, except support requests). */
+export const isStaff = (role: Role): boolean => role === "admin" || role === "manager";
 
 /**
- * For admin routes that only READ (GET): an admin or a viewer (session cookie), or an admin API token. Every route
- * that changes something keeps `requireAdmin`, so viewers get 403 there.
+ * For admin routes that only READ (GET): an admin or a manager (session cookie), or an admin API token. Every route
+ * that changes something keeps `requireAdmin`, so managers get 403 there.
  */
 export async function requireStaff(req: Request): Promise<GuestProfile | Response> {
   if (bearerToken(req.headers.get("authorization")) !== undefined) return requireAdmin(req);
@@ -229,6 +229,14 @@ export async function requireStaff(req: Request): Promise<GuestProfile | Respons
   if (!guest) return errorResponse(401, "Please log in");
   if (!isStaff(guest.role)) return errorResponse(403, "Admins only");
   return guest;
+}
+
+/**
+ * For support-request routes that help (reply / resolve): an admin or a manager (session cookie), or an admin API
+ * token. Unlike everything else in /admin, managers may change support requests.
+ */
+export async function requireSupportStaff(req: Request): Promise<GuestProfile | Response> {
+  return requireStaff(req);
 }
 
 // ---------------------------------------------------------------------------------------------

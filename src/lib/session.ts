@@ -11,7 +11,7 @@ export async function requireGuest(): Promise<GuestProfile> {
   return guest;
 }
 
-/** The logged-in admin; guests (and viewers) are sent home, anonymous visitors to /login. */
+/** The logged-in admin; guests (and managers) are sent home, anonymous visitors to /login. */
 export async function requireAdmin(): Promise<GuestProfile> {
   const guest = await getSessionGuest();
   if (!guest) redirect("/login");
@@ -19,10 +19,10 @@ export async function requireAdmin(): Promise<GuestProfile> {
   return guest;
 }
 
-/** An admin or a viewer (read-only admin) — who may open /admin; guests are sent home. */
+/** An admin or a manager (read-only admin, helps with support requests) — who may open /admin; guests are sent home. */
 export async function requireStaff(): Promise<GuestProfile> {
   const guest = await getSessionGuest();
   if (!guest) redirect("/login");
-  if (guest.role !== "admin" && guest.role !== "viewer") redirect("/");
+  if (guest.role !== "admin" && guest.role !== "manager") redirect("/");
   return guest;
 }

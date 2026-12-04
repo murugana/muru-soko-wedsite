@@ -108,5 +108,34 @@
   "menu": {
     "loggedIn": "Logged in: {name}",
     "viewingAs": "Viewing as {name}"
+  },
+  "support": {
+    "menuLabel": "Help",
+    "menuSummary": "Ask us anything — we'll reply here",
+    "title": "Help",
+    "intro": "If you need anything, write to us here. We'll reply on this page and send you a notification when we do.",
+    "newTitle": "Ask for help",
+    "subjectLabel": "What is it about?",
+    "subjectPlaceholder": "e.g. Airport pickup",
+    "messageLabel": "Your message",
+    "messagePlaceholder": "Tell us what you need",
+    "send": "Send request",
+    "sending": "Sending…",
+    "sent": "Thank you — we have your request and will reply here.",
+    "openTitle": "Open requests",
+    "resolvedTitle": "Resolved",
+    "empty": "You haven't asked for anything yet.",
+    "statusOpen": "Open",
+    "statusResolved": "Resolved",
+    "you": "You",
+    "replyLabel": "Reply",
+    "replySend": "Send",
+    "reopenNote": "Writing again will reopen this request.",
+    "resolvedBy": "Resolved by {name}",
+    "reopened": "Reopened",
+    "notifyNewTitle": "Help request from {name}",
+    "notifyReplyTitle": "{name} replied: {subject}",
+    "notifyResolvedTitle": "Resolved: {subject}",
+    "notifyReopenedTitle": "{name} reopened: {subject}"
   }
 }

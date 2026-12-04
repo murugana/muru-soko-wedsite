@@ -112,6 +112,39 @@ export interface UiCopy {
     adminNoticeCleared: string;
     adminNoticePreviousSelf: string;
   };
+  /**
+   * Help page (/support) and the support-request notifications (src/server/support.ts). Notification titles fill
+   * {name} (who wrote / resolved / asked) and {subject}.
+   */
+  support: {
+    menuLabel: string;
+    menuSummary: string;
+    title: string;
+    intro: string;
+    newTitle: string;
+    subjectLabel: string;
+    subjectPlaceholder: string;
+    messageLabel: string;
+    messagePlaceholder: string;
+    send: string;
+    sending: string;
+    sent: string;
+    openTitle: string;
+    resolvedTitle: string;
+    empty: string;
+    statusOpen: string;
+    statusResolved: string;
+    you: string;
+    replyLabel: string;
+    replySend: string;
+    reopenNote: string;
+    resolvedBy: string;
+    reopened: string;
+    notifyNewTitle: string;
+    notifyReplyTitle: string;
+    notifyResolvedTitle: string;
+    notifyReopenedTitle: string;
+  };
   /** Home timeline: the guest's own check-in / check-out (`StayCard`). Titles fill {hotel}; `room` fills {number}. */
   stay?: {
     checkInLabel: string;

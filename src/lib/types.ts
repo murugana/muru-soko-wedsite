@@ -22,9 +22,9 @@ export const CATEGORY_LABEL: Record<EventCategory, string> = {
   logistics: "Logistics",
 };
 
-/** guest; viewer = sees everything in /admin but can't change anything; admin = full access. */
-export type Role = "guest" | "viewer" | "admin";
-export const ROLES = ["guest", "viewer", "admin"] as const;
+/** guest; manager = sees everything in /admin read-only and helps with support requests; admin = full access. */
+export type Role = "guest" | "manager" | "admin";
+export const ROLES = ["guest", "manager", "admin"] as const;
 
 export interface WeddingEvent {
   id: string;
@@ -485,8 +485,10 @@ export interface BroadcastNotification {
   url: string | null;
   /** "broadcast" = sent by an admin; "reminder" = automatic event reminder; "event-update" = event changed;
    *  "arrival-reminder" = admin's "Remind missing guests" (addressed to specific guests only);
-   *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update";
+   *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only);
+   *  "support-request" = a new support request (addressed to admins + managers); "support-update" = a reply,
+   *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "support-request" | "support-update";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
@@ -562,4 +564,43 @@ export interface ApiError {
   error: string;
   /** Optional field-level validation messages. */
   issues?: Record<string, string>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Support requests (Help page; admin → Support). See docs/ARCHITECTURE.md → Support requests.
+
+export type SupportStatus = "open" | "resolved";
+
+export interface SupportMessage {
+  id: string;
+  /** message = chat message; resolution = "Resolved" with this message; reopened = the creator wrote after it was resolved. */
+  kind: "message" | "resolution" | "reopened";
+  body: string;
+  createdAt: string;
+  authorName: string;
+  /** Written by an admin / manager helping (not by the creator). */
+  authorStaff: boolean;
+  /** Written by the person looking at it. */
+  mine: boolean;
+}
+
+export interface SupportRequest {
+  id: string;
+  subject: string;
+  status: SupportStatus;
+  createdAt: string;
+  /** Last activity. */
+  updatedAt: string;
+  resolvedAt: string | null;
+  resolution: string | null;
+  resolvedByName: string | null;
+  /** Who asked. */
+  guest: { id: string; firstName: string; lastName: string; partyName: string | null };
+  messages: SupportMessage[];
+}
+
+/** POST /api/support. */
+export interface SupportRequestInput {
+  subject: string;
+  message: string;
 }
