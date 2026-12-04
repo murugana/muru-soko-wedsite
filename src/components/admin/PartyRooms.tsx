@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
-import { EMPTY_ROOM_FORM, formToRooms, roomSummary, roomToForm, shareText, type RoomFormValues } from "@/lib/party-rooms";
+import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, type RoomFormValues } from "@/lib/party-rooms";
 import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
 import { useReadOnly } from "./ReadOnly";
 
@@ -64,7 +64,7 @@ export function PartyRooms({
         <ol className="mt-1 grid gap-1">
           {rooms.map((r, i) => (
             <li key={i} data-testid="party-room-line">
-              {roomSummary(r)}
+              {roomSummary(r, roomKids(rooms, i, members))}
               {shares[i]?.length ? (
                 <span className="text-ink-soft" data-testid="party-room-shared">
                   {" "}

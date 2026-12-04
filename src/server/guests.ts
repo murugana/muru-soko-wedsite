@@ -53,6 +53,7 @@ export function toUpsertItem(input: GuestCreateInput | GuestPatchInput): GuestUp
   put("partySize", input.partySize);
   put("partyAdults", input.partyAdults);
   put("partyKids", input.partyKids);
+  put("kid", input.kid);
   const a = input.accommodation ?? {};
   put("hotelName", a.hotelName);
   put("stayingOnProperty", a.stayingOnProperty);

@@ -216,4 +216,16 @@ describe("guest upsert procedure", () => {
     });
     expect((await all()).find((x) => x.lastName === "Admin")!.role).toBe("admin");
   });
+
+  it("kid: yes marks a child (shown in the admin list); null / no clears it; a new guest is not a kid by default", async () => {
+    const created = await call({ guests: [{ firstName: "Indira", lastName: "Kidtest", phone: "+91 90000 47711", kid: true }, { firstName: "Adult", lastName: "Kidtest", phone: "+91 90000 47712" }] });
+    expect(created.status).toBe(200);
+    const kidtest = async () => Object.fromEntries((await all()).filter((g) => g.lastName === "Kidtest").map((g) => [g.firstName, g.kid]));
+    expect(await kidtest()).toEqual({ Indira: true, Adult: false });
+    const id = created.body.results[0].guestId!;
+    const cleared = await call({ guests: [{ id, kid: null }] });
+    expect(cleared.body.results[0]).toMatchObject({ action: "update", changes: { kid: { from: true, to: false } } });
+    expect(await kidtest()).toEqual({ Indira: false, Adult: false });
+    expect((await call({ guests: [{ id, kid: "maybe" }] })).body.results[0].errors).toHaveProperty("kid");
+  });
 });

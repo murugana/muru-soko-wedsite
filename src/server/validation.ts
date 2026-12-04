@@ -170,6 +170,7 @@ export const guestCreateSchema = z.object({
   partySize,
   partyAdults,
   partyKids,
+  kid: z.boolean().optional(),
   accommodation: accommodationSchema.default({}),
 }).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags ?? [] }));
 export type GuestCreateInput = z.infer<typeof guestCreateSchema>;
@@ -186,6 +187,7 @@ export const guestPatchSchema = z.object({
   partySize,
   partyAdults,
   partyKids,
+  kid: z.boolean().optional(),
   accommodation: accommodationSchema.optional(),
 }).transform(({ tags, ...g }) => ({ ...g, invitations: g.invitations ?? tags }));
 export type GuestPatchInput = z.infer<typeof guestPatchSchema>;
@@ -411,6 +413,7 @@ export const guestUpsertItemSchema = z
       })
       .optional(),
     arrivalSelfArranged: clearableBool("arrivalSelfArranged"),
+    kid: clearableBool("kid"),
   })
   .strict()
   .superRefine((g, ctx) => {

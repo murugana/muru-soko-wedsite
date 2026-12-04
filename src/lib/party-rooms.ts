@@ -3,6 +3,7 @@
  * and the admin "By party" editor. No DB access.
  */
 import { peopleLabel } from "./arrival";
+import { partyCountsLabel, type PartyCountsCopy } from "./party-counts";
 import {
   PARTY_ROOM_FIELDS,
   type PartyRoom,
@@ -116,14 +117,14 @@ export function fill(template: string, values: Record<string, string | number>):
 
 /**
  * Admin one-liner: "Room 214 · list room 7 · Ram, Priya + 2 kids · 4 people · extra bed" ("Room to be assigned"
- * without a number).
+ * without a number). `kids`: kids known to be in the room (roomKids) → "2 adults, 2 kids" instead of "4 people".
  */
-export function roomSummary(room: PartyRoom): string {
+export function roomSummary(room: PartyRoom, kids = 0): string {
   return [
     room.roomNumber ? `Room ${room.roomNumber}` : "Room to be assigned",
     room.room ? `list room ${room.room}` : null,
     room.occupants,
-    room.people ? peopleLabel(room.people) : null,
+    roomPeopleLabel(room.people, kids),
     room.extraBed ? "extra bed" : null,
     room.hotelName,
     room.checkIn || room.checkOut ? `${room.checkIn ?? "…"} – ${room.checkOut ?? "…"}` : null,
@@ -131,6 +132,23 @@ export function roomSummary(room: PartyRoom): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Kids in party room `index`: party members ticked as kids (`kid`) whose own room it is (`ownRoomIndex`: same
+ *  room number, else the only room whose occupants name them). */
+export function roomKids(
+  rooms: readonly Pick<PartyRoom, "roomNumber" | "occupants">[],
+  index: number,
+  members: readonly { firstName: string; kid?: boolean; accommodation: { roomNumber: string | null } }[],
+): number {
+  return members.filter((m) => m.kid && ownRoomIndex(rooms, m) === index).length;
+}
+
+/** A room's head count: "2 adults, 2 kids" when kids are known to be in it (capped at `people`), else "4 people". */
+export function roomPeopleLabel(people: number | null, kids: number, copy?: PartyCountsCopy): string | null {
+  if (!people) return null;
+  const k = Math.min(kids, people);
+  return k > 0 ? partyCountsLabel(people - k, k, copy) : peopleLabel(people);
 }
 
 /** People across the rooms (rooms without a number don't count). */

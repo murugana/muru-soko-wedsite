@@ -81,6 +81,7 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   arrivalFlight: "arrivalFlight",
   arrivalAt: "arrivalAt",
   arrivalSelfArranged: "arrivalSelfArranged",
+  kid: "kid",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   invitations: [],
@@ -88,6 +89,7 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   extraBed: false,
   role: "guest",
   arrivalSelfArranged: false,
+  kid: false,
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
 /** Resolved together by resolvePartyCounts (partySize = partyAdults + partyKids). */

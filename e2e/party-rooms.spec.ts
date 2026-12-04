@@ -176,6 +176,34 @@ test.describe("party rooms", () => {
     await expect(page.getByTestId("room-shared")).toHaveCount(0);
     await ctx.close();
   });
+  test("guests ticked as kids: the guest's room reads '2 adults, 2 kids'; the admin list marks them as kids", async ({ page, makeGuest, admin }) => {
+    const id = uid();
+    const party = `Ram's family ${id}`;
+    const common = { partyName: party, partySize: 6 };
+    const ram = await makeGuest({ ...common, firstName: "Ram" });
+    await makeGuest({ ...common, firstName: "Indira", lastName: `${ram.lastName}i`, kid: true });
+    await makeGuest({ ...common, firstName: "Eshaan", lastName: `${ram.lastName}e`, kid: true });
+    await makeGuest({ ...common, firstName: "Geetha", lastName: `${ram.lastName}g` });
+    const rooms = [
+      { occupants: "Ram, Divya, Indira & Eshaan", people: 4, extraBed: true },
+      { occupants: "Jagadeeswaran & Geetha", people: 2 },
+    ];
+    const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
+    expect(applied.status(), await applied.text()).toBe(200);
+
+    await loginViaApi(page, ram.lastName, ram.last4);
+    await page.goto("/accommodation");
+    const list = page.getByTestId("party-room");
+    await expect(list).toHaveCount(2);
+    await expect(list.nth(0)).toHaveAttribute("data-own", "true");
+    await expect(list.nth(0)).toContainText("2 adults, 2 kids");
+    await expect(list.nth(0)).not.toContainText("4 people");
+    await expect(list.nth(1)).toContainText("2 people");
+
+    const res = await admin.get("/api/admin/guests");
+    const kids = ((await res.json()).guests as { lastName: string; kid: boolean }[]).filter((g) => g.lastName.startsWith(ram.lastName) && g.kid);
+    expect(kids).toHaveLength(2);
+  });
   test("a party split across two hotels: rooms grouped under each hotel", async ({ page, makeGuest, admin }) => {
     const id = uid();
     const party = `Aparna and family ${id}`;

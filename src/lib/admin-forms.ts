@@ -234,6 +234,8 @@ export interface GuestFormValues {
   checkOut: string;
   extraBed: boolean;
   notes: string;
+  /** A child (counted as a kid in room and party displays). */
+  kid: boolean;
 }
 
 export const EMPTY_GUEST_FORM: GuestFormValues = {
@@ -254,6 +256,7 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   checkOut: "",
   extraBed: false,
   notes: "",
+  kid: false,
 };
 
 export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | null; errors: Record<string, string> } {
@@ -293,6 +296,7 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       partySize,
       partyAdults,
       partyKids,
+      kid: v.kid,
       accommodation: {
         hotelName: blankToNull(v.hotelName),
         stayingOnProperty: v.stayingOnProperty,
@@ -343,6 +347,7 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
     checkOut: a.checkOut ?? "",
     extraBed: a.extraBed,
     notes: a.notes ?? "",
+    kid: !!g.kid,
   };
 }
 
@@ -367,6 +372,7 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     partyAdults: p.partyAdults ?? null,
     partyKids: p.partyKids ?? null,
     extraBed: a.extraBed ?? false,
+    kid: p.kid ?? false,
   };
 }
 

@@ -143,7 +143,7 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
   `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `partyAdults`, `partyKids` (0–50 each),
   `extraBed`, `arrivalFlight`, `arrivalAt`,
-  `arrivalSelfArranged`, and optional `id`.
+  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), and optional `id`.
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
   `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
@@ -236,6 +236,10 @@ session or API token), used by the admin "By party" editor and scripts alike:
   (`allPartyRooms`) for /admin; both depend on the `party_rooms` stamp (trigger in drizzle/0009, `TRACKED_TABLES`).
 - Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
   the guest's own room number, else the only room whose occupants name the guest's first name).
+- **Kids:** guests ticked as kids (`kid`) count as kids in the room they belong to (`roomKids()`: members whose own
+  room it is, by the same `ownRoomIndex` rule), so the room reads "2 adults, 2 kids" instead of "4 people"
+  (`roomPeopleLabel()`; on /accommodation and the admin By party room lines). So name each person in `occupants`
+  ("Ram, Divya, Indira & Eshaan"), or give them the room number.
 
 #### Shared rooms (one room, several parties)
 

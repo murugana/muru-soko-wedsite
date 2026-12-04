@@ -250,6 +250,10 @@ export function GuestForm({
         <input type="checkbox" checked={v.extraBed} onChange={(e) => set("extraBed", e.target.checked)} />
         Extra bed
       </label>
+      <label className="check">
+        <input type="checkbox" name="kid" checked={v.kid} onChange={(e) => set("kid", e.target.checked)} />
+        Kid (counted as a child in rooms and the party)
+      </label>
       {editing ? <p className="text-sm text-ink-soft">Changing the last name or phone ending signs this guest out on their devices.</p> : null}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>

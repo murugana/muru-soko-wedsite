@@ -165,6 +165,8 @@ export interface GuestProfile {
   arrival: Arrival | null;
   /** The guest said they'll make their own way to the venue ("We'll get there ourselves"); no flight needed. */
   arrivalSelfArranged: boolean;
+  /** A child: rooms and parties show adults and kids ("2 adults, 2 kids") instead of just a number of people. */
+  kid?: boolean;
 }
 
 /** Admin view of a guest (includes phone). */
@@ -186,6 +188,7 @@ export type GuestInput = {
   partySize?: number | null;
   partyAdults?: number | null;
   partyKids?: number | null;
+  kid?: boolean;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -214,6 +217,7 @@ export const GUEST_UPSERT_FIELDS = [
   "arrivalFlight",
   "arrivalAt",
   "arrivalSelfArranged",
+  "kid",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -264,6 +268,8 @@ export interface GuestUpsertInput {
   arrivalAt?: string | null;
   /** "We'll get there ourselves": true clears any flight; false / null unsets it. */
   arrivalSelfArranged?: boolean | null;
+  /** A child (rooms and parties count them as kids); null = no. */
+  kid?: boolean | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";

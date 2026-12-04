@@ -94,7 +94,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged  kid
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -122,6 +122,7 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   up to it and clears them when they don't. `-` / `null` in both clears the split (the size stays). Guests entered
   before the split existed just keep their party size. Guests see "The Sharma family · 4 people · 2 adults, 2 kids" on
   their Accommodation page (wording in `content/ui.json` → `accommodation`).
+- `kid` = yes for a child. A party room whose occupants name kids then reads "2 adults, 2 kids" instead of "4 people".
 - Arrival (usually entered by guests themselves on the Getting There page, but you can set it too): `arrivalFlight` (e.g.
   `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
   (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears

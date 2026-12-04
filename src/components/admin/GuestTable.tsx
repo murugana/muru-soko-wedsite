@@ -34,6 +34,7 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   arrivalFlight: { label: "Arrival flight", help: "e.g. EK 544 (needs landing time)", kind: "text", width: 8.5 },
   arrivalAt: { label: "Lands (IST)", help: "Chennai time", kind: "datetime", width: 14 },
   arrivalSelfArranged: { label: "Own way", help: "Getting there themselves", kind: "check", width: 6 },
+  kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };
