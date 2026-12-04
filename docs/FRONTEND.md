@@ -51,7 +51,7 @@ section titles, login intro, transport note, story photos + captions). Loaded by
   `knownInvitations` / `unknownInvitations`, `invitationLabel`; see ARCHITECTURE → Invitations
 - `push.ts` — `urlBase64ToUint8Array`, `isIos`, `isStandalone`, `detectPushSupport`
 - `party-rooms.ts` — party rooms: `toRoom` / `roomToInput`, `diffRooms` (position by position: add / update / remove /
-  unchanged), `ownRoomIndex(rooms, guest)` (own room number, else the only room naming the first name), `roomSummary`,
+  unchanged), `ownRoomIndex(rooms, guest)` (own room number, else the only room naming the full name, else the first name), `roomSummary`,
   `fill`, `totalPeople`, editor rows `roomToForm` / `formToRooms` (errors keyed `rooms.<i>.<field>` like the procedure);
   shared rooms: `roomNumberKey`, `hotelKey`, `partyInfoFrom`, `linkPartyRooms(rooms, parties, resortNames)` →
   `{ list, shares }` (same room number + hotel across parties; see ARCHITECTURE → Shared rooms), `shareText`

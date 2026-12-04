@@ -181,12 +181,14 @@ test.describe("party rooms", () => {
     const party = `Ram's family ${id}`;
     const common = { partyName: party, partySize: 6 };
     const ram = await makeGuest({ ...common, firstName: "Ram" });
-    await makeGuest({ ...common, firstName: "Indira", lastName: `${ram.lastName}i`, kid: true });
-    await makeGuest({ ...common, firstName: "Eshaan", lastName: `${ram.lastName}e`, kid: true });
-    await makeGuest({ ...common, firstName: "Geetha", lastName: `${ram.lastName}g` });
+    const name = (first: string, suffix: string) => ({ firstName: first, lastName: `${ram.lastName}${suffix}` });
+    await makeGuest({ ...common, ...name("Indira", "i"), kid: true });
+    await makeGuest({ ...common, ...name("Eshaan", "e"), kid: true });
+    const geetha = await makeGuest({ ...common, ...name("Geetha", "g") });
+    // Rooms list everyone by full name.
     const rooms = [
-      { occupants: "Ram, Divya, Indira & Eshaan", people: 4, extraBed: true },
-      { occupants: "Jagadeeswaran & Geetha", people: 2 },
+      { occupants: `Ram ${ram.lastName}, Divya P, Indira ${ram.lastName}i & Eshaan ${ram.lastName}e`, people: 4, extraBed: true },
+      { occupants: `Jagadeeswaran R & Geetha ${geetha.lastName}`, people: 2 },
     ];
     const applied = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms }] } });
     expect(applied.status(), await applied.text()).toBe(200);

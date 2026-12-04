@@ -235,11 +235,14 @@ session or API token), used by the admin "By party" editor and scripts alike:
 - Reads: `getPartyRooms(partyName)` (cache policy `partyRooms`, per party) for /accommodation and `listPartyRooms()`
   (`allPartyRooms`) for /admin; both depend on the `party_rooms` stamp (trigger in drizzle/0009, `TRACKED_TABLES`).
 - Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
-  the guest's own room number, else the only room whose occupants name the guest's first name).
+  the guest's own room number, else the only room whose occupants name the guest's **full name** (whole words, any
+  case/spacing), else the only room naming their first name). Write occupants as full names ("Jagadeeswaran Ramaiyer
+  & Geetha Jagadeeswaran"; the owners prefer full names, first names alone read as informal) — the full-name step
+  keeps a first name that is someone else's last name (Jagadeeswaran) from matching two rooms.
 - **Kids:** guests ticked as kids (`kid`) count as kids in the room they belong to (`roomKids()`: members whose own
   room it is, by the same `ownRoomIndex` rule), so the room reads "2 adults, 2 kids" instead of "4 people"
   (`roomPeopleLabel()`; on /accommodation and the admin By party room lines). So name each person in `occupants`
-  ("Ram, Divya, Indira & Eshaan"), or give them the room number.
+  by full name ("Ram Jagadeeswaran, Divya Padmanabhan, Indira Ram & Eshaan Ram"), or give them the room number.
 
 #### Shared rooms (one room, several parties)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roomKids, roomPeopleLabel, roomSummary } from "@/lib/party-rooms";
+import { ownRoomIndex, roomKids, roomPeopleLabel, roomSummary } from "@/lib/party-rooms";
 import type { PartyRoom } from "@/lib/types";
 
 const room = (r: Partial<PartyRoom>): PartyRoom => ({
@@ -14,11 +14,32 @@ const room = (r: Partial<PartyRoom>): PartyRoom => ({
   room: null,
   ...r,
 });
-const member = (firstName: string, kid = false, roomNumber: string | null = null) => ({ firstName, kid, accommodation: { roomNumber } });
+const member = (name: string, kid = false, roomNumber: string | null = null) => {
+  const [firstName, ...rest] = name.split(" ");
+  return { firstName, lastName: rest.join(" "), kid, accommodation: { roomNumber } };
+};
 
-// Ram's party: Ram, Divya and their two kids in one room, Ram's parents in another.
-const rooms = [room({ occupants: "Ram, Divya, Indira & Eshaan", people: 4, extraBed: true }), room({ occupants: "Jagadeeswaran & Geetha", people: 2 })];
-const members = [member("Ram"), member("Divya"), member("Indira", true), member("Eshaan", true), member("Jagadeeswaran"), member("Geetha")];
+// Ram's party, rooms listed by full name: Ram, Divya and their two kids in one room, Ram's parents in another.
+const rooms = [
+  room({ occupants: "Ram Jagadeeswaran, Divya Padmanabhan, Indira Ram & Eshaan Ram", people: 4, extraBed: true }),
+  room({ occupants: "Jagadeeswaran Ramaiyer & Geetha Jagadeeswaran", people: 2 }),
+];
+const members = ["Ram Jagadeeswaran", "Divya Padmanabhan", "Indira Ram", "Eshaan Ram", "Jagadeeswaran Ramaiyer", "Geetha Jagadeeswaran"].map((n) =>
+  member(n, n.endsWith(" Ram")),
+);
+
+describe("own room, rooms listed by full name", () => {
+  it("each guest finds their own room by full name, even when their first name is someone else's last name", () => {
+    expect(members.map((m) => ownRoomIndex(rooms, m))).toEqual([0, 0, 0, 0, 1, 1]);
+  });
+
+  it("first names still work when that's how the room is written, and a name in two rooms is nobody's", () => {
+    const short = [room({ occupants: "Ram, Divya + 2 kids" }), room({ occupants: "Parents: Raghavan & Lakshmi" })];
+    expect(ownRoomIndex(short, member("Divya Padmanabhan"))).toBe(0);
+    expect(ownRoomIndex(short, member("Lakshmi Iyer"))).toBe(1);
+    expect(ownRoomIndex([room({ occupants: "Asha Rao" }), room({ occupants: "Asha Rao" })], member("Asha Rao"))).toBe(-1);
+  });
+});
 
 describe("kids in a party room", () => {
   it("counts the members ticked as kids whose own room it is (named in occupants, or by room number)", () => {
@@ -41,7 +62,7 @@ describe("kids in a party room", () => {
   });
 
   it("admin room line uses the split", () => {
-    expect(roomSummary(rooms[0], 2)).toBe("Room to be assigned · Ram, Divya, Indira & Eshaan · 2 adults, 2 kids · extra bed");
-    expect(roomSummary(rooms[1])).toBe("Room to be assigned · Jagadeeswaran & Geetha · 2 people");
+    expect(roomSummary(rooms[0], 2)).toBe("Room to be assigned · Ram Jagadeeswaran, Divya Padmanabhan, Indira Ram & Eshaan Ram · 2 adults, 2 kids · extra bed");
+    expect(roomSummary(rooms[1])).toBe("Room to be assigned · Jagadeeswaran Ramaiyer & Geetha Jagadeeswaran · 2 people");
   });
 });

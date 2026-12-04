@@ -93,20 +93,29 @@ const sameText = (a: string | null | undefined, b: string | null | undefined) =>
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Rooms whose "who's in it" contains `name` as whole words (any case, any spacing between its words). */
+function roomsNaming(rooms: readonly Pick<PartyRoom, "occupants">[], name: string): number[] {
+  const words = name.trim().split(/\s+/).filter(Boolean).map(escapeRe);
+  if (!words.length) return [];
+  const re = new RegExp(`(^|[^\\p{L}])${words.join("\\s+")}($|[^\\p{L}])`, "iu");
+  return rooms.map((r, i) => (r.occupants && re.test(r.occupants) ? i : -1)).filter((i) => i >= 0);
+}
+
 /**
  * Which of the party's rooms is this guest's own, or -1 if that can't be told: the room whose number matches the
- * guest's own room number; otherwise the only room whose "who's in it" names the guest's first name.
+ * guest's own room number; otherwise the only room whose "who's in it" names the guest's full name ("Jagadeeswaran
+ * Ramaiyer" — rooms list people by full name, so a first name that is someone else's last name doesn't confuse it);
+ * otherwise the only room naming their first name ("Ram, Divya + 2 kids").
  */
 export function ownRoomIndex(
   rooms: readonly Pick<PartyRoom, "roomNumber" | "occupants">[],
-  guest: { firstName: string; accommodation: { roomNumber: string | null } },
+  guest: { firstName: string; lastName?: string; accommodation: { roomNumber: string | null } },
 ): number {
   const byNumber = rooms.findIndex((r) => sameText(r.roomNumber, guest.accommodation.roomNumber));
   if (byNumber >= 0) return byNumber;
-  const first = guest.firstName.trim();
-  if (!first) return -1;
-  const re = new RegExp(`(^|[^\\p{L}])${escapeRe(first)}($|[^\\p{L}])`, "iu");
-  const named = rooms.map((r, i) => (r.occupants && re.test(r.occupants) ? i : -1)).filter((i) => i >= 0);
+  const full = roomsNaming(rooms, `${guest.firstName} ${guest.lastName ?? ""}`);
+  if (full.length === 1 && guest.lastName?.trim()) return full[0];
+  const named = roomsNaming(rooms, guest.firstName);
   return named.length === 1 ? named[0] : -1;
 }
 
@@ -139,7 +148,7 @@ export function roomSummary(room: PartyRoom, kids = 0): string {
 export function roomKids(
   rooms: readonly Pick<PartyRoom, "roomNumber" | "occupants">[],
   index: number,
-  members: readonly { firstName: string; kid?: boolean; accommodation: { roomNumber: string | null } }[],
+  members: readonly { firstName: string; lastName?: string; kid?: boolean; accommodation: { roomNumber: string | null } }[],
 ): number {
   return members.filter((m) => m.kid && ownRoomIndex(rooms, m) === index).length;
 }

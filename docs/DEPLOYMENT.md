@@ -197,7 +197,7 @@ curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
   `summary`. If it looks right, send the **same body without `dryRun`**. All-or-nothing: any party in error → `400`,
   nothing saved. `GET /api/admin/parties/rooms` lists every party's rooms.
 - Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
-  room number, else by their first name in "who's in it"). Parties without rooms keep showing each guest's own room as
+  room number, else by their full name — or failing that their first name — in "who's in it"; write full names). Parties without rooms keep showing each guest's own room as
   before; notes like "3 adults, 2 rooms" are not read automatically.
 - **Roommates from another party**: give both parties a room with the **same room number** (at the same hotel — leave
   "Hotel" empty for the resort). Each side then sees "Sharing with <who's in it> (<party>)" on that room, e.g.
