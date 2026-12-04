@@ -62,7 +62,7 @@ npm run dev         # http://localhost:3000
 No Docker or Postgres needed: without `DATABASE_URL` the app uses PGlite in `.data/pglite` and applies migrations on
 first use. Delete `.data/` to start over. `.env.example` lists every variable; all have local defaults.
 
-**Test accounts** (seeded everywhere unless `DISABLE_TEST_ACCOUNTS=true`): `Admin` / `0000` (admin) and `Guest` /
+**Test accounts** (seeded everywhere unless `DISABLE_TEST_ACCOUNTS` is `true` (none) or `admin` (Guest only; production)): `Admin` / `0000` (admin) and `Guest` /
 `0000` (guest). Both hold every invitation.
 
 ## Tests
@@ -128,5 +128,5 @@ Everything runs offline (PGlite, mocked push). See [`docs/TESTING.md`](docs/TEST
   For Claude Code cloud sessions, the token is stored as an environment network secret for
   `muru-soko-wedsite.vercel.app` and injected by the proxy. Never paste it in chat or commit it.
 - **Logs:** Vercel Hobby keeps runtime logs for about 1 hour. Check soon after an incident.
-- **Go-live checklist:** set `DISABLE_TEST_ACCOUNTS=true` (or delete the Admin/Guest test accounts) once the real
-  admins can log in.
+- **Test accounts in production:** `DISABLE_TEST_ACCOUNTS=admin` (since Dec 4 2026): the `Admin / 0000` test account is
+  off and deleted; `Guest / 0000` stays for checking the guest view. Set `true` to turn off both.

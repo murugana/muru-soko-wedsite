@@ -63,9 +63,10 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
 
 > **Security – do this before sharing the link.** `Admin / 0000` is publicly guessable. Once you have
 > added your real admin(s) (role `admin` in the guest form or the guest list) and checked you can log in:
-> 1. add the env var `DISABLE_TEST_ACCOUNTS` = `true` on Vercel (otherwise every deploy re-creates the test
->    accounts), redeploy, and
-> 2. delete the **Admin** and **Guest** test accounts in **Admin → Guests**.
+> 1. add the env var `DISABLE_TEST_ACCOUNTS` on Vercel (otherwise every deploy re-creates the test accounts):
+>    `admin` turns off only the **Admin** test account (keeps `Guest / 0000` for checking the guest view; production
+>    is set this way since Dec 2026), `true` turns off both; redeploy, and
+> 2. delete the turned-off test account(s) in **Admin → Guests**.
 
 ## 5. Event reminders (cron)
 
