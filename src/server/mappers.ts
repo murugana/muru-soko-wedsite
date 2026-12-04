@@ -43,6 +43,7 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     arrival: toArrival(g),
     // A flight wins if both are ever set (no DB constraint, see schema).
     arrivalSelfArranged: !toArrival(g) && !!g.arrivalSelfArranged,
+    kid: !!g.kid,
   };
 }
 

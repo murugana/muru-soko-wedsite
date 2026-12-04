@@ -165,11 +165,14 @@ export interface GuestProfile {
   arrival: Arrival | null;
   /** The guest said they'll make their own way to the venue ("We'll get there ourselves"); no flight needed. */
   arrivalSelfArranged: boolean;
+  /** A child: rooms and parties show adults and kids ("2 adults, 2 kids") instead of just a number of people. */
+  kid?: boolean;
 }
 
 /** Admin view of a guest (includes phone). */
 export interface GuestRecord extends GuestProfile {
-  phone: string;
+  /** Null for a guest who won't log in (no login key; e.g. a child). */
+  phone: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   pushSubscriptions: number;
@@ -178,7 +181,8 @@ export interface GuestRecord extends GuestProfile {
 export type GuestInput = {
   firstName: string;
   lastName: string;
-  phone: string;
+  /** null = no login (e.g. a child). */
+  phone: string | null;
   role?: Role;
   /** Invitation keys (legacy alias accepted by the API: `tags`). */
   invitations?: string[];
@@ -186,6 +190,7 @@ export type GuestInput = {
   partySize?: number | null;
   partyAdults?: number | null;
   partyKids?: number | null;
+  kid?: boolean;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -214,6 +219,7 @@ export const GUEST_UPSERT_FIELDS = [
   "arrivalFlight",
   "arrivalAt",
   "arrivalSelfArranged",
+  "kid",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -229,8 +235,9 @@ export interface GuestUpsertInput {
   firstName?: string;
   /** Required unless `id` is given. */
   lastName?: string;
-  /** Required unless `id` is given. Any format; guests log in with the last 4 digits. */
-  phone?: string;
+  /** Required unless `id` is given. Any format; guests log in with the last 4 digits. `null` = no phone: the guest
+   *  won't log in (e.g. a child); such a guest is matched on last name + first name. */
+  phone?: string | null;
   role?: Role;
   /** Invitation keys from content/invitations.json (e.g. ["mehendi", "marriage"]); unknown keys are an error.
    *  `null` / `[]` = no invitation set (→ reception only). */
@@ -264,6 +271,8 @@ export interface GuestUpsertInput {
   arrivalAt?: string | null;
   /** "We'll get there ourselves": true clears any flight; false / null unsets it. */
   arrivalSelfArranged?: boolean | null;
+  /** A child (rooms and parties count them as kids); null = no. */
+  kid?: boolean | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";

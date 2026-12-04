@@ -3,6 +3,7 @@
  * and the admin "By party" editor. No DB access.
  */
 import { peopleLabel } from "./arrival";
+import { partyCountsLabel, type PartyCountsCopy } from "./party-counts";
 import {
   PARTY_ROOM_FIELDS,
   type PartyRoom,
@@ -92,20 +93,29 @@ const sameText = (a: string | null | undefined, b: string | null | undefined) =>
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Rooms whose "who's in it" contains `name` as whole words (any case, any spacing between its words). */
+function roomsNaming(rooms: readonly Pick<PartyRoom, "occupants">[], name: string): number[] {
+  const words = name.trim().split(/\s+/).filter(Boolean).map(escapeRe);
+  if (!words.length) return [];
+  const re = new RegExp(`(^|[^\\p{L}])${words.join("\\s+")}($|[^\\p{L}])`, "iu");
+  return rooms.map((r, i) => (r.occupants && re.test(r.occupants) ? i : -1)).filter((i) => i >= 0);
+}
+
 /**
  * Which of the party's rooms is this guest's own, or -1 if that can't be told: the room whose number matches the
- * guest's own room number; otherwise the only room whose "who's in it" names the guest's first name.
+ * guest's own room number; otherwise the only room whose "who's in it" names the guest's full name ("Jagadeeswaran
+ * Ramaiyer" — rooms list people by full name, so a first name that is someone else's last name doesn't confuse it);
+ * otherwise the only room naming their first name ("Ram, Divya + 2 kids").
  */
 export function ownRoomIndex(
   rooms: readonly Pick<PartyRoom, "roomNumber" | "occupants">[],
-  guest: { firstName: string; accommodation: { roomNumber: string | null } },
+  guest: { firstName: string; lastName?: string; accommodation: { roomNumber: string | null } },
 ): number {
   const byNumber = rooms.findIndex((r) => sameText(r.roomNumber, guest.accommodation.roomNumber));
   if (byNumber >= 0) return byNumber;
-  const first = guest.firstName.trim();
-  if (!first) return -1;
-  const re = new RegExp(`(^|[^\\p{L}])${escapeRe(first)}($|[^\\p{L}])`, "iu");
-  const named = rooms.map((r, i) => (r.occupants && re.test(r.occupants) ? i : -1)).filter((i) => i >= 0);
+  const full = roomsNaming(rooms, `${guest.firstName} ${guest.lastName ?? ""}`);
+  if (full.length === 1 && guest.lastName?.trim()) return full[0];
+  const named = roomsNaming(rooms, guest.firstName);
   return named.length === 1 ? named[0] : -1;
 }
 
@@ -116,14 +126,14 @@ export function fill(template: string, values: Record<string, string | number>):
 
 /**
  * Admin one-liner: "Room 214 · list room 7 · Ram, Priya + 2 kids · 4 people · extra bed" ("Room to be assigned"
- * without a number).
+ * without a number). `kids`: kids known to be in the room (roomKids) → "2 adults, 2 kids" instead of "4 people".
  */
-export function roomSummary(room: PartyRoom): string {
+export function roomSummary(room: PartyRoom, kids = 0): string {
   return [
     room.roomNumber ? `Room ${room.roomNumber}` : "Room to be assigned",
     room.room ? `list room ${room.room}` : null,
     room.occupants,
-    room.people ? peopleLabel(room.people) : null,
+    roomPeopleLabel(room.people, kids),
     room.extraBed ? "extra bed" : null,
     room.hotelName,
     room.checkIn || room.checkOut ? `${room.checkIn ?? "…"} – ${room.checkOut ?? "…"}` : null,
@@ -131,6 +141,23 @@ export function roomSummary(room: PartyRoom): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Kids in party room `index`: party members ticked as kids (`kid`) whose own room it is (`ownRoomIndex`: same
+ *  room number, else the only room whose occupants name them). */
+export function roomKids(
+  rooms: readonly Pick<PartyRoom, "roomNumber" | "occupants">[],
+  index: number,
+  members: readonly { firstName: string; lastName?: string; kid?: boolean; accommodation: { roomNumber: string | null } }[],
+): number {
+  return members.filter((m) => m.kid && ownRoomIndex(rooms, m) === index).length;
+}
+
+/** A room's head count: "2 adults, 2 kids" when kids are known to be in it (capped at `people`), else "4 people". */
+export function roomPeopleLabel(people: number | null, kids: number, copy?: PartyCountsCopy): string | null {
+  if (!people) return null;
+  const k = Math.min(kids, people);
+  return k > 0 ? partyCountsLabel(people - k, k, copy) : peopleLabel(people);
 }
 
 /** People across the rooms (rooms without a number don't count). */

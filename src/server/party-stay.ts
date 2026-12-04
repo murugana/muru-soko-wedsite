@@ -1,6 +1,7 @@
 import "server-only";
 import { partyKey } from "@/lib/arrival";
 import { ownStay, partyStay, type StayGuest } from "@/lib/party-stay";
+import { roomKids } from "@/lib/party-rooms";
 import { effectiveRoom } from "@/lib/rooms";
 import { getPartyRooms, getRoomShares } from "./party-rooms";
 import { inventoryByLabel, listRooms } from "./rooms";
@@ -30,5 +31,7 @@ export async function getGuestStay(guest: StayGuest & { partyName: string | null
     hotels,
     own: ownStay(guest, rooms, resortName),
     party: partyStay(guest, rooms, members, resortName),
+    /** Kids per party room ("2 adults, 2 kids"): members ticked as kids, by their own room (roomKids). */
+    roomKids: rooms.map((_, i) => roomKids(rooms, i, members)),
   };
 }

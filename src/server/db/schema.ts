@@ -54,8 +54,9 @@ export const guests = pgTable(
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     lastNameNormalized: text("last_name_normalized").notNull(),
-    phone: text("phone").notNull(),
-    phoneLast4: text("phone_last4").notNull(),
+    /** Null for a guest who won't log in (e.g. a child): no login key, still in their party and rooms. */
+    phone: text("phone"),
+    phoneLast4: text("phone_last4"),
     role: text("role", { enum: ["guest", "viewer", "admin"] }).notNull().default("guest"),
     /** Invitation keys (content/invitations.json); the column keeps its old name `tags`. Empty = reception only. */
     invitations: text("tags").array().notNull().default([]),
@@ -84,6 +85,8 @@ export const guests = pgTable(
      *  with a flight (setting one clears the other); no DB constraint, so code still running without this column can
      *  save flights — readers treat a flight as winning if both are ever set. */
     arrivalSelfArranged: boolean("arrival_self_arranged").notNull().default(false),
+    /** A child: rooms and parties show "2 adults, 2 kids" instead of "4 people" (src/lib/party-rooms.ts roomPeople). */
+    kid: boolean("is_kid").notNull().default(false),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),

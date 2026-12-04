@@ -320,6 +320,28 @@ describe("0014_retire_all_invitation on existing data", () => {
   });
 });
 
+describe("0015_guest_kid (kids, guests without a phone) on existing data", () => {
+  it("adds guests.is_kid (false for every existing guest) and lets a guest have no phone (no login)", async () => {
+    const db = await dbAt("0014");
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4) values ('a','Old','old','1111','1111')`);
+    await apply(db, migrations.find((f) => f.startsWith("0015"))!);
+    expect(await rows<{ is_kid: boolean }>(db, "select is_kid from guests")).toEqual([{ is_kid: false }]);
+    // Two no-login guests with the same last name don't collide on the login key (NULLs are distinct).
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized) values ('k1','Kid','kid'), ('k2','Kid','kid')`);
+    expect((await rows<{ n: number }>(db, "select count(*)::int as n from guests where phone is null"))[0].n).toBe(2);
+  });
+
+  it("is registered in the drizzle journal after 0014, with a snapshot chained to 0014's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e14 = journal.entries.find((e) => e.tag.startsWith("0014"))!;
+    const e15 = journal.entries.find((e) => e.tag === "0015_guest_kid")!;
+    expect(e15.idx).toBe(15);
+    expect(e15.when).toBeGreaterThan(e14.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0015").prevId).toBe(snap("0014").id);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migration to a database migrated up to the one before (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");

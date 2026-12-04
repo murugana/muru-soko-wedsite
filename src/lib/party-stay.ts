@@ -2,7 +2,7 @@
  * A guest's own stay and their party's stay (pure; used by /accommodation and the home timeline).
  *
  * - **Own stay** ("prime"): the guest's hotel, room and dates. When the party has rooms (party rooms) and one of them
- *   is the guest's (`ownRoomIndex`: same room number, else the only room naming their first name), that room's
+ *   is the guest's (`ownRoomIndex`: same room number, else the only room naming their full name, then first name), that room's
  *   number, hotel and dates win over the guest's own fields; empty room fields fall back to the guest's.
  * - **Party stay**: everyone else in the party, grouped by hotel (the guest's own hotel first). Each party room is an
  *   entry (its occupants text says who is in it); party members who aren't in any party room are entries of their

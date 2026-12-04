@@ -14,16 +14,24 @@ export const TEST_ACCOUNTS = [
   { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
 ];
 
+/** The test accounts to keep seeding: DISABLE_TEST_ACCOUNTS=true → none; =admin → only the Guest (the Admin test
+ *  account is off, e.g. once the real admins can log in; delete its row in the admin UI). */
+export function enabledTestAccounts(flag = process.env.DISABLE_TEST_ACCOUNTS): typeof TEST_ACCOUNTS {
+  const v = (flag ?? "").trim().toLowerCase();
+  if (v === "true") return [];
+  if (v === "admin") return TEST_ACCOUNTS.filter((a) => a.role !== "admin");
+  return TEST_ACCOUNTS;
+}
+
 /** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size and
  *  invitations where still empty (existing rows from before those existed). Other fields — and admin edits — are left
- *  alone. Skipped when DISABLE_TEST_ACCOUNTS=true.
+ *  alone. Which accounts: enabledTestAccounts() (DISABLE_TEST_ACCOUNTS).
  *  `guestInvitations` replaces the Guest account's invitations (the e2e server uses it to give the shared Guest a
  *  fixed set that never includes the invitation e2e tests create their events for). */
 export async function ensureTestAccounts(db: AnyDb, opts: { guestInvitations?: string[] } = {}): Promise<void> {
   await ensureVenueHotel(db);
   // Opt-out for production once real admins exist (then delete the test accounts in the admin UI).
-  if (process.env.DISABLE_TEST_ACCOUNTS === "true") return;
-  for (const a of TEST_ACCOUNTS) {
+  for (const a of enabledTestAccounts()) {
     await db
       .insert(schema.guests)
       .values({

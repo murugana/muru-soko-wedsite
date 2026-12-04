@@ -63,9 +63,10 @@ last name **Admin**, last 4 digits **0000**. You land as an admin and can open t
 
 > **Security – do this before sharing the link.** `Admin / 0000` is publicly guessable. Once you have
 > added your real admin(s) (role `admin` in the guest form or the guest list) and checked you can log in:
-> 1. add the env var `DISABLE_TEST_ACCOUNTS` = `true` on Vercel (otherwise every deploy re-creates the test
->    accounts), redeploy, and
-> 2. delete the **Admin** and **Guest** test accounts in **Admin → Guests**.
+> 1. add the env var `DISABLE_TEST_ACCOUNTS` on Vercel (otherwise every deploy re-creates the test accounts):
+>    `admin` turns off only the **Admin** test account (keeps `Guest / 0000` for checking the guest view; production
+>    is set this way since Dec 2026), `true` turns off both; redeploy, and
+> 2. delete the turned-off test account(s) in **Admin → Guests**.
 
 ## 5. Event reminders (cron)
 
@@ -93,7 +94,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged  kid
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -102,6 +103,8 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   person. If two guests with the same phone ending share a surname word, that word alone won't sign either in (they
   use their full last name). When importing, a guest is found by the **whole** (last name, last 4 digits): existing
   guests are updated, new ones created — so always enter the full last name, a single part would create a second guest.
+- `phone` = `-` (or blank in the guest form): a guest who won't log in, e.g. a child. They still show in their party
+  and rooms; two such guests with the same last name are told apart by first name.
 - `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
 - `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
   `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),
@@ -121,6 +124,7 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   up to it and clears them when they don't. `-` / `null` in both clears the split (the size stays). Guests entered
   before the split existed just keep their party size. Guests see "The Sharma family · 4 people · 2 adults, 2 kids" on
   their Accommodation page (wording in `content/ui.json` → `accommodation`).
+- `kid` = yes for a child. A party room whose occupants name kids then reads "2 adults, 2 kids" instead of "4 people".
 - Arrival (usually entered by guests themselves on the Getting There page, but you can set it too): `arrivalFlight` (e.g.
   `EK 544`) with `arrivalAt` — a landing time like `2026-12-08 03:35`, read as **IST**, or an ISO time with a zone
   (`2026-12-08T03:35:00+05:30`) — or `arrivalSelfArranged` = yes for "they'll make their own way". A flight clears
@@ -195,7 +199,7 @@ curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
   `summary`. If it looks right, send the **same body without `dryRun`**. All-or-nothing: any party in error → `400`,
   nothing saved. `GET /api/admin/parties/rooms` lists every party's rooms.
 - Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
-  room number, else by their first name in "who's in it"). Parties without rooms keep showing each guest's own room as
+  room number, else by their full name — or failing that their first name — in "who's in it"; write full names). Parties without rooms keep showing each guest's own room as
   before; notes like "3 adults, 2 rooms" are not read automatically.
 - **Roommates from another party**: give both parties a room with the **same room number** (at the same hotel — leave
   "Hotel" empty for the resort). Each side then sees "Sharing with <who's in it> (<party>)" on that room, e.g.

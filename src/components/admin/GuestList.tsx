@@ -149,7 +149,7 @@ export function GuestList({
                     {g.role === "viewer" ? <span className="chip ml-2 align-middle">Viewer</span> : null}
                   </p>
                   <p className="text-sm text-ink-soft">
-                    <span className="tabular-nums">{g.phone}</span>
+                    {g.phone ? <span className="tabular-nums">{g.phone}</span> : <span data-testid="guest-no-login">No login</span>}
                     {g.accommodation.hotelName ? ` · ${g.accommodation.hotelName}` : ""}
                     {g.accommodation.roomNumber ? ` #${g.accommodation.roomNumber}` : ""}
                     {` · ${devicesLabel(g.pushSubscriptions)}`}

@@ -1,4 +1,4 @@
-firstName	lastName	phone	role	invitations	hotelName	stayingOnProperty	roomNumber	roommates	checkIn	checkOut	notes	partyName	partySize	partyAdults	partyKids	extraBed	arrivalFlight	arrivalAt	arrivalSelfArranged
+firstName	lastName	phone	role	invitations	hotelName	stayingOnProperty	roomNumber	roommates	checkIn	checkOut	notes	partyName	partySize	partyAdults	partyKids	extraBed	arrivalFlight	arrivalAt	arrivalSelfArranged	kid
 Admin	Admin	+10000000000	admin	all	Fortune Beach Resort, ECR Chennai	yes	101		2026-12-08	2026-12-11	Test administrator account	Admin	2			no
 Test	Guest	+10000000000	guest	all	Fortune Beach Resort, ECR Chennai	yes	214	Sample Roommate	2026-12-08	2026-12-11	Sea-view room (placeholder)	Guest	1			no
 Offsite	Visitor	+10000001111	guest	mehendi; marriage	Placeholder Nearby Hotel	no	509		2026-12-08	2026-12-11	Shuttle pickups from your hotel lobby, 9 AM	The Visitor family	3	2	1	yes	EK 544	2026-12-08 03:35

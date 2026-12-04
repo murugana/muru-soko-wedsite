@@ -16,7 +16,7 @@ type Kind = "text" | "tel" | "number" | "role" | "check" | "date" | "datetime" |
 const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kind; width: number }> = {
   firstName: { label: "First name", help: "Needed for new guests", kind: "text", width: 9 },
   lastName: { label: "Last name", help: "Used to log in", kind: "text", width: 9 },
-  phone: { label: "Phone", help: "With country code; last 4 digits log in", kind: "tel", width: 10.5 },
+  phone: { label: "Phone", help: "With country code; last 4 digits log in. - = no login (e.g. a child)", kind: "tel", width: 10.5 },
   role: { label: "Role", help: "Empty = guest", kind: "role", width: 7.5 },
   invitations: { label: "Invitation", help: "Keys, comma separated; empty = reception only", kind: "text", width: 11 },
   hotelName: { label: "Hotel", help: "Pick or type a new one", kind: "hotel", width: 13 },
@@ -34,6 +34,7 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   arrivalFlight: { label: "Arrival flight", help: "e.g. EK 544 (needs landing time)", kind: "text", width: 8.5 },
   arrivalAt: { label: "Lands (IST)", help: "Chennai time", kind: "datetime", width: 14 },
   arrivalSelfArranged: { label: "Own way", help: "Getting there themselves", kind: "check", width: 6 },
+  kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };

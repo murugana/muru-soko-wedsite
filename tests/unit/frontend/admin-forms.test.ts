@@ -89,8 +89,10 @@ describe("buildEventPayload", () => {
 });
 
 describe("buildGuestPayload", () => {
-  it("requires names and phone", () => {
-    expect(Object.keys(buildGuestPayload(EMPTY_GUEST_FORM).errors).sort()).toEqual(["firstName", "lastName", "phone"]);
+  it("requires names; a blank phone means no login, a short one is an error", () => {
+    expect(Object.keys(buildGuestPayload(EMPTY_GUEST_FORM).errors).sort()).toEqual(["firstName", "lastName"]);
+    expect(buildGuestPayload({ ...EMPTY_GUEST_FORM, firstName: "Eshaan", lastName: "Ram" }).payload?.phone).toBeNull();
+    expect(buildGuestPayload({ ...EMPTY_GUEST_FORM, firstName: "A", lastName: "B", phone: "12" }).errors).toHaveProperty("phone");
   });
   it("builds a GuestInput", () => {
     const { payload } = buildGuestPayload({
@@ -113,6 +115,7 @@ describe("buildGuestPayload", () => {
       partySize: null,
       partyAdults: null,
       partyKids: null,
+      kid: false,
       accommodation: {
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,

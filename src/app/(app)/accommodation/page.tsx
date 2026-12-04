@@ -1,9 +1,9 @@
 import { ContentPageView, loadPage, pageMetadata } from "@/components/ContentPage";
 import { OrnamentRule } from "@/components/ornaments";
-import { partyLabel, peopleLabel } from "@/lib/arrival";
+import { partyLabel } from "@/lib/arrival";
 import { getSite, getUi } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
-import { fill, shareText } from "@/lib/party-rooms";
+import { fill, roomPeopleLabel, shareText } from "@/lib/party-rooms";
 import { floorLabel } from "@/lib/rooms";
 import { requireGuest } from "@/lib/session";
 import { getGuestStay } from "@/server/party-stay";
@@ -25,7 +25,7 @@ export default async function AccommodationPage() {
   // dates win over the guest's own fields), else their own fields. Then the rest of the party, grouped by hotel:
   // every party room (shared-room notes, room-list floor / extra beds) and every member who isn't in one of them
   // (name, hotel, room, dates from their guest record) — see src/lib/party-stay.ts.
-  const { rooms, shares, hotels, own, party } = await getGuestStay(guest, site.venue.shortName);
+  const { rooms, shares, hotels, own, party, roomKids } = await getGuestStay(guest, site.venue.shortName);
   const ownRoom = own.roomIndex >= 0 ? rooms[own.roomIndex] : null;
   const copy = ui.accommodation;
   const checkOut = formatDate(own.checkOut);
@@ -84,7 +84,7 @@ export default async function AccommodationPage() {
                 }
                 const { room: r, index: i, own: isOwn } = entry;
                 const extraBed = r.listed ? (r.listed.extraBeds > 0 ? copy.extraBed : copy.noExtraBed) : r.extraBed ? copy.extraBed : null;
-                const details = [r.people ? peopleLabel(r.people) : null, extraBed].filter(Boolean).join(" · ");
+                const details = [roomPeopleLabel(r.people, roomKids[i] ?? 0, copy), extraBed].filter(Boolean).join(" · ");
                 const floor = floorLabel(r.listed?.floor, copy);
                 const dates = (r.checkIn && r.checkIn !== own.checkIn) || (r.checkOut && r.checkOut !== own.checkOut) ? dateRange(r.checkIn, r.checkOut) : null;
                 return (
