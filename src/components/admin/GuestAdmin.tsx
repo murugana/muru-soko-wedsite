@@ -204,7 +204,7 @@ export function GuestForm({
           <span>Role</span>
           <select className="input" name="role" value={v.role} onChange={(e) => set("role", e.target.value as GuestFormValues["role"])}>
             <option value="guest">Guest</option>
-            <option value="viewer">Viewer (sees admin, can't edit)</option>
+            <option value="manager">Manager (sees admin, helps with support requests)</option>
             <option value="admin">Admin</option>
           </select>
           {errors.role ? <span className="error-text">{errors.role}</span> : null}

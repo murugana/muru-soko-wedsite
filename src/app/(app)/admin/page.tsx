@@ -11,6 +11,7 @@ import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { RoomsAdmin, type RoomsTabParty } from "@/components/admin/RoomsAdmin";
+import { SupportQueue } from "@/components/admin/SupportQueue";
 import { ReadOnlyProvider } from "@/components/admin/ReadOnly";
 import { TestTools } from "@/components/admin/TestTools";
 import { PageHeader } from "@/components/SiteChrome";
@@ -24,6 +25,7 @@ import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-
 import { listApiTokens } from "@/server/api-tokens";
 import { listPartyRooms, listRoomLinks } from "@/server/party-rooms";
 import { listRooms } from "@/server/rooms";
+import { listSupportForStaff } from "@/server/support";
 import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -58,13 +60,13 @@ function computed<T>(name: string, run: () => T, fallback: T): T {
 }
 
 export default async function AdminPage() {
-  // Admins and viewers (read-only: no forms or edit buttons; the API refuses their changes too).
+  // Admins and managers (read-only: no forms or edit buttons; the API refuses their changes too).
   const admin = await requireStaff();
   const readOnly = admin.role !== "admin";
   const [site, ui, invitations] = await Promise.all([getSite(), getUi(), getInvitations()]);
   // Each database-backed section loads on its own: if one fails, the rest of the page still renders (that section
   // shows empty) and the failure is logged with its name and stack, instead of the whole page erroring.
-  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList] = await Promise.all([
+  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList, support] = await Promise.all([
     section("events", listAllEvents(), []),
     section("guests", listGuests(), []),
     section("hotels", listHotels(), []),
@@ -77,6 +79,7 @@ export default async function AdminPage() {
     section("partyRooms", listPartyRooms(), {}),
     section("roomLinks", listRoomLinks(), { list: [], shares: {} }),
     section("rooms", listRooms(), []),
+    section("support", listSupportForStaff(admin.id), []),
   ]);
 
   // Rooms tab: each room-list room with its party rooms; every party (for assigning), from the cached guest list.
@@ -94,6 +97,8 @@ export default async function AdminPage() {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [],
   );
+
+  const openSupport = support.filter((r) => r.status === "open").length;
 
   // Directory tab: every guest with their room, extra bed, floor and hotel (from the same cached data).
   const directory = computed("directory", () => buildDirectory({
@@ -120,7 +125,7 @@ export default async function AdminPage() {
         <ReadOnlyProvider readOnly={readOnly}>
         {readOnly ? (
           <p className="mb-4 text-center text-sm text-ink-soft" data-testid="admin-read-only">
-            You can see everything here, but not change it.
+            You can see everything here and help with support requests, but not change anything else.
           </p>
         ) : null}
         <AdminTabs
@@ -154,7 +159,13 @@ export default async function AdminPage() {
                 </div>
               ),
             },
-            // Guest details (phones, logins, invitations, edits) are for admins only — never viewers.
+            // Support requests: admins and managers both reply and resolve (not read-only for managers).
+            {
+              id: "support",
+              label: openSupport ? `Support (${openSupport})` : "Support",
+              content: <SupportQueue initial={support} timeZone={site.timezone} />,
+            },
+            // Guest details (phones, logins, invitations, edits) are for admins only — never managers.
             ...(readOnly
               ? []
               : [

@@ -57,7 +57,7 @@ export const guests = pgTable(
     /** Null for a guest who won't log in (e.g. a child): no login key, still in their party and rooms. */
     phone: text("phone"),
     phoneLast4: text("phone_last4"),
-    role: text("role", { enum: ["guest", "viewer", "admin"] }).notNull().default("guest"),
+    role: text("role", { enum: ["guest", "manager", "admin"] }).notNull().default("guest"),
     /** Invitation keys (content/invitations.json); the column keeps its old name `tags`. Empty = reception only. */
     invitations: text("tags").array().notNull().default([]),
     hotelName: text("hotel_name").references(() => hotels.name, { onDelete: "set null", onUpdate: "cascade" }),
@@ -218,7 +218,7 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "support-request", "support-update"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
      *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */
@@ -267,6 +267,53 @@ export const apiTokens = pgTable(
   (t) => [uniqueIndex("api_tokens_token_hash_key").on(t.tokenHash), index("api_tokens_guest_idx").on(t.guestId)],
 );
 export type ApiTokenRow = typeof apiTokens.$inferSelect;
+
+/**
+ * Support requests ("Help" page): a guest asks for help; admins and managers reply and resolve it. The thread is
+ * `support_messages`. Read fresh (not cached). See docs/ARCHITECTURE.md → Support requests.
+ */
+export const supportRequests = pgTable(
+  "support_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Who asked (the request's creator). */
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: ["open", "resolved"] }).notNull().default("open"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    /** Last activity (new message, resolution, reopening): the queue's sort order. */
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    resolvedAt: ts("resolved_at"),
+    resolvedById: uuid("resolved_by_id").references(() => guests.id, { onDelete: "set null" }),
+    /** The resolution message (also in the thread as a `resolution` message). */
+    resolution: text("resolution"),
+  },
+  (t) => [index("support_requests_status_updated_idx").on(t.status, t.updatedAt), index("support_requests_guest_idx").on(t.guestId)],
+);
+
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => supportRequests.id, { onDelete: "cascade" }),
+    /** Null once the author's guest record is deleted; `author_name` keeps the name. */
+    authorId: uuid("author_id").references(() => guests.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    /** Whether the author answered as an admin / manager (the creator's own messages are never staff). */
+    authorStaff: boolean("author_staff").notNull().default(false),
+    /** message = a chat message; resolution = resolved with this message; reopened = the creator wrote again after it was resolved. */
+    kind: text("kind", { enum: ["message", "resolution", "reopened"] }).notNull().default("message"),
+    body: text("body").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_messages_request_idx").on(t.requestId, t.createdAt)],
+);
+export type SupportRequestRow = typeof supportRequests.$inferSelect;
+export type SupportMessageRow = typeof supportMessages.$inferSelect;
 
 /** Small key/value table for one-off flags (e.g. whether seed events were ever loaded). */
 export const appMeta = pgTable("app_meta", {

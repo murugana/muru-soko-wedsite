@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ViewAsGuest, type ViewAsOption } from "@/components/admin/ViewAsGuest";
 
 /**
- * "View as guest" for admins, below everything on every page (after the footer). Guests and viewers never see it:
+ * "View as guest" for admins, below everything on every page (after the footer). Guests and managers never see it:
  * the page HTML is the same for everyone (pages stay static / CDN-cached); in the browser it shows only when the
  * UI-only `ms_role` cookie says admin, then loads the guest list from GET /api/admin/view-as (admins only).
  */

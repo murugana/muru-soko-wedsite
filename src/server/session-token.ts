@@ -55,7 +55,7 @@ export async function verifySession(
       currentDate: opts.now,
     });
     if (typeof payload.sub !== "string" || typeof payload.tv !== "number") return null;
-    const role = payload.role === "admin" ? "admin" : payload.role === "viewer" ? "viewer" : "guest";
+    const role = payload.role === "admin" ? "admin" : payload.role === "manager" || payload.role === "viewer" ? "manager" : "guest";
     return { sub: payload.sub, role, tv: payload.tv };
   } catch (err) {
     if (err instanceof joseErrors.JOSEError) return null;

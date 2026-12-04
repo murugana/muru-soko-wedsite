@@ -13,6 +13,11 @@ import {
 } from "@/lib/invitations";
 import { digitsOnly, normalizeLastName } from "./normalize";
 
+/** The "manager" role was called "viewer" until Dec 2026: the old name is still accepted and saved as "manager". */
+function legacyRole<T extends z.ZodType>(schema: T) {
+  return z.preprocess((v) => (v === "viewer" ? "manager" : v), schema);
+}
+
 /** Wall-clock arrival times without a zone are read in the wedding time zone (content/site.json `timezone`, IST). */
 export const WEDDING_TIME_ZONE: string = siteJson.timezone;
 
@@ -163,7 +168,7 @@ export const guestCreateSchema = z.object({
   lastName: z.string().trim().min(1, "Last name is required").max(100),
   /** null = a guest who won't log in (e.g. a child). */
   phone: phone.nullable(),
-  role: z.enum(["guest", "viewer", "admin"]).default("guest"),
+  role: legacyRole(z.enum(["guest", "manager", "admin"])).default("guest"),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
@@ -180,7 +185,7 @@ export const guestPatchSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
   phone: phone.nullable().optional(),
-  role: z.enum(["guest", "viewer", "admin"]).optional(),
+  role: legacyRole(z.enum(["guest", "manager", "admin"])).optional(),
   invitations: invitationList.optional(),
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
@@ -374,7 +379,7 @@ export const guestUpsertItemSchema = z
       .refine((p) => digitsOnly(p).length >= 4, "Phone must contain at least 4 digits")
       .nullable()
       .optional(),
-    role: z.enum(["guest", "viewer", "admin"], { message: 'Role must be "guest", "viewer" or "admin"' }).optional(),
+    role: legacyRole(z.enum(["guest", "manager", "admin"], { message: 'Role must be "guest", "manager" or "admin"' })).optional(),
     invitations: invitationList.nullable().transform((v) => v ?? []).optional(),
     /** @deprecated legacy alias of `invitations` (merged into it below; sending both is an error). */
     tags: invitationList.nullable().transform((v) => v ?? []).optional(),
@@ -440,3 +445,25 @@ export const guestUpsertBodySchema = z
 export const apiTokenCreateSchema = z.object({
   name: z.string({ message: "Name is required" }).trim().min(1, "Name is required").max(100, "Name is too long"),
 });
+
+// ---------------------------------------------------------------------------------------------
+// Support requests (/support, admin → Support)
+
+const supportText = (field: string, max: number) =>
+  z
+    .string({ message: `${field} is required` })
+    .transform((s) => s.trim())
+    .pipe(z.string().min(1, `${field} is required`).max(max, `${field} must be at most ${max} characters`));
+
+/** POST /api/support: a new request. */
+export const supportRequestSchema = z.object({ subject: supportText("Subject", 120), message: supportText("Message", 4000) }).strict();
+/** POST /api/support/:id/messages and /api/admin/support/:id/messages. */
+export const supportMessageSchema = z.object({ body: supportText("Message", 4000) }).strict();
+/** POST /api/admin/support/:id/resolve: the resolution message is required. */
+export const supportResolveSchema = z.object({ resolution: supportText("Resolution message", 4000) }).strict();
+/** GET /api/admin/support?status= */
+export const supportStatusSchema = z.enum(["open", "resolved", "all"]).default("all");
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Route ids: anything that isn't a UUID is simply not found (Postgres would reject it). */
+export const isUuid = (s: string): boolean => UUID_RE.test(s);

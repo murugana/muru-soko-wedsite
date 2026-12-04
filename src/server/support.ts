@@ -1,0 +1,257 @@
+/**
+ * Support requests (guest page /support "Help"; admin → Support). A guest opens a request (subject + first message);
+ * admins and managers reply and resolve it with a resolution message; the creator can keep writing (a message on a
+ * resolved request reopens it). Read fresh from the database (small tables, not cached).
+ *
+ * Notifications (push + inbox entry addressed by `recipient_guest_ids`, so nobody else sees them):
+ * - a new request → every admin and manager at that moment (except the creator) — kind "support-request";
+ * - a reply, resolution or reopening → the creator and everyone who has acted on it (wrote in it or resolved it),
+ *   except whoever just acted — kind "support-update". The creator's entry links to /support, the helpers' to
+ *   Admin → Support.
+ * Push failures are logged and never fail the save; the inbox entry is still recorded.
+ * See docs/ARCHITECTURE.md → Support requests.
+ */
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { getUi } from "@/lib/content";
+import type { GuestProfile, SupportMessage, SupportRequest, SupportStatus } from "@/lib/types";
+import { getDb } from "./db";
+import { guests, supportMessages, supportRequests, type SupportMessageRow, type SupportRequestRow } from "./db/schema";
+import { HttpError } from "./http";
+import { recordNotification } from "./notifications";
+import { sendToGuests } from "./push";
+
+/** Roles that help with support requests. */
+export const SUPPORT_STAFF_ROLES = ["admin", "manager"] as const;
+export const isSupportStaff = (role: string): boolean => (SUPPORT_STAFF_ROLES as readonly string[]).includes(role);
+
+/** Where the creator's notifications link to (the request on the Help page). */
+export const supportGuestUrl = (id: string) => `/support#request-${id}`;
+/** Where the helpers' notifications link to (the request in Admin → Support). */
+export const supportStaffUrl = (id: string) => `/admin?request=${id}#support`;
+
+type Actor = Pick<GuestProfile, "id" | "firstName" | "lastName" | "role">;
+const fullName = (g: { firstName: string; lastName: string }) => `${g.firstName} ${g.lastName}`.trim();
+
+/** "{name} replied" templates from content/ui.json → support. */
+export function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? values[k] : m));
+}
+
+/** A short one-line preview of a message for a push / inbox body. */
+export function snippet(text: string, max = 140): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading
+
+function toMessage(m: SupportMessageRow, viewerId: string): SupportMessage {
+  return {
+    id: m.id,
+    kind: m.kind,
+    body: m.body,
+    createdAt: m.createdAt.toISOString(),
+    authorName: m.authorName,
+    authorStaff: m.authorStaff,
+    mine: m.authorId === viewerId,
+  };
+}
+
+/** Requests (newest activity first) with their threads, as `viewerId` sees them (`mine` on their own messages). */
+async function readRequests(rows: SupportRequestRow[], viewerId: string): Promise<SupportRequest[]> {
+  if (rows.length === 0) return [];
+  const db = await getDb();
+  const ids = rows.map((r) => r.id);
+  const people = [...new Set(rows.flatMap((r) => [r.guestId, ...(r.resolvedById ? [r.resolvedById] : [])]))];
+  const [msgs, who] = await Promise.all([
+    db.select().from(supportMessages).where(inArray(supportMessages.requestId, ids)).orderBy(asc(supportMessages.createdAt), asc(supportMessages.id)),
+    db
+      .select({ id: guests.id, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName })
+      .from(guests)
+      .where(inArray(guests.id, people)),
+  ]);
+  const byId = new Map(who.map((g) => [g.id, g]));
+  return rows.map((r) => {
+    const g = byId.get(r.guestId);
+    const resolver = r.resolvedById ? byId.get(r.resolvedById) : undefined;
+    const thread = msgs.filter((m) => m.requestId === r.id);
+    const resolutionMsg = [...thread].reverse().find((m) => m.kind === "resolution");
+    return {
+      id: r.id,
+      subject: r.subject,
+      status: r.status,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+      resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+      resolution: r.status === "resolved" ? r.resolution : null,
+      resolvedByName: r.status === "resolved" ? (resolver ? fullName(resolver) : (resolutionMsg?.authorName ?? null)) : null,
+      guest: { id: r.guestId, firstName: g?.firstName ?? "", lastName: g?.lastName ?? "", partyName: g?.partyName ?? null },
+      messages: thread.map((m) => toMessage(m, viewerId)),
+    };
+  });
+}
+
+/** The guest's own requests (open first, then resolved; newest activity first within each). */
+export async function listSupportForGuest(guestId: string): Promise<SupportRequest[]> {
+  const db = await getDb();
+  const rows = await db
+    .select()
+    .from(supportRequests)
+    .where(eq(supportRequests.guestId, guestId))
+    .orderBy(asc(supportRequests.status), desc(supportRequests.updatedAt));
+  return readRequests(rows, guestId);
+}
+
+/** The queue for admins / managers: open requests (oldest activity first — longest waiting on top), then resolved (newest first). */
+export async function listSupportForStaff(viewerId: string, status: SupportStatus | "all" = "all"): Promise<SupportRequest[]> {
+  const db = await getDb();
+  const q = db.select().from(supportRequests);
+  const rows = await (status === "all" ? q : q.where(eq(supportRequests.status, status))).orderBy(desc(supportRequests.updatedAt));
+  const open = rows.filter((r) => r.status === "open").reverse();
+  const resolved = rows.filter((r) => r.status === "resolved");
+  return readRequests([...open, ...resolved], viewerId);
+}
+
+async function getRow(id: string): Promise<SupportRequestRow | null> {
+  const db = await getDb();
+  const [row] = await db.select().from(supportRequests).where(eq(supportRequests.id, id)).limit(1);
+  return row ?? null;
+}
+
+async function readOne(id: string, viewerId: string): Promise<SupportRequest> {
+  const row = await getRow(id);
+  if (!row) throw new HttpError(404, "Support request not found");
+  return (await readRequests([row], viewerId))[0];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notifications
+
+async function staffIds(): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.select({ id: guests.id }).from(guests).where(or(eq(guests.role, "admin"), eq(guests.role, "manager")));
+  return rows.map((r) => r.id);
+}
+
+/** Push to `ids` and record one inbox entry addressed to exactly them. Never records an empty recipient list (= everyone). */
+async function notify(ids: string[], n: { title: string; body: string; url: string; kind: "support-request" | "support-update"; tag: string }) {
+  const recipients = [...new Set(ids)];
+  if (recipients.length === 0) return null;
+  let reached = 0;
+  try {
+    reached = (await sendToGuests(recipients, { title: n.title, body: n.body, url: n.url, tag: n.tag })).guests;
+  } catch (err) {
+    console.error(`[support] push failed (${n.kind}):`, (err as Error)?.message ?? err);
+  }
+  return recordNotification({ title: n.title, body: n.body, url: n.url, kind: n.kind, recipientGuestIds: recipients, recipients: reached });
+}
+
+/** Everyone who has acted on a request: wrote in it or resolved it (the creator included when they wrote). */
+async function actorIds(row: SupportRequestRow): Promise<string[]> {
+  const db = await getDb();
+  const authors = await db.selectDistinct({ id: supportMessages.authorId }).from(supportMessages).where(eq(supportMessages.requestId, row.id));
+  return [...authors.map((a) => a.id), row.resolvedById].filter((x): x is string => !!x);
+}
+
+/** Tell the creator and everyone who acted (except `actorId`) about new activity. Errors are logged, never thrown. */
+async function notifyParticipants(row: SupportRequestRow, actorId: string, title: string, body: string) {
+  try {
+    const everyone = new Set([row.guestId, ...(await actorIds(row))]);
+    everyone.delete(actorId);
+    const creator = everyone.has(row.guestId) ? [row.guestId] : [];
+    const helpers = [...everyone].filter((id) => id !== row.guestId);
+    const tag = `support-${row.id}`;
+    await notify(creator, { title, body, url: supportGuestUrl(row.id), kind: "support-update", tag });
+    await notify(helpers, { title, body, url: supportStaffUrl(row.id), kind: "support-update", tag });
+  } catch (err) {
+    console.error("[support] notifying participants failed:", (err as Error)?.message ?? err);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+
+/** A guest opens a request: the request + its first message; every admin and manager is notified. */
+export async function createSupportRequest(guest: Actor, input: { subject: string; message: string }): Promise<SupportRequest> {
+  const db = await getDb();
+  const now = new Date();
+  const row = await db.transaction(async (tx) => {
+    const [r] = await tx.insert(supportRequests).values({ guestId: guest.id, subject: input.subject, createdAt: now, updatedAt: now }).returning();
+    await tx.insert(supportMessages).values({ requestId: r.id, authorId: guest.id, authorName: fullName(guest), authorStaff: false, kind: "message", body: input.message, createdAt: now });
+    return r;
+  });
+  try {
+    const ui = await getUi();
+    const ids = (await staffIds()).filter((id) => id !== guest.id);
+    await notify(ids, {
+      title: fill(ui.support.notifyNewTitle, { name: fullName(guest), subject: input.subject }),
+      body: `${input.subject} — ${snippet(input.message)}`,
+      url: supportStaffUrl(row.id),
+      kind: "support-request",
+      tag: `support-${row.id}`,
+    });
+  } catch (err) {
+    console.error("[support] notifying staff failed:", (err as Error)?.message ?? err);
+  }
+  return readOne(row.id, guest.id);
+}
+
+/**
+ * A message in a request's thread. `asStaff`: an admin / manager helping (any request); otherwise only the creator
+ * may write (404 for anyone else's), and writing on a resolved request reopens it.
+ */
+export async function addSupportMessage(actor: Actor, requestId: string, body: string, opts: { asStaff: boolean }): Promise<SupportRequest> {
+  const row = await getRow(requestId);
+  if (!row || (!opts.asStaff && row.guestId !== actor.id)) throw new HttpError(404, "Support request not found");
+  const reopen = !opts.asStaff && row.status === "resolved";
+  const db = await getDb();
+  const now = new Date();
+  const staffVoice = opts.asStaff && row.guestId !== actor.id;
+  await db.transaction(async (tx) => {
+    await tx.insert(supportMessages).values({
+      requestId,
+      authorId: actor.id,
+      authorName: fullName(actor),
+      authorStaff: staffVoice,
+      kind: reopen ? "reopened" : "message",
+      body,
+      createdAt: now,
+    });
+    await tx
+      .update(supportRequests)
+      .set(reopen ? { updatedAt: now, status: "open", resolvedAt: null, resolution: null } : { updatedAt: now })
+      .where(eq(supportRequests.id, requestId));
+  });
+  const ui = await getUi();
+  const values = { name: fullName(actor), subject: row.subject };
+  await notifyParticipants(row, actor.id, fill(reopen ? ui.support.notifyReopenedTitle : ui.support.notifyReplyTitle, values), snippet(body));
+  return readOne(requestId, actor.id);
+}
+
+/** An admin / manager resolves a request with a resolution message (also added to the thread). */
+export async function resolveSupportRequest(actor: Actor, requestId: string, resolution: string): Promise<SupportRequest> {
+  const row = await getRow(requestId);
+  if (!row) throw new HttpError(404, "Support request not found");
+  if (row.status === "resolved") throw new HttpError(409, "This request is already resolved");
+  const db = await getDb();
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx.insert(supportMessages).values({
+      requestId,
+      authorId: actor.id,
+      authorName: fullName(actor),
+      authorStaff: row.guestId !== actor.id,
+      kind: "resolution",
+      body: resolution,
+      createdAt: now,
+    });
+    await tx
+      .update(supportRequests)
+      .set({ status: "resolved", resolvedAt: now, resolvedById: actor.id, resolution, updatedAt: now })
+      .where(and(eq(supportRequests.id, requestId), eq(supportRequests.status, "open")));
+  });
+  const ui = await getUi();
+  await notifyParticipants(row, actor.id, fill(ui.support.notifyResolvedTitle, { name: fullName(actor), subject: row.subject }), snippet(resolution));
+  return readOne(requestId, actor.id);
+}

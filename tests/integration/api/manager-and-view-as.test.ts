@@ -18,28 +18,28 @@ import { resolveViewer, VIEW_AS_COOKIE } from "@/server/auth";
 import type { GuestRecord } from "@/lib/types";
 import { ctx, eventBody, loginAs, req } from "./_helpers";
 
-describe("viewer role (sees admin, can't change anything)", () => {
+describe("manager role (sees admin, can't change anything)", () => {
   let admin: string;
-  let viewer: string;
-  let viewerId: string;
+  let manager: string;
+  let managerId: string;
 
   beforeAll(async () => {
     await resetDbForTests();
     admin = await loginAs("Admin");
-    const res = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "Vee", lastName: "Viewer", phone: "+1 555 000 4321", role: "viewer" } }));
+    const res = await createGuest(req("POST", "/x", { cookie: admin, body: { firstName: "Vee", lastName: "Manager", phone: "+1 555 000 4321", role: "manager" } }));
     expect(res.status, await res.clone().text()).toBe(201);
-    viewerId = (await res.json()).guest.id;
-    viewer = await loginAs("Viewer", "4321");
+    managerId = (await res.json()).guest.id;
+    manager = await loginAs("Manager", "4321");
   });
 
-  it("logs in as a viewer: session role viewer, UI role cookie viewer", async () => {
-    const res = await me(req("GET", "/x", { cookie: viewer }));
-    expect((await res.json()).guest).toMatchObject({ role: "viewer" });
+  it("logs in as a manager: session role manager, UI role cookie manager", async () => {
+    const res = await me(req("GET", "/x", { cookie: manager }));
+    expect((await res.json()).guest).toMatchObject({ role: "manager" });
   });
 
   it("can read every admin list except guest details", async () => {
-    // Guest details (phones, logins, invitations) are admins-only: a viewer could act on them.
-    expect((await listGuests(req("GET", "/api/admin/guests", { cookie: viewer }))).status).toBe(403);
+    // Guest details (phones, logins, invitations) are admins-only: a manager could act on them.
+    expect((await listGuests(req("GET", "/api/admin/guests", { cookie: manager }))).status).toBe(403);
     expect((await listGuests(req("GET", "/api/admin/guests", { cookie: admin }))).status).toBe(200);
     for (const [name, handler] of [
       ["events", listEvents],
@@ -48,7 +48,7 @@ describe("viewer role (sees admin, can't change anything)", () => {
       ["party rooms", getPartyRooms],
       ["rooms", getRooms],
     ] as const) {
-      const res = await handler(req("GET", "/api/admin/x", { cookie: viewer }));
+      const res = await handler(req("GET", "/api/admin/x", { cookie: manager }));
       expect(res.status, name).toBe(200);
     }
   });
@@ -56,22 +56,22 @@ describe("viewer role (sees admin, can't change anything)", () => {
   it("is refused (403) on every change, and nothing is saved", async () => {
     const before = (await (await listGuests(req("GET", "/x", { cookie: admin }))).json()).guests.length;
     const attempts: [string, Response][] = [
-      ["create event", await createEvent(req("POST", "/x", { cookie: viewer, body: eventBody() }))],
-      ["create guest", await createGuest(req("POST", "/x", { cookie: viewer, body: { firstName: "No", lastName: "Body", phone: "1111" } }))],
-      ["upsert", await upsert(req("POST", "/x", { cookie: viewer, body: { guests: [{ firstName: "No", lastName: "Body", phone: "1111" }] } }))],
-      ["patch guest", await patchGuest(req("PATCH", "/x", { cookie: viewer, body: { role: "admin" } }), ctx(viewerId))],
-      ["delete guest", await deleteGuest(req("DELETE", "/x", { cookie: viewer }), ctx(viewerId))],
-      ["create hotel", await createHotel(req("POST", "/x", { cookie: viewer, body: { name: "Nope Inn" } }))],
-      ["notify", await notify(req("POST", "/x", { cookie: viewer, body: { title: "Hi", body: "x", audience: ["all"] } }))],
-      ["party rooms", await setPartyRooms(req("POST", "/x", { cookie: viewer, body: { parties: [{ partyName: "Admin", rooms: [] }] } }))],
-      ["rooms", await setRooms(req("POST", "/x", { cookie: viewer, body: { rooms: [{ label: "99" }] } }))],
-      ["tokens", await listTokens(req("GET", "/x", { cookie: viewer }))],
-      ["view as", await startViewAs(req("POST", "/x", { cookie: viewer, body: { guestId: viewerId } }))],
+      ["create event", await createEvent(req("POST", "/x", { cookie: manager, body: eventBody() }))],
+      ["create guest", await createGuest(req("POST", "/x", { cookie: manager, body: { firstName: "No", lastName: "Body", phone: "1111" } }))],
+      ["upsert", await upsert(req("POST", "/x", { cookie: manager, body: { guests: [{ firstName: "No", lastName: "Body", phone: "1111" }] } }))],
+      ["patch guest", await patchGuest(req("PATCH", "/x", { cookie: manager, body: { role: "admin" } }), ctx(managerId))],
+      ["delete guest", await deleteGuest(req("DELETE", "/x", { cookie: manager }), ctx(managerId))],
+      ["create hotel", await createHotel(req("POST", "/x", { cookie: manager, body: { name: "Nope Inn" } }))],
+      ["notify", await notify(req("POST", "/x", { cookie: manager, body: { title: "Hi", body: "x", audience: ["all"] } }))],
+      ["party rooms", await setPartyRooms(req("POST", "/x", { cookie: manager, body: { parties: [{ partyName: "Admin", rooms: [] }] } }))],
+      ["rooms", await setRooms(req("POST", "/x", { cookie: manager, body: { rooms: [{ label: "99" }] } }))],
+      ["tokens", await listTokens(req("GET", "/x", { cookie: manager }))],
+      ["view as", await startViewAs(req("POST", "/x", { cookie: manager, body: { guestId: managerId } }))],
     ];
     for (const [name, res] of attempts) expect(res.status, name).toBe(403);
     const after = (await (await listGuests(req("GET", "/x", { cookie: admin }))).json()).guests as GuestRecord[];
     expect(after.length).toBe(before);
-    expect(after.find((g) => g.id === viewerId)?.role).toBe("viewer");
+    expect(after.find((g) => g.id === managerId)?.role).toBe("manager");
   });
 
   it("guests still get 403 on admin reads", async () => {
@@ -79,10 +79,10 @@ describe("viewer role (sees admin, can't change anything)", () => {
     expect((await listGuests(req("GET", "/x", { cookie: guest }))).status).toBe(403);
   });
 
-  it("an admin can't demote themselves to viewer", async () => {
+  it("an admin can't demote themselves to manager", async () => {
     const all = (await (await listGuests(req("GET", "/x", { cookie: admin }))).json()).guests as GuestRecord[];
     const me = all.find((g) => g.lastName === "Admin")!;
-    expect((await patchGuest(req("PATCH", "/x", { cookie: admin, body: { role: "viewer" } }), ctx(me.id))).status).toBe(400);
+    expect((await patchGuest(req("PATCH", "/x", { cookie: admin, body: { role: "manager" } }), ctx(me.id))).status).toBe(400);
   });
 });
 

@@ -5,7 +5,7 @@ import { guestCreateSchema } from "@/server/validation";
 
 export const dynamic = "force-dynamic";
 
-// Admins only: guest details (phone numbers, logins, invitations) are never shown to viewers.
+// Admins only: guest details (phone numbers, logins, invitations) are never shown to managers.
 export const GET = handle(async (req: Request) => {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;

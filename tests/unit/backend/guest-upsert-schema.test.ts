@@ -68,7 +68,7 @@ describe("guestUpsertItemSchema", () => {
       firstName: "First name can't be empty",
       lastName: "Last name must contain letters",
       phone: "Phone must contain at least 4 digits",
-      role: 'Role must be "guest", "viewer" or "admin"',
+      role: 'Role must be "guest", "manager" or "admin"',
       invitations: "Invitations must be a list of invitation keys",
       stayingOnProperty: "stayingOnProperty must be true or false (yes / no)",
       checkIn: "Check-in must be a date like 2026-12-08",
