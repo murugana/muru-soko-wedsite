@@ -82,7 +82,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `GET /api/notifications` | guest | `?limit=` (≤200, default 50) → `{ notifications: BroadcastNotification[] }` (the latest only; kept for compatibility) |
 | `GET /api/me/notifications` | guest | `?before=<cursor>&limit=1–100` (default 30) → `NotificationPage` `{ notifications: BroadcastNotification[], nextCursor: string \| null }` — the guest's whole inbox, newest first, page by page (see **Notification history**); `400` (`issues.before` / `issues.limit`). Never takes a bearer token |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
-| `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
+| `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201`. The first time a guest subscribes (`guests.push_backlog_sent_at` null, claimed atomically by `claimPushBacklog`), the latest 20 notifications in their inbox are pushed to that device, oldest first, after the response (`sendPushBacklog`) — so what was sent while they had no device still reaches them. Once per guest; guests who already had a device when drizzle/0017 ran are marked done |
 | `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
 | `GET /api/admin/events` | admin | → `{ events }` (all) |
 | `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }`; `400` (`issues.audience`) when `audience` is missing / empty ("Choose at least one invitation"), or holds a key that isn't an invitation (a leftover `all` = every invitation) |
@@ -150,7 +150,10 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
   `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `partyAdults`, `partyKids` (0–50 each),
   `extraBed`, `arrivalFlight`, `arrivalAt`,
-  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), and optional `id`.
+  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), the room needs
+  `floorNeed` (`first` = one flight up / `ground` = no stairs / null = any), `separateBeds` (yes/no) and `roomsWith`
+  (another guest's first + last name: exactly one guest on the list or in the same request, not themselves; stored in
+  their canonical spelling — drizzle/0018), and optional `id`. See [Room needs](#room-needs).
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
   `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
@@ -214,7 +217,10 @@ over their own fields — then everyone else in the party grouped by hotel (own 
 every member who isn't in one (name, hotel, room, dates from their guest record, so a party split across hotels shows
 who is where even without party rooms). The home timeline adds the guest's own **check-in / check-out** (their own
 dates at `site.json` `checkInTime` / `checkOutTime`, IST) as `StayCard`s linking to /accommodation; they are not
-events (never featured, no reminders, no .ics).
+events (never featured, no reminders, no .ics). Not everyone stays at a hotel: a guest with **no stay** (no hotel, not
+staying at the resort, no room — `hasStay()`) gets no check-in / check-out whatever dates are stored, and /accommodation
+says "You don't have any accommodation registered with us." (`ui.json` → `accommodation.noStay`). New guests in the
+admin form start with "Staying at the resort" unticked.
 
 One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
 session or API token), used by the admin "By party" editor and scripts alike:
@@ -303,7 +309,8 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
 - **Assigning**: a party room's `room` (party rooms procedure, the editor's "Room in the room list", or the Rooms
   tab's Assign / Unassign) is a room-list label; an unknown label is an error. Warnings: another party is assigned the
   same room (`rooms.<i>.room`, a shared room — linked by label even without a hotel number), and a party room that
-  needs an extra bed in a room with none (`rooms.<i>.extraBed`).
+  needs an extra bed in a room with none (`rooms.<i>.extraBed`), and a room-list room that doesn't fit its guests'
+  room needs (`rooms.<i>.needs`, below).
 - **Guests** (`effectiveRoom()` in `src/lib/rooms.ts`): an assigned party room shows the room's **hotel** number (or
   "Room to be assigned"), its floor with accessibility ("Ground floor — no stairs" / "First floor — reached by
   stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
@@ -312,6 +319,19 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
   assigned / free counts, a filter, a search (`searchRooms()` in `src/lib/rooms.ts`: "7" / "room 7" finds that room by
   label or hotel number; other text matches every word against hotel, notes, party names, occupants and the party's
   guests' names), each room's party rooms, and edit / remove / add.
+
+### Room needs
+
+Room needs belong to **guests** (admin only, never shown to guests): `floorNeed` (`first`: one flight up, or `ground`:
+no stairs), `separateBeds`, and `roomsWith` (another guest). Room-list rooms have the matching capabilities (`floor`,
+`bedType`). Pure helpers in `src/lib/room-needs.ts`; `linkPartyRooms(…, guests)` attaches them:
+
+- A party room's needs are its guests' needs: the party's only room, else each guest's own room (`ownRoomIndex`).
+  Room list entries carry `needs` ("Sahana Naresh: first floor (one flight up), separate beds; rooms with …") and
+  `unmet` when the picked room-list room doesn't fit ("On the ground floor — X needs the first floor", "King bed — X
+  needs separate beds"); unknown floor / bed type flags nothing. Saving party rooms warns the same (`rooms.<i>.needs`).
+- **Rooms with**: guest A rooms with B → A's room and B's room are one room (Room list line, "Shared with" for both
+  parties' guests), even before a room is picked: an entry with no room of its own follows its partner's room.
 
 ### Notification history
 
@@ -442,7 +462,7 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   server uses it, see docs/TESTING.md.)
 - **Invitations** (replace the old free-form tags; rules in `src/lib/invitations.ts`, applied by `src/server/audience.ts`):
   - The list lives in `content/invitations.json` (ordered `{ key, label, description, extendsDates? }`): 
-    `marriage` ("Wedding + reception"), `reception` ("Reception only"), `resort-events` ("Resort events
+    `marriage` ("Wedding": ceremony + lunch), `reception` ("Reception"), `resort-events` ("Resort events
     (mixer, games…)"), `social-mixer`, `mehendi`. `reception` must exist; `none`, `admin-test` and `all` are
     reserved. **`all` ("Everything") is retired** (Dec 2026): drizzle/0014 gave every guest who held it all the other
     invitations, and anywhere a list of keys is read (stored tags, the API, scripts) a leftover `all` stands for every

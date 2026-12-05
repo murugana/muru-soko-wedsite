@@ -169,8 +169,24 @@ export interface GuestProfile {
   kid?: boolean;
 }
 
+/** Floor a guest needs: "ground" = ground floor (no stairs), "first" = first floor (one flight up). */
+export const FLOOR_NEEDS = ["ground", "first"] as const;
+export type FloorNeed = (typeof FLOOR_NEEDS)[number];
+
+/**
+ * What a guest needs from their room (admin only; guests never see it). Rooms have the matching capabilities (room
+ * list: floor, bed type); the admin room views show each room's guests' needs and flag a room that doesn't fit.
+ */
+export interface GuestRoomNeeds {
+  floorNeed?: FloorNeed | null;
+  /** Separate (twin) beds, not one king bed. */
+  separateBeds?: boolean;
+  /** Another guest ("First Last") this guest rooms with: their rooms are the same room. */
+  roomsWith?: string | null;
+}
+
 /** Admin view of a guest (includes phone). */
-export interface GuestRecord extends GuestProfile {
+export interface GuestRecord extends GuestProfile, GuestRoomNeeds {
   /** Null for a guest who won't log in (no login key; e.g. a child). */
   phone: string | null;
   createdAt: string;
@@ -191,6 +207,9 @@ export type GuestInput = {
   partyAdults?: number | null;
   partyKids?: number | null;
   kid?: boolean;
+  floorNeed?: FloorNeed | null;
+  separateBeds?: boolean;
+  roomsWith?: string | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -220,6 +239,9 @@ export const GUEST_UPSERT_FIELDS = [
   "arrivalAt",
   "arrivalSelfArranged",
   "kid",
+  "floorNeed",
+  "separateBeds",
+  "roomsWith",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -273,6 +295,12 @@ export interface GuestUpsertInput {
   arrivalSelfArranged?: boolean | null;
   /** A child (rooms and parties count them as kids); null = no. */
   kid?: boolean | null;
+  /** Room need: "ground" (no stairs) or "first" (one flight up); null = any floor. */
+  floorNeed?: FloorNeed | null;
+  /** Room need: separate (twin) beds; null = no. */
+  separateBeds?: boolean | null;
+  /** Rooms with another guest, by full name ("Madhuri Popuri"; must match exactly one other guest); null = clear. */
+  roomsWith?: string | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
@@ -392,6 +420,15 @@ export interface RoomShare {
   people: number | null;
 }
 
+/** One party's entry in a Room list line, with what its guests need and what the assigned room doesn't meet. */
+export interface RoomListEntryParty extends RoomShare {
+  extraBed: boolean;
+  /** Its guests' needs, one line each ("Sahana Naresh: first floor (one flight up), separate beds"). */
+  needs?: string[];
+  /** Needs the assigned room-list room doesn't meet ("On floor 2 — Sahana Naresh needs the first floor"). */
+  unmet?: string[];
+}
+
 /** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
 export interface RoomListEntry {
   /** The room-list room (label) when the entries are assigned to one. */
@@ -400,7 +437,10 @@ export interface RoomListEntry {
   roomNumber: string | null;
   /** The room's hotel (the entry's own, else its party's); null = the wedding resort. */
   hotelName: string | null;
-  entries: (RoomShare & { extraBed: boolean })[];
+  entries: RoomListEntryParty[];
+  /** The room-list room's floor and beds (when assigned to one), for checking the guests' needs. */
+  floor?: number | null;
+  bedType?: BedType | null;
   /** People across the entries (entries without a count add nothing). */
   people: number;
 }
@@ -457,7 +497,7 @@ export interface RoomsResponse {
 
 /** A room-list room with the party rooms assigned to it (admin Rooms tab). */
 export interface RoomWithParties extends Room {
-  entries: (RoomShare & { extraBed: boolean })[];
+  entries: RoomListEntryParty[];
   /** People across the entries. */
   people: number;
 }

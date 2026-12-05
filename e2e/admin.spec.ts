@@ -157,13 +157,14 @@ test.describe("admin events (UI)", () => {
     const cases: [string[], string[]][] = [
       [["marriage", "reception", "resort-events", "social-mixer", "mehendi"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
       [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]], // retired "all" = every invitation
-      [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
+      [["marriage"], ["muhurtham", "wedding-lunch"]],
       [["reception"], ["reception"]],
       [[], ["reception"]],
       [["resort-events"], ["beach-games", "welcome-mixer"]],
       [["social-mixer"], ["welcome-mixer"]],
       [["mehendi"], ["mehendi"]],
-      [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch", "reception"]],
+      [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch"]],
+      [["marriage", "reception"], ["muhurtham", "wedding-lunch", "reception"]],
     ];
     for (const [invitations, expected] of cases) {
       const g = await makeGuest({ invitations });
@@ -197,7 +198,7 @@ test.describe("admin notify + guests", () => {
     await expect(form).toHaveAttribute("data-hydrated", "true");
     await expect(form.getByRole("button", { name: /^Send/ })).toBeDisabled();
     // The shared Guest holds "marriage".
-    await form.getByRole("group", { name: "Send to" }).getByRole("checkbox", { name: /^Wedding \+ reception \(\d+ guests?\)$/ }).check();
+    await form.getByRole("group", { name: "Send to" }).getByRole("checkbox", { name: /^Wedding \(\d+ guests?\)$/ }).check();
     await form.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
     await expect(form.getByRole("status")).toContainText(/Sent to \d+ device/);
     await expect(page.getByRole("tabpanel").getByText(title)).toBeVisible(); // history

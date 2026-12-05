@@ -6,7 +6,7 @@
  * - tests that need particular guest data create their own uniquely named guest via the admin upsert procedure
  *   (no invitation by default → reception only);
  * - events created by tests are for the `social-mixer` invitation only (E2E_EVENT_INVITATION), which the shared seeded
- *   `Guest` account (marriage + resort-events, E2E_GUEST_INVITATIONS) never holds, so it always sees exactly the five
+ *   `Guest` account (marriage + reception + resort-events, E2E_GUEST_INVITATIONS) never holds, so it always sees exactly the five
  *   seeded events of its invitations. See e2e/support/env.ts.
  */
 import { test as base, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -51,7 +51,7 @@ export interface GuestSpec {
   role?: "guest" | "manager" | "admin";
   /** Invitation keys (content/invitations.json); omitted = none (reception only). */
   invitations?: string[];
-  hotelName?: string;
+  hotelName?: string | null;
   stayingOnProperty?: boolean;
   roomNumber?: string;
   roommates?: string;
@@ -82,7 +82,7 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     phone: g.phone,
     role: g.role ?? "guest",
     invitations: g.invitations ?? [],
-    hotelName: g.hotelName ?? VENUE,
+    hotelName: g.hotelName === undefined ? VENUE : g.hotelName,
     stayingOnProperty: g.stayingOnProperty ?? true,
     roomNumber: g.roomNumber ?? null,
     roommates: g.roommates ?? null,

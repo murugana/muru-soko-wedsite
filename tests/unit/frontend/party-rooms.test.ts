@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  partiesWithoutRooms,
   diffRooms,
   EMPTY_ROOM,
   EMPTY_ROOM_FORM,
@@ -193,5 +194,27 @@ describe("shared rooms (linking rooms across parties)", () => {
       ["1", "Partner Hotel"],
     ]);
     expect(shareText(shares["swaminathan family"][0])).toBe("Ravi (The Iyers); Karthik (The Karthiks)");
+  });
+});
+
+describe("parties without rooms (admin Room list)", () => {
+  const acc = (o: Partial<{ hotelName: string | null; stayingOnProperty: boolean; roomNumber: string | null }> = {}) => ({ hotelName: null, stayingOnProperty: false, roomNumber: null, ...o });
+  const g = (id: string, first: string, last: string, partyName: string | null, a = acc(), partySize: number | null = null) => ({ id, firstName: first, lastName: last, partyName, partySize, accommodation: a });
+
+  it("lists parties with a stay and no party rooms; skips roomed parties and guests with no stay", () => {
+    const guests = [
+      g("1", "Ram", "J", "Ram J", acc({ hotelName: "Resort", stayingOnProperty: true }), 5),
+      g("2", "Gautam", "Rao", "Gautam Rao", acc({ hotelName: "Resort", stayingOnProperty: true }), 3),
+      g("3", "Arathi", "Rao", "gautam  rao", acc({ hotelName: "Resort", stayingOnProperty: true, roomNumber: "12" })),
+      g("4", "Rahul", "V", null), // no stay
+      g("5", "Solo", "Guest", null, acc({ stayingOnProperty: true })),
+      g("6", "Ana", "Palomar", "Ana P", acc({ hotelName: "The Palomar" })),
+    ];
+    const out = partiesWithoutRooms(guests, { "ram j": [{}] });
+    expect(out).toEqual([
+      { key: "guest:5", name: "Solo Guest", hotel: "At the resort", people: 1, members: ["Solo Guest"] },
+      { key: "gautam rao", name: "Gautam Rao", hotel: "Resort", people: 3, members: ["Gautam Rao", "Arathi Rao (room 12)"] },
+      { key: "ana p", name: "Ana P", hotel: "The Palomar", people: 1, members: ["Ana Palomar"] },
+    ]);
   });
 });

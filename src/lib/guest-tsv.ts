@@ -20,7 +20,7 @@ export const CLEAR_MARK = "-";
 /** The header row to paste into a spreadsheet (TAB-separated). */
 export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.join("\t");
 
-const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "extraBed", "arrivalSelfArranged", "kid"]);
+const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "extraBed", "arrivalSelfArranged", "kid", "separateBeds"]);
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
@@ -127,7 +127,7 @@ export function cellValue(field: GuestUpsertField, raw: string): unknown {
     return TRUE.has(l) ? true : FALSE.has(l) ? false : v;
   }
   if (NUMBER_FIELDS.has(field)) return /^\d+$/.test(v) ? Number(v) : v;
-  if (field === "role") return v.toLowerCase();
+  if (field === "role" || field === "floorNeed") return v.toLowerCase();
   return v;
 }
 

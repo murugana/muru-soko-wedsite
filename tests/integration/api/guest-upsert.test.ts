@@ -261,4 +261,27 @@ describe("guest upsert procedure", () => {
     expect(upd.body.results[0]).toMatchObject({ action: "update", login: { lastName: "Nologin", phoneLast4: "5123" } });
     expect((await loginRoute(req("POST", "/api/auth/login", { body: { lastName: "Nologin", phoneLast4: "5123" } }))).status).toBe(200);
   });
+
+  it("room needs: floor and separate beds are saved; rooms with names exactly one other guest (normalized)", async () => {
+    const party = { partyName: "Needs Test", partySize: 2 };
+    const made = await call({
+      guests: [
+        { firstName: "Sahana", lastName: "Needtest", phone: "+91 90000 71001", floorNeed: "First", separateBeds: true, roomsWith: "  madhuri   needpair ", ...party },
+        { firstName: "Madhuri", lastName: "Needpair", phone: "+91 90000 71002", ...party },
+      ],
+    });
+    expect(made.body.results.map((r) => r.errors ?? null)).toEqual([null, null]);
+    expect(made.status).toBe(200);
+    const sahana = (await all()).find((g) => g.lastName === "Needtest")!;
+    expect(sahana).toMatchObject({ floorNeed: "first", separateBeds: true, roomsWith: "Madhuri Needpair" });
+    // Unknown name, themselves, a bad floor → errors; nothing saved.
+    const before = await snapshot();
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Nobody Here" }] })).body.results[0].errors?.roomsWith).toMatch(/No guest called/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Sahana Needtest" }] })).body.results[0].errors?.roomsWith).toMatch(/can't room with themselves/);
+    expect((await call({ guests: [{ id: sahana.id, floorNeed: "third" }] })).status).toBe(400);
+    expect(await snapshot()).toEqual(before);
+    // null clears.
+    await call({ guests: [{ id: sahana.id, floorNeed: null, separateBeds: null, roomsWith: null }] });
+    expect((await all()).find((g) => g.id === sahana.id)).toMatchObject({ floorNeed: null, separateBeds: false, roomsWith: null });
+  });
 });

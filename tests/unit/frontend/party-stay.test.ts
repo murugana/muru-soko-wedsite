@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownStay, partyStay, stayTimeline, to24h, type StayGuest } from "@/lib/party-stay";
+import { hasStay, ownStay, partyStay, stayTimeline, to24h, type StayGuest } from "@/lib/party-stay";
 import type { PartyRoom } from "@/lib/types";
 
 const RESORT = "Fortune Beach Resort";
@@ -80,5 +80,14 @@ describe("timeline check-in / check-out", () => {
     ]);
     expect(stayTimeline({ ...own, checkIn: null, checkOut: "bad" }, { timeZone: "Asia/Kolkata" })).toEqual([]);
     expect(stayTimeline({ ...own, checkOut: null }, { timeZone: "Asia/Kolkata" })[0].startsAt).toBe("2026-12-08T06:30:00.000Z"); // noon by default
+  });
+
+  it("nothing for a guest with no stay (no hotel, no room), even with dates set", () => {
+    const none = { hotel: null, roomNumber: null, checkIn: "2026-12-09", checkOut: "2026-12-11", roomIndex: -1 };
+    expect(hasStay(none)).toBe(false);
+    expect(stayTimeline(none, { timeZone: "Asia/Kolkata" })).toEqual([]);
+    expect(hasStay({ ...none, roomNumber: "12" })).toBe(true);
+    expect(hasStay({ ...none, roomIndex: 0 })).toBe(true);
+    expect(stayTimeline({ ...none, hotel: RESORT }, { timeZone: "Asia/Kolkata" })).toHaveLength(2);
   });
 });

@@ -184,8 +184,8 @@ export default async function AccommodationPage() {
           {a.notes ? <p className="mx-auto mt-6 max-w-sm border-t border-[var(--line-soft)] pt-5 text-ink-soft italic">{a.notes}</p> : null}
         </>
       ) : (
-        <h2 id="stay-title" className="mt-3 text-2xl font-normal italic">
-          Your room details will appear here soon.
+        <h2 id="stay-title" data-testid="no-stay" className="mt-3 text-2xl font-normal italic">
+          {copy.noStay}
         </h2>
       )}
     </section>

@@ -10,6 +10,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
     invitations: ["mehendi", "marriage"],
     hotelName: "Fortune Beach Resort, ECR Chennai",
     roomNumber: "12",
+    stayingOnProperty: true,
   };
 
   it("adding: sends only filled-in, non-default fields", () => {

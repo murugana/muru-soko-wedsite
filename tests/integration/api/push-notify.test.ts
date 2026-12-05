@@ -67,6 +67,9 @@ describe("push + notify API", () => {
   it("broadcast pushes to the chosen invitation (+ admins), removes expired subscriptions, and appears in the inbox", async () => {
     setPushSender(sender);
     await subscribe(req("POST", "/x", { cookie: admin, body: sub(3) }));
+    // The admin's first device gets their backlog ("Bus"), once (push-backlog.test.ts); not part of this broadcast.
+    expect(sender.mock.calls.map(([, p]) => JSON.parse(p).title)).toEqual(["Bus"]);
+    sender.mockClear();
     sender.mockImplementation(async (t) => {
       if (t.endpoint.endsWith("/3")) throw Object.assign(new Error("gone"), { statusCode: 410 });
       return {};

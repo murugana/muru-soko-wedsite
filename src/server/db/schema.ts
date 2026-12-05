@@ -87,9 +87,17 @@ export const guests = pgTable(
     arrivalSelfArranged: boolean("arrival_self_arranged").notNull().default(false),
     /** A child: rooms and parties show "2 adults, 2 kids" instead of "4 people" (src/lib/party-rooms.ts roomPeople). */
     kid: boolean("is_kid").notNull().default(false),
+    /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, rooms with another guest
+     *  ("First Last"). Rooms have the matching capabilities (rooms.floor / bed_type). */
+    floorNeed: text("floor_need"),
+    separateBeds: boolean("separate_beds").notNull().default(false),
+    roomsWith: text("rooms_with"),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
+    /** When the guest's notification backlog (their inbox so far) was pushed to their first device (drizzle/0017).
+     *  Null = never: the first time they turn on notifications, what they missed is sent to that device, once. */
+    pushBacklogSentAt: ts("push_backlog_sent_at"),
   },
   (t) => [
     uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4),

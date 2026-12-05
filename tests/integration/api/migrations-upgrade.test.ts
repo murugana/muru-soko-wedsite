@@ -287,7 +287,9 @@ describe("0008_invitations on existing data", () => {
     for (const e of seed) await db.query("insert into events (slug,title,category,venue_name,starts_at) values ($1,$1,'wedding','Hall',now())", [e.slug]);
     await db.exec("update events set audience = array['mehendi'] where slug = 'mehendi'");
     await apply(db, migrations.find((f) => f.startsWith("0008"))!);
-    for (const e of seed) expect((await rows<{ audience: string[] }>(db, `select audience from events where slug = '${e.slug}'`))[0].audience, e.slug).toEqual(e.audience);
+    // The Reception was later split off "marriage" (Wedding = ceremony + lunch); live data changed via the admin API.
+    const at0008 = (e: { slug: string; audience: string[] }) => (e.slug === "reception" ? ["marriage", "reception"] : e.audience);
+    for (const e of seed) expect((await rows<{ audience: string[] }>(db, `select audience from events where slug = '${e.slug}'`))[0].audience, e.slug).toEqual(at0008(e));
   });
 });
 

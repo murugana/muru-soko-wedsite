@@ -9,6 +9,8 @@ import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type Part
 import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_LABEL, NO_INVITATION_NOTE, unknownInvitations, type Invitation } from "@/lib/invitations";
 import type { GuestRecord, PartyRoom, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
+import { partiesWithoutRooms } from "@/lib/party-rooms";
+import { guestNeedsText } from "@/lib/room-needs";
 import { PartyRooms, RoomList } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
 
@@ -51,6 +53,7 @@ export function GuestList({
   const missing = useMemo(() => missingArrivalParties(guests), [guests]);
   const devices = useMemo(() => deviceSummary(guests), [guests]);
   const shown = useMemo(() => filterGuests(guests, filters, timeZone), [guests, filters, timeZone]);
+  const withoutRooms = useMemo(() => (view === "rooms" ? partiesWithoutRooms(guests, partyRooms) : []), [view, guests, partyRooms]);
   const groups = useMemo(() => (view === "parties" ? filterGroups(guests, filters, timeZone) : []), [view, guests, filters, timeZone]);
   const setFilter = <K extends keyof GuestFilters>(k: K, v: GuestFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
 
@@ -169,6 +172,11 @@ export function GuestList({
                       {g.accommodation.extraBed ? "Extra bed" : ""}
                     </p>
                   ) : null}
+                  {guestNeedsText(g) ? (
+                    <p className="text-sm" data-testid="guest-room-needs">
+                      Room needs: {guestNeedsText(g)}
+                    </p>
+                  ) : null}
                   <p
                     className={arrival.status !== "missing" ? "text-sm text-ink-soft" : "text-sm text-ink-soft italic"}
                     data-testid="guest-arrival"
@@ -195,7 +203,7 @@ export function GuestList({
           })}
         </ul>
       ) : view === "rooms" ? (
-        <RoomList list={roomLinks.list} query={filters.query} />
+        <RoomList list={roomLinks.list} query={filters.query} withoutRooms={withoutRooms} />
       ) : (
         <ul className="grid gap-4" aria-label="Parties">
           {groups.length === 0 ? <li className="card p-5 text-ink-soft italic">{filtered ? "No parties match." : "No guests yet."}</li> : null}

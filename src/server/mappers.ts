@@ -57,6 +57,9 @@ export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRo
   return {
     ...toGuestProfile(g, hotel),
     phone: g.phone,
+    floorNeed: g.floorNeed === "ground" || g.floorNeed === "first" ? g.floorNeed : null,
+    separateBeds: !!g.separateBeds,
+    roomsWith: g.roomsWith ?? null,
     createdAt: g.createdAt.toISOString(),
     lastLoginAt: iso(g.lastLoginAt),
     pushSubscriptions,

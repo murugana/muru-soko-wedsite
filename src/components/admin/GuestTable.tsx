@@ -35,6 +35,9 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   arrivalAt: { label: "Lands (IST)", help: "Chennai time", kind: "datetime", width: 14 },
   arrivalSelfArranged: { label: "Own way", help: "Getting there themselves", kind: "check", width: 6 },
   kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
+  floorNeed: { label: "Floor needed", help: "first / ground; empty = any", kind: "text", width: 7 },
+  separateBeds: { label: "Separate beds", help: "Tick if needed", kind: "check", width: 6.5 },
+  roomsWith: { label: "Rooms with", help: "Another guest's full name", kind: "text", width: 11 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };

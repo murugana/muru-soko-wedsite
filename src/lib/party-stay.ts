@@ -68,6 +68,11 @@ export function ownStay<R extends Pick<PartyRoom, "roomNumber" | "occupants" | "
   };
 }
 
+/** Whether the guest has a stay of their own: a hotel (or the resort), a room number, or a room in the party's rooms. */
+export function hasStay(own: OwnStay): boolean {
+  return Boolean(own.hotel || own.roomNumber || own.roomIndex >= 0);
+}
+
 export function partyStay<R extends Pick<PartyRoom, "roomNumber" | "occupants" | "hotelName">>(
   me: StayGuest,
   rooms: readonly R[],
@@ -124,9 +129,11 @@ export interface StayTimelineItem {
 
 /**
  * The guest's check-in and check-out as timeline entries: their own dates (`ownStay`) at the site's check-in /
- * check-out times (content/site.json `checkInTime` / `checkOutTime`; noon when unset). Nothing without a date.
+ * check-out times (content/site.json `checkInTime` / `checkOutTime`; noon when unset). Nothing without a date, and
+ * nothing for a guest with no stay (no hotel and no room: not everyone stays at a hotel), whatever dates are set.
  */
 export function stayTimeline(own: OwnStay, opts: { timeZone: string; checkInTime?: string | null; checkOutTime?: string | null }): StayTimelineItem[] {
+  if (!hasStay(own)) return [];
   const at = (date: string | null, time: string | null | undefined) =>
     date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? zonedLocalToUtcIso(`${date}T${to24h(time) ?? "12:00"}`, opts.timeZone) : null;
   const items: StayTimelineItem[] = [];

@@ -107,7 +107,7 @@ describe("addressedTo", () => {
   });
   it("broadcasts list their invitations; event notifications say they follow the event", () => {
     expect(addressedTo({ ...base, audience: ["mehendi", "none"] })).toBe("To: Mehendi, No invitation set");
-    expect(addressedTo({ ...base, kind: "reminder", audience: ["marriage"] })).toBe("To: guests invited to the event (Wedding + reception)");
+    expect(addressedTo({ ...base, kind: "reminder", audience: ["marriage"] })).toBe("To: guests invited to the event (Wedding)");
   });
 });
 

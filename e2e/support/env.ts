@@ -16,5 +16,5 @@ export const E2E_ENV = {
  *   events never show up on its schedule. Guests that must see a test event are created with that invitation (and
  *   never assert an exact event list, because parallel tests' events are there too).
  */
-export const E2E_GUEST_INVITATIONS = ["marriage", "resort-events"];
+export const E2E_GUEST_INVITATIONS = ["marriage", "reception", "resort-events"];
 export const E2E_EVENT_INVITATION = "social-mixer";

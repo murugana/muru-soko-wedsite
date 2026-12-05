@@ -2,7 +2,7 @@
  * Party rooms (several rooms per party) — pure helpers shared by the server procedure, the guest /accommodation page
  * and the admin "By party" editor. No DB access.
  */
-import { peopleLabel } from "./arrival";
+import { partyKey, peopleLabel } from "./arrival";
 import { partyCountsLabel, type PartyCountsCopy } from "./party-counts";
 import {
   PARTY_ROOM_FIELDS,
@@ -12,9 +12,12 @@ import {
   type PartyRoomInput,
   type Room,
   type RoomListEntry,
+  type GuestRoomNeeds,
+  type RoomListEntryParty,
   type RoomShare,
   type RoomShares,
 } from "./types";
+import { guestNeedsText, guestsByRoom, needsLines, roomsWithPairs, unmetNeeds, type NeedsGuest } from "./room-needs";
 
 export const MAX_ROOMS_PER_PARTY = 20;
 
@@ -230,29 +233,60 @@ export function linkPartyRooms(
   rooms: Readonly<Record<string, readonly PartyRoom[]>>,
   parties: Readonly<Record<string, PartyInfo>>,
   resortNames: readonly string[] = [],
-  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName">>> = {},
+  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName"> & Partial<Pick<Room, "floor" | "bedType">>>> = {},
+  /** Guests with their room needs: each entry lists its guests' needs, and "rooms with" joins two guests' rooms. */
+  guests: readonly NeedsGuest[] = [],
 ): { list: RoomListEntry[]; shares: RoomShares } {
   const assigned = new Map<string, RoomListEntry & { hotel: string }>();
   const unassigned: RoomListEntry[] = [];
   const shares: RoomShares = {};
+  const needy = guestsByRoom(rooms, guests);
+  const pairs = roomsWithPairs(rooms, guests);
+  // Where an entry is on its own: its room-list room / hotel number (id), or not assigned yet (id null).
+  const placeOf = (key: string, i: number) => {
+    const r = rooms[key]?.[i];
+    const info = parties[key];
+    if (!r || !info) return null;
+    const inv = r.room ? inventory[r.room] : undefined;
+    const hotelName = inv ? inv.hotelName : (r.hotelName ?? info.hotelName);
+    const hotel = hotelKey(hotelName, resortNames);
+    const roomNumber = inv ? inv.roomNumber : r.roomNumber;
+    const number = roomNumberKey(roomNumber);
+    // Same room-list room → same room; a room-list room's hotel number also links to unlisted entries with that number.
+    const id = inv || number ? (number ? `${hotel}\u0000${number}` : `#${r.room}`) : null;
+    return { inv, hotelName, hotel, roomNumber, id, label: inv ? r.room : null };
+  };
   for (const key of Object.keys(rooms).sort()) {
     const info = parties[key];
     if (!info) continue;
     shares[key] = rooms[key].map(() => []);
     rooms[key].forEach((r, roomIndex) => {
-      const inv = r.room ? inventory[r.room] : undefined;
-      const hotelName = inv ? inv.hotelName : (r.hotelName ?? info.hotelName);
-      const hotel = hotelKey(hotelName, resortNames);
-      const entry = { partyKey: key, partyName: info.name, roomIndex, occupants: r.occupants, people: r.people, extraBed: r.extraBed };
-      const roomNumber = inv ? inv.roomNumber : r.roomNumber;
-      const number = roomNumberKey(roomNumber);
-      const shownHotel = hotel ? hotelName : null;
-      if (!inv && !number) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
-      // Same room-list room → same room; a room-list room's hotel number also links to unlisted entries with that number.
-      const id = number ? `${hotel}\u0000${number}` : `#${r.room}`;
+      const own = placeOf(key, roomIndex)!;
+      // "Rooms with": an entry that isn't placed itself goes where its partner is (or both share one unassigned line).
+      const partner = pairs.get(`${key}#${roomIndex}`);
+      const theirs = partner ? placeOf(partner.slice(0, partner.lastIndexOf("#")), Number(partner.slice(partner.lastIndexOf("#") + 1))) : null;
+      const place = own.id ? own : theirs?.id ? theirs : own;
+      const id = place.id ?? (theirs ? `~pair\u0000${[`${key}#${roomIndex}`, partner].sort().join("\u0000")}` : null);
+      const inRoom = needy.get(`${key}#${roomIndex}`) ?? [];
+      const entry: RoomListEntryParty = {
+        partyKey: key,
+        partyName: info.name,
+        roomIndex,
+        occupants: r.occupants,
+        people: r.people,
+        extraBed: r.extraBed,
+        needs: needsLines(inRoom),
+        unmet: unmetNeeds(inRoom, place.inv),
+      };
+      const shownHotel = place.hotel ? place.hotelName : null;
+      if (!id) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
       let line = assigned.get(id);
-      if (!line) assigned.set(id, (line = { room: inv ? r.room : null, roomNumber, hotelName: shownHotel, hotel, entries: [], people: 0 }));
-      if (inv && !line.room) line.room = r.room;
+      if (!line) {
+        line = { room: place.label, roomNumber: place.roomNumber, hotelName: shownHotel, hotel: place.hotel, entries: [], people: 0 };
+        if (place.inv) Object.assign(line, { floor: place.inv.floor ?? null, bedType: place.inv.bedType ?? null });
+        assigned.set(id, line);
+      }
+      if (place.label && !line.room) line.room = place.label;
       line.entries.push(entry);
       line.people += r.people ?? 0;
     });
@@ -272,7 +306,9 @@ export function linkPartyRooms(
     .map(({ hotel: _hotel, ...line }) => line);
   for (const line of list) {
     for (const e of line.entries) {
-      shares[e.partyKey][e.roomIndex] = line.entries.filter((o) => o.partyKey !== e.partyKey).map(({ extraBed: _bed, ...o }) => o);
+      shares[e.partyKey][e.roomIndex] = line.entries
+        .filter((o) => o.partyKey !== e.partyKey)
+        .map((o) => ({ partyKey: o.partyKey, partyName: o.partyName, roomIndex: o.roomIndex, occupants: o.occupants, people: o.people }));
     }
   }
   unassigned.sort((a, b) => byRoomNumber.compare(a.entries[0].partyName, b.entries[0].partyName) || a.entries[0].roomIndex - b.entries[0].roomIndex);
@@ -338,4 +374,60 @@ export function formToRooms(rows: readonly RoomFormValues[]): { rooms: PartyRoom
   });
   if (rows.length > MAX_ROOMS_PER_PARTY) errors.rooms = `At most ${MAX_ROOMS_PER_PARTY} rooms per party`;
   return Object.keys(errors).length ? { rooms: null, errors } : { rooms, errors };
+}
+
+/** A party (or a guest without a party) staying somewhere that has no party rooms entered yet (admin Room list). */
+export interface PartyWithoutRooms {
+  key: string;
+  /** The party name, else the guest's full name. */
+  name: string;
+  /** Where they stay (the first member's hotel; "At the resort" when only "staying at the resort" is ticked). */
+  hotel: string;
+  /** Party size when set, else the members on the list. */
+  people: number;
+  /** Members on the list, with their own room number and room needs when they have them. */
+  members: string[];
+}
+
+/**
+ * Parties with a stay (any member has a hotel, "staying at the resort" or a room number) but no party rooms yet —
+ * so the Room list shows everyone still to be roomed, not just the parties whose rooms were entered. Guests with no
+ * stay (not everyone stays at a hotel) are left out. Sorted by hotel, then name.
+ */
+export function partiesWithoutRooms(
+  guests: readonly ({
+    id: string;
+    firstName: string;
+    lastName: string;
+    partyName: string | null;
+    partySize: number | null;
+    accommodation: { hotelName: string | null; stayingOnProperty: boolean; roomNumber: string | null };
+  } & GuestRoomNeeds)[],
+  partyRooms: Readonly<Record<string, readonly unknown[]>>,
+): PartyWithoutRooms[] {
+  const groups = new Map<string, (typeof guests)[number][]>();
+  for (const g of guests) {
+    const key = partyKey(g.partyName) ?? `guest:${g.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), g]);
+  }
+  const out: PartyWithoutRooms[] = [];
+  for (const [key, members] of groups) {
+    if (partyRooms[key]?.length) continue;
+    const staying = members.filter((m) => m.accommodation.hotelName?.trim() || m.accommodation.stayingOnProperty || m.accommodation.roomNumber?.trim());
+    if (!staying.length) continue;
+    const first = staying[0].accommodation;
+    out.push({
+      key,
+      name: members[0].partyName?.trim() || `${members[0].firstName} ${members[0].lastName}`.trim(),
+      hotel: first.hotelName?.trim() || "At the resort",
+      people: Math.max(members[0].partySize ?? 0, members.length),
+      members: members.map(
+        (m) =>
+          `${m.firstName} ${m.lastName}`.trim() +
+          (m.accommodation.roomNumber?.trim() ? ` (room ${m.accommodation.roomNumber.trim()})` : "") +
+          (guestNeedsText(m) ? ` — needs ${guestNeedsText(m)}` : ""),
+      ),
+    });
+  }
+  return out.sort((a, b) => a.hotel.localeCompare(b.hotel) || a.name.localeCompare(b.name));
 }

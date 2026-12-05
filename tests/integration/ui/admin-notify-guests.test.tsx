@@ -31,8 +31,8 @@ describe("NotifyForm", () => {
     render(<NotifyForm invitationOptions={options} />);
     const group = screen.getByRole("group", { name: "Send to" });
     expect(within(group).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
-      "Wedding + reception (2 guests)",
-      "Reception only (0 guests)",
+      "Wedding (2 guests)",
+      "Reception (0 guests)",
       "Resort events (mixer, games…) (1 guest)",
       "Social mixer (0 guests)",
       "Mehendi (2 guests)",
@@ -72,11 +72,11 @@ describe("NotifyForm", () => {
   it("validates the title and message; unticking everything disables Send again", async () => {
     const user = userEvent.setup();
     render(<NotifyForm invitationOptions={options} />);
-    await user.click(screen.getByRole("checkbox", { name: "Wedding + reception (2 guests)" }));
+    await user.click(screen.getByRole("checkbox", { name: "Wedding (2 guests)" }));
     await user.click(send());
     expect(screen.getByRole("alert")).toHaveTextContent(/title and a message/);
     expect(fetchMock).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("checkbox", { name: "Wedding + reception (2 guests)" }));
+    await user.click(screen.getByRole("checkbox", { name: "Wedding (2 guests)" }));
     expect(send()).toBeDisabled();
     await user.type(screen.getByLabelText("Title"), "Hi");
     await user.type(screen.getByLabelText("Message"), "Hello");
@@ -102,9 +102,9 @@ describe("NotifyForm", () => {
     render(<NotifyForm invitationOptions={options} />);
     screen.getByLabelText(/Link/).focus();
     await user.tab();
-    expect(screen.getByRole("checkbox", { name: "Wedding + reception (2 guests)" })).toHaveFocus();
+    expect(screen.getByRole("checkbox", { name: "Wedding (2 guests)" })).toHaveFocus();
     await user.keyboard(" ");
-    expect(screen.getByRole("checkbox", { name: "Wedding + reception (2 guests)" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Wedding (2 guests)" })).toBeChecked();
     expect(send()).toBeEnabled();
   });
 });
@@ -123,9 +123,10 @@ describe("GuestForm", () => {
     const invitation = screen.getByRole("group", { name: "Invitation" });
     expect(invitation).toHaveAccessibleDescription(/No invitation set → reception only/);
     await user.click(within(invitation).getByRole("checkbox", { name: "Mehendi" }));
-    await user.click(within(invitation).getByRole("checkbox", { name: "Wedding + reception" }));
+    await user.click(within(invitation).getByRole("checkbox", { name: "Wedding" }));
     await user.type(screen.getByLabelText("Hotel"), "Nearby Hotel, ECR");
-    await user.click(screen.getByLabelText("Staying at the resort"));
+    // New guests start "not staying at the resort" (not everyone stays at a hotel).
+    expect(screen.getByLabelText("Staying at the resort")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Add guest" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Added Asha Raman.");
     const [url, init] = fetchMock.mock.calls[0];
@@ -148,7 +149,7 @@ describe("GuestForm", () => {
     expect(boxes.map((c) => c.value)).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
     expect(boxes.every((c) => c.checked)).toBe(true);
     expect(within(invitation).getByRole("button", { name: "Select all" })).toBeDisabled();
-    await user.click(within(invitation).getByRole("checkbox", { name: "Reception only" }));
+    await user.click(within(invitation).getByRole("checkbox", { name: "Reception" }));
     expect(within(invitation).getByRole("button", { name: "Select all" })).toBeEnabled();
   });
 
@@ -223,7 +224,7 @@ describe("GuestList", () => {
   it("shows each guest's invitations as chips, flags old tags, and says when there is none", () => {
     render(<GuestList guests={guests} />);
     const [asha, ben] = screen.getAllByTestId("guest-invitations");
-    expect(within(asha).getAllByTestId("invitation-chip").map((c) => c.textContent)).toEqual(["Wedding + reception", "Mehendi"]);
+    expect(within(asha).getAllByTestId("invitation-chip").map((c) => c.textContent)).toEqual(["Wedding", "Mehendi"]);
     expect(asha).toHaveTextContent("family (not an invitation)");
     expect(within(ben).getByTestId("invitation-chip")).toHaveTextContent("No invitation set → reception only");
   });
@@ -241,7 +242,7 @@ describe("GuestList", () => {
     await user.selectOptions(screen.getByLabelText("Invitation"), "social-mixer");
     expect(within(list).getByText("No guests match.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Invitation"), "");
-    await user.type(screen.getByPlaceholderText("Search guests"), "wedding + reception");
+    await user.type(screen.getByPlaceholderText("Search guests"), "wedding");
     expect(within(list).getByText(/Asha Raman/)).toBeInTheDocument();
     expect(within(list).queryByText(/Ben Lee/)).toBeNull();
   });

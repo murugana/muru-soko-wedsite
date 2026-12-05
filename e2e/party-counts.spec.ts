@@ -22,6 +22,7 @@ test.describe("party adults and kids", () => {
     await form.getByLabel("Adults in the party").fill("2");
     await form.getByLabel("Kids in the party").fill("2");
     await expect(form.getByLabel("Number of people in the party")).toHaveValue("4");
+    await form.getByLabel("Staying at the resort").check(); // new guests start without a stay
     await form.getByRole("button", { name: "Add guest" }).click();
     await expect(form.getByRole("status")).toHaveText(`Added Meera ${last}.`);
 

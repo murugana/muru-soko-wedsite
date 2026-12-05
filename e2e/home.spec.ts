@@ -2,7 +2,7 @@ import { E2E_GUEST_INVITATIONS, expect, loginViaApi, test, type GuestSpec } from
 
 /**
  * Seeded schedule (content/seed/events.json) for the shared `Guest` account, by IST day. In e2e it is invited to
- * "marriage" + "resort-events" (E2E_GUEST_INVITATIONS): the mixer, the games, the wedding, the lunch and the reception.
+ * "marriage" + "reception" + "resort-events" (E2E_GUEST_INVITATIONS): the mixer, the games, the wedding, the lunch and the reception.
  * The Mehendi (Dec 8, 4 PM, at the family home) is for the `mehendi` invitation only.
  */
 const SEED_DAYS: Record<string, string[]> = {

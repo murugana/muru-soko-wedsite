@@ -104,6 +104,7 @@ describe("buildGuestPayload", () => {
       hotelName: "Fortune Beach Resort, ECR Chennai",
       roomNumber: "101",
       checkIn: "2026-12-08",
+      stayingOnProperty: true,
     });
     expect(payload).toEqual({
       firstName: "Asha",
@@ -116,6 +117,9 @@ describe("buildGuestPayload", () => {
       partyAdults: null,
       partyKids: null,
       kid: false,
+      floorNeed: null,
+      separateBeds: false,
+      roomsWith: null,
       accommodation: {
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
