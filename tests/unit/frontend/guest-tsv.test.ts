@@ -93,7 +93,7 @@ describe("parseGuestTsv", () => {
   it("the documented sample file uses exactly the parameter names", () => {
     const sample = fs.readFileSync(path.resolve("content/seed/guests.sample.tsv"), "utf8");
     expect(sample.split("\n")[0]).toBe(GUEST_TSV_HEADER);
-    expect(GUEST_TSV_HEADER.split(T)).toEqual([...GUEST_UPSERT_FIELDS]);
+    expect(GUEST_TSV_HEADER.split(T)).toEqual(GUEST_UPSERT_FIELDS.filter((f) => f !== "partySize")); // size = adults + kids
     const r = parseGuestTsv(sample);
     expect(r.error).toBeNull();
     expect(r.guests).toHaveLength(4);

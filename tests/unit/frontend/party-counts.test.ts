@@ -172,8 +172,8 @@ describe("guest table and spreadsheet", () => {
   it("loads the split into its cells and sends only changed cells", () => {
     const row = guestToRow(guest(), "Asia/Kolkata");
     expect(row.cells).toMatchObject({ partySize: "4", partyAdults: "2", partyKids: "2" });
-    expect(rowToUpsert({ ...row, cells: { ...row.cells, partyKids: "1" } })).toEqual({ id: "g1", partyKids: 1 });
-    expect(guestToRow(guest({ partyAdults: null, partyKids: null }), "Asia/Kolkata").cells).toMatchObject({ partyAdults: "", partyKids: "" });
+    expect(rowToUpsert({ ...row, cells: { ...row.cells, partyKids: "1" } })).toEqual({ id: "g1", partyAdults: 2, partyKids: 1 });
+    expect(guestToRow(guest({ partyAdults: null, partyKids: null }), "Asia/Kolkata").cells).toMatchObject({ partyAdults: "4", partyKids: "0" }) // size only → shown as adults;
   });
 });
 

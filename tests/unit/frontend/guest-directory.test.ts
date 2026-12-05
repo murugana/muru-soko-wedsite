@@ -28,7 +28,7 @@ function guest(firstName: string, lastName: string, over: Partial<GuestRecord> =
     ...over,
   };
 }
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
 
 function directory(guests: GuestRecord[], partyRooms: Record<string, PartyRoom[]>, rooms: Room[]) {
   const inventory = Object.fromEntries(rooms.map((r) => [r.label, r]));

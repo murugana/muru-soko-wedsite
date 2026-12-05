@@ -152,8 +152,9 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   `extraBed`, `arrivalFlight`, `arrivalAt`,
   `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), the room needs
   `floorNeed` (`first` = one flight up / `ground` = no stairs / null = any), `separateBeds` (yes/no) and `roomsWith`
-  (another guest's first + last name: exactly one guest on the list or in the same request, not themselves; stored in
-  their canonical spelling — drizzle/0018), and optional `id`. See [Room needs](#room-needs).
+  (the other guests this guest shares a room with: a list — or a comma-separated string — of guest ids or first + last
+  names; each must be exactly one guest on the list or in the same request, not themselves; stored as guest ids
+  (drizzle/0019), so a rename keeps the link; results report names; `[]` / null clears), and optional `id`. See [Room needs](#room-needs).
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
   `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
@@ -296,7 +297,7 @@ later — in table `rooms` (drizzle/0013, hand-written, idempotent, `rooms` data
 number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort), `floor` (0 = ground,
 1 = first, …), `bed_type` (`king` | `twin`), `extra_beds` (0–5), `room_number` (the **hotel's** number, null until the
 hotel assigns it) and `notes`. Written only by `setRooms()` in `src/server/rooms.ts` (`POST /api/admin/rooms`, admin
-→ Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty, `extraBeds` 0); each label
+→ Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty, `extraBeds` 0, `maxAdults` / `maxKids` 2 — maximum occupancy, drizzle/0019); each label
 in `remove` is deleted; per-room diff (`add` / `update` with `changes` / `unchanged` / `remove` / `error`), dry run,
 all-or-nothing. Removing a room that party rooms are assigned to warns; those party rooms become unassigned (FK
 `party_rooms.room_label` → `rooms.label`, ON DELETE SET NULL, ON UPDATE CASCADE).
@@ -310,7 +311,7 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
   tab's Assign / Unassign) is a room-list label; an unknown label is an error. Warnings: another party is assigned the
   same room (`rooms.<i>.room`, a shared room — linked by label even without a hotel number), and a party room that
   needs an extra bed in a room with none (`rooms.<i>.extraBed`), and a room-list room that doesn't fit its guests'
-  room needs (`rooms.<i>.needs`, below).
+  room needs (`rooms.<i>.needs`, below) or holds fewer people than are assigned (`rooms.<i>.capacity`).
 - **Guests** (`effectiveRoom()` in `src/lib/rooms.ts`): an assigned party room shows the room's **hotel** number (or
   "Room to be assigned"), its floor with accessibility ("Ground floor — no stairs" / "First floor — reached by
   stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
@@ -323,15 +324,22 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
 ### Room needs
 
 Room needs belong to **guests** (admin only, never shown to guests): `floorNeed` (`first`: one flight up, or `ground`:
-no stairs), `separateBeds`, and `roomsWith` (another guest). Room-list rooms have the matching capabilities (`floor`,
-`bedType`). Pure helpers in `src/lib/room-needs.ts`; `linkPartyRooms(…, guests)` attaches them:
+no stairs), `separateBeds`, and `roomsWith` (other guests, by id). Room-list rooms have the matching capabilities
+(`floor`, `bedType`, and maximum occupancy `maxAdults` / `maxKids`, default 2 + 2). Pure helpers in `src/lib/room-needs.ts`; `linkPartyRooms(…, guests)` attaches them:
 
 - A party room's needs are its guests' needs: the party's only room, else each guest's own room (`ownRoomIndex`).
   Room list entries carry `needs` ("Sahana Naresh: first floor (one flight up), separate beds; rooms with …") and
   `unmet` when the picked room-list room doesn't fit ("On the ground floor — X needs the first floor", "King bed — X
   needs separate beds"); unknown floor / bed type flags nothing. Saving party rooms warns the same (`rooms.<i>.needs`).
-- **Rooms with**: guest A rooms with B → A's room and B's room are one room (Room list line, "Shared with" for both
-  parties' guests), even before a room is picked: an entry with no room of its own follows its partner's room.
+- **Rooms with** (`roomsWithGroups`): each guest's room and the rooms of everyone they share with are one room — a chain
+  (A with B, C with A) is one group of any size — on one Room list line ("Shared with" for every party in it), even
+  before a room is picked: an entry with no room of its own follows the group's room. One side is enough; the guest
+  list shows the link on both guests (`sharesWith`). The admin form picks guests as chips (`RoomsWithPicker`; only
+  real guests, never free text); the table / sheet column takes comma-separated full names.
+- **Maximum occupancy** (`overCapacity`): a room holds at most `maxAdults` adults and `maxAdults + maxKids` people (a
+  kid can take an adult's place). Adults / kids come from the party rooms' people counts and the members ticked as kids
+  (`roomKids`). An assigned room over that shows "⚠ 3 adults, 1 kid — room holds 2 adults + 2 kids" (Room list, Rooms
+  tab) and saving party rooms warns `rooms.<i>.capacity`.
 
 ### Notification history
 

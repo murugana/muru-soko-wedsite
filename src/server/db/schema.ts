@@ -87,11 +87,11 @@ export const guests = pgTable(
     arrivalSelfArranged: boolean("arrival_self_arranged").notNull().default(false),
     /** A child: rooms and parties show "2 adults, 2 kids" instead of "4 people" (src/lib/party-rooms.ts roomPeople). */
     kid: boolean("is_kid").notNull().default(false),
-    /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, rooms with another guest
-     *  ("First Last"). Rooms have the matching capabilities (rooms.floor / bed_type). */
+    /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, and the other guests (ids,
+     *  drizzle/0019) they share a room with. Rooms have the matching capabilities (rooms.floor / bed_type / max_*). */
     floorNeed: text("floor_need"),
     separateBeds: boolean("separate_beds").notNull().default(false),
-    roomsWith: text("rooms_with"),
+    roomsWith: uuid("rooms_with").array().notNull().default(sql`'{}'::uuid[]`),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
@@ -133,6 +133,9 @@ export const rooms = pgTable(
     /** "king" (one king bed) or "twin" (two single beds); null = not known. */
     bedType: text("bed_type", { enum: ["king", "twin"] }),
     extraBeds: smallint("extra_beds").notNull().default(0),
+    /** Maximum occupancy (drizzle/0019): adults, plus kids on top (a kid can take an adult's place). */
+    maxAdults: smallint("max_adults").notNull().default(2),
+    maxKids: smallint("max_kids").notNull().default(2),
     /** The hotel's room number, once the hotel assigns it. */
     roomNumber: text("room_number"),
     notes: text("notes"),

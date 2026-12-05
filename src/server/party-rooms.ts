@@ -149,8 +149,9 @@ const NEEDS_COLUMNS = {
   floorNeed: guests.floorNeed,
   separateBeds: guests.separateBeds,
   roomsWith: guests.roomsWith,
+  kid: guests.kid,
 };
-type NeedsRow = { id: string; firstName: string; lastName: string; partyName: string | null; roomNumber: string | null; floorNeed: string | null; separateBeds: boolean; roomsWith: string | null };
+type NeedsRow = { id: string; firstName: string; lastName: string; partyName: string | null; roomNumber: string | null; floorNeed: string | null; separateBeds: boolean; roomsWith: string[]; kid: boolean };
 const toNeedsGuest = (m: NeedsRow): NeedsGuest => ({
   id: m.id,
   firstName: m.firstName,
@@ -160,6 +161,7 @@ const toNeedsGuest = (m: NeedsRow): NeedsGuest => ({
   floorNeed: m.floorNeed === "ground" || m.floorNeed === "first" ? m.floorNeed : null,
   separateBeds: m.separateBeds,
   roomsWith: m.roomsWith,
+  kid: m.kid,
 });
 
 export async function loadRoomLinksDb(): Promise<RoomLinks> {
@@ -280,6 +282,9 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
         // The guests in this room need something the picked room-list room doesn't have.
         const entry = linked.list.flatMap((l) => l.entries).find((e) => e.partyKey === key && e.roomIndex === i);
         if (inv && entry?.unmet?.length) warnings[`rooms.${i}.needs`] = `Room ${inv.label}: ${entry.unmet.join("; ")}.`;
+        // More people than the room-list room holds (all parties in it together).
+        const line = linked.list.find((l) => l.entries.some((e) => e.partyKey === key && e.roomIndex === i));
+        if (inv && line?.overCapacity) warnings[`rooms.${i}.capacity`] = `Room ${inv.label}: ${line.overCapacity}.`;
       });
       if (Object.keys(warnings).length) p.result.warnings = warnings;
     }

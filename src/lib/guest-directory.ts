@@ -3,7 +3,8 @@
  * with pivots by party / room / hotel and a search over every field. Pure: built from data /admin already loads
  * (cached guest list, party rooms, room links, room list). No DB access.
  */
-import { partyArrivalFor, partyKey } from "./arrival";
+import { partyArrivalFor, partyKey, peopleLabel } from "./arrival";
+import { partyCountsLabel } from "./party-counts";
 import { dayKey, tzAbbreviation } from "./time";
 import { hotelKey, ownRoomIndex, partyInfoFrom, roomNumberKey, shareText } from "./party-rooms";
 import type { GuestRecord, PartyRoom, Room, RoomShares } from "./types";
@@ -16,6 +17,8 @@ export interface DirectoryRow {
   partyName: string | null;
   /** Party key (party name ignoring case / spaces); null = no party name. */
   partyKey: string | null;
+  /** The party's declared size: "2 adults" / "2 adults, 1 kid" / "3 people"; null = not entered. */
+  partyCount: string | null;
   /** The couple's room-list label ("7") when the guest's room is on the room list. */
   roomLabel: string | null;
   /** The hotel's room number, when known. */
@@ -59,6 +62,8 @@ export type DirectoryView = "party" | "room" | "hotel" | "arrival";
 export interface DirectoryGroup {
   key: string;
   title: string;
+  /** "By party": the party's declared size ("2 adults"). */
+  subtitle?: string | null;
   rows: DirectoryRow[];
 }
 
@@ -89,6 +94,15 @@ export function buildDirectory(input: {
     })),
   );
   const byLabel = new Map(rooms.map((r) => [r.label, r]));
+  // The party's declared size: the first member (own record first) with adults / kids, else with a size.
+  const countOf = (g: GuestRecord): string | null => {
+    const key = partyKey(g.partyName);
+    const members = [g, ...(key ? guests.filter((o) => o.id !== g.id && partyKey(o.partyName) === key) : [])];
+    const split = members.find((m) => m.partyAdults != null || m.partyKids != null);
+    if (split) return partyCountsLabel(split.partyAdults, split.partyKids);
+    const sized = members.find((m) => m.partySize != null);
+    return sized ? peopleLabel(sized.partySize!) : null;
+  };
 
   return guests.map((g) => {
     const key = partyKey(g.partyName);
@@ -140,6 +154,7 @@ export function buildDirectory(input: {
       name: `${g.firstName} ${g.lastName}`.trim(),
       partyName: party?.name ?? null,
       partyKey: key,
+      partyCount: countOf(g),
       roomLabel,
       roomNumber,
       roomText: roomLabel ? `Room ${roomLabel}${roomNumber ? ` · hotel no. ${roomNumber}` : ""}` : roomNumber ? `Room ${roomNumber}` : null,
@@ -250,6 +265,7 @@ export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryVie
   const add = (key: string, title: string, sort: string, row: DirectoryRow) => {
     let g = groups.get(key);
     if (!g) groups.set(key, (g = { key, title, sort, rows: [] }));
+    if (view === "party" && row.partyKey && !g.subtitle && row.partyCount) g.subtitle = row.partyCount;
     g.rows.push(row);
   };
   const LAST = "￿";

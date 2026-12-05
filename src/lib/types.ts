@@ -181,8 +181,8 @@ export interface GuestRoomNeeds {
   floorNeed?: FloorNeed | null;
   /** Separate (twin) beds, not one king bed. */
   separateBeds?: boolean;
-  /** Another guest ("First Last") this guest rooms with: their rooms are the same room. */
-  roomsWith?: string | null;
+  /** Other guests (ids) this guest shares a room with: their rooms are one room (any number of guests). */
+  roomsWith?: string[];
 }
 
 /** Admin view of a guest (includes phone). */
@@ -209,7 +209,8 @@ export type GuestInput = {
   kid?: boolean;
   floorNeed?: FloorNeed | null;
   separateBeds?: boolean;
-  roomsWith?: string | null;
+  /** Guest ids. */
+  roomsWith?: string[];
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -299,8 +300,11 @@ export interface GuestUpsertInput {
   floorNeed?: FloorNeed | null;
   /** Room need: separate (twin) beds; null = no. */
   separateBeds?: boolean | null;
-  /** Rooms with another guest, by full name ("Madhuri Popuri"; must match exactly one other guest); null = clear. */
-  roomsWith?: string | null;
+  /**
+   * Other guests this guest shares a room with: each a guest id or a full name ("Madhuri Popuri", exactly one guest
+   * on the list or in the same request). A comma-separated string is accepted too. [] / null = none.
+   */
+  roomsWith?: string[] | string | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
@@ -427,6 +431,8 @@ export interface RoomListEntryParty extends RoomShare {
   needs?: string[];
   /** Needs the assigned room-list room doesn't meet ("On floor 2 — Sahana Naresh needs the first floor"). */
   unmet?: string[];
+  /** Kids among its people. */
+  kids?: number;
 }
 
 /** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
@@ -443,6 +449,13 @@ export interface RoomListEntry {
   bedType?: BedType | null;
   /** People across the entries (entries without a count add nothing). */
   people: number;
+  /** Of those, kids (party members ticked as kids whose room it is). */
+  kids?: number;
+  /** The room-list room's maximum occupancy (when assigned to one). */
+  maxAdults?: number | null;
+  maxKids?: number | null;
+  /** "3 adults, 1 kid — room holds 2 adults + 2 kids" when the entries are more than the room holds. */
+  overCapacity?: string;
 }
 
 /** Bed setup of a room-list room: one king bed or two single (twin) beds. */
@@ -461,12 +474,15 @@ export interface Room {
   floor: number | null;
   bedType: BedType | null;
   extraBeds: number;
+  /** Maximum occupancy: adults, and kids on top (a kid can also take an adult's place). Default 2 + 2. */
+  maxAdults: number;
+  maxKids: number;
   /** The hotel's room number; null until the hotel assigns it. */
   roomNumber: string | null;
   notes: string | null;
 }
 
-export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "roomNumber", "notes"] as const;
+export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "maxAdults", "maxKids", "roomNumber", "notes"] as const;
 export type RoomField = (typeof ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/rooms: the room with this label is created or replaced (omitted fields are empty). */
@@ -500,6 +516,8 @@ export interface RoomWithParties extends Room {
   entries: RoomListEntryParty[];
   /** People across the entries. */
   people: number;
+  /** "3 adults, 1 kid — room holds 2 adults + 2 kids" when the entries are more than the room holds. */
+  overCapacity?: string;
 }
 
 /** Cross-party room links: per party key, per room (same order as the party's rooms), the other parties' entries. */

@@ -17,7 +17,7 @@ import {
   type RoomShare,
   type RoomShares,
 } from "./types";
-import { guestNeedsText, guestsByRoom, needsLines, roomsWithPairs, unmetNeeds, type NeedsGuest } from "./room-needs";
+import { guestNeedsText, guestsByRoom, nameLookup, needsLines, overCapacity, roomsWithGroups, unmetNeeds, type NeedsGuest } from "./room-needs";
 
 export const MAX_ROOMS_PER_PARTY = 20;
 
@@ -233,7 +233,7 @@ export function linkPartyRooms(
   rooms: Readonly<Record<string, readonly PartyRoom[]>>,
   parties: Readonly<Record<string, PartyInfo>>,
   resortNames: readonly string[] = [],
-  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName"> & Partial<Pick<Room, "floor" | "bedType">>>> = {},
+  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName"> & Partial<Pick<Room, "floor" | "bedType" | "maxAdults" | "maxKids">>>> = {},
   /** Guests with their room needs: each entry lists its guests' needs, and "rooms with" joins two guests' rooms. */
   guests: readonly NeedsGuest[] = [],
 ): { list: RoomListEntry[]; shares: RoomShares } {
@@ -241,7 +241,13 @@ export function linkPartyRooms(
   const unassigned: RoomListEntry[] = [];
   const shares: RoomShares = {};
   const needy = guestsByRoom(rooms, guests);
-  const pairs = roomsWithPairs(rooms, guests);
+  const nameOf = nameLookup(guests);
+  const groups = roomsWithGroups(rooms, guests);
+  const membersByParty = new Map<string, NeedsGuest[]>();
+  for (const g of guests) {
+    const k = partyKey(g.partyName);
+    if (k) membersByParty.set(k, [...(membersByParty.get(k) ?? []), g]);
+  }
   // Where an entry is on its own: its room-list room / hotel number (id), or not assigned yet (id null).
   const placeOf = (key: string, i: number) => {
     const r = rooms[key]?.[i];
@@ -256,18 +262,28 @@ export function linkPartyRooms(
     const id = inv || number ? (number ? `${hotel}\u0000${number}` : `#${r.room}`) : null;
     return { inv, hotelName, hotel, roomNumber, id, label: inv ? r.room : null };
   };
+  // "Rooms with" groups: where the group is (the first of its rooms that has a place of its own), so an entry that
+  // isn't placed itself joins it; a group with no place yet shares one unassigned line.
+  const groupPlace = new Map<string, NonNullable<ReturnType<typeof placeOf>>>();
+  for (const key of Object.keys(rooms).sort()) {
+    rooms[key].forEach((_, i) => {
+      const group = groups.get(`${key}#${i}`);
+      const p = group && !groupPlace.has(group) ? placeOf(key, i) : null;
+      if (group && p?.id) groupPlace.set(group, p);
+    });
+  }
   for (const key of Object.keys(rooms).sort()) {
     const info = parties[key];
     if (!info) continue;
     shares[key] = rooms[key].map(() => []);
     rooms[key].forEach((r, roomIndex) => {
       const own = placeOf(key, roomIndex)!;
-      // "Rooms with": an entry that isn't placed itself goes where its partner is (or both share one unassigned line).
-      const partner = pairs.get(`${key}#${roomIndex}`);
-      const theirs = partner ? placeOf(partner.slice(0, partner.lastIndexOf("#")), Number(partner.slice(partner.lastIndexOf("#") + 1))) : null;
-      const place = own.id ? own : theirs?.id ? theirs : own;
-      const id = place.id ?? (theirs ? `~pair\u0000${[`${key}#${roomIndex}`, partner].sort().join("\u0000")}` : null);
+      const group = groups.get(`${key}#${roomIndex}`);
+      const theirs = group ? groupPlace.get(group) : undefined;
+      const place = own.id ? own : (theirs ?? own);
+      const id = place.id ?? (group ? `~group\u0000${group}` : null);
       const inRoom = needy.get(`${key}#${roomIndex}`) ?? [];
+      const kids = Math.min(roomKids(rooms[key], roomIndex, membersByParty.get(key) ?? []), r.people ?? 0);
       const entry: RoomListEntryParty = {
         partyKey: key,
         partyName: info.name,
@@ -275,21 +291,29 @@ export function linkPartyRooms(
         occupants: r.occupants,
         people: r.people,
         extraBed: r.extraBed,
-        needs: needsLines(inRoom),
+        needs: needsLines(inRoom, nameOf),
         unmet: unmetNeeds(inRoom, place.inv),
+        kids,
       };
       const shownHotel = place.hotel ? place.hotelName : null;
-      if (!id) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
+      if (!id) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0, kids });
       let line = assigned.get(id);
       if (!line) {
-        line = { room: place.label, roomNumber: place.roomNumber, hotelName: shownHotel, hotel: place.hotel, entries: [], people: 0 };
-        if (place.inv) Object.assign(line, { floor: place.inv.floor ?? null, bedType: place.inv.bedType ?? null });
+        line = { room: place.label, roomNumber: place.roomNumber, hotelName: shownHotel, hotel: place.hotel, entries: [], people: 0, kids: 0 };
+        if (place.inv)
+          Object.assign(line, { floor: place.inv.floor ?? null, bedType: place.inv.bedType ?? null, maxAdults: place.inv.maxAdults ?? null, maxKids: place.inv.maxKids ?? null });
         assigned.set(id, line);
       }
       if (place.label && !line.room) line.room = place.label;
       line.entries.push(entry);
       line.people += r.people ?? 0;
+      line.kids = (line.kids ?? 0) + kids;
     });
+  }
+  // Maximum occupancy of the picked room-list room.
+  for (const line of assigned.values()) {
+    const over = overCapacity(line.people - (line.kids ?? 0), line.kids ?? 0, line.maxAdults == null ? null : { maxAdults: line.maxAdults, maxKids: line.maxKids });
+    if (over) line.overCapacity = over;
   }
   const list: RoomListEntry[] = [...assigned.values()]
     .sort((a, b) =>

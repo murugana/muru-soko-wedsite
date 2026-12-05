@@ -10,7 +10,7 @@ import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INV
 import type { GuestRecord, PartyRoom, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
 import { partiesWithoutRooms } from "@/lib/party-rooms";
-import { guestNeedsText } from "@/lib/room-needs";
+import { guestNeedsText, nameLookup, sharesWith, type NameOf } from "@/lib/room-needs";
 import { PartyRooms, RoomList } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
 
@@ -52,6 +52,9 @@ export function GuestList({
 
   const missing = useMemo(() => missingArrivalParties(guests), [guests]);
   const devices = useMemo(() => deviceSummary(guests), [guests]);
+  const nameOf = useMemo(() => nameLookup(guests), [guests]);
+  // Room needs, with "rooms with" both ways (set on this guest or on the other one).
+  const needsOf = (g: GuestRecord) => guestNeedsText({ ...g, roomsWith: sharesWith(g, guests) }, nameOf);
   const shown = useMemo(() => filterGuests(guests, filters, timeZone), [guests, filters, timeZone]);
   const withoutRooms = useMemo(() => (view === "rooms" ? partiesWithoutRooms(guests, partyRooms) : []), [view, guests, partyRooms]);
   const groups = useMemo(() => (view === "parties" ? filterGroups(guests, filters, timeZone) : []), [view, guests, filters, timeZone]);
@@ -172,9 +175,9 @@ export function GuestList({
                       {g.accommodation.extraBed ? "Extra bed" : ""}
                     </p>
                   ) : null}
-                  {guestNeedsText(g) ? (
+                  {needsOf(g) ? (
                     <p className="text-sm" data-testid="guest-room-needs">
-                      Room needs: {guestNeedsText(g)}
+                      Room needs: {needsOf(g)}
                     </p>
                   ) : null}
                   <p
@@ -215,6 +218,7 @@ export function GuestList({
               invitations={invitations}
               rooms={(p.partyName && partyRooms[partyKey(p.partyName)!]) || []}
               shares={(p.partyName && roomLinks.shares[partyKey(p.partyName)!]) || []}
+              nameOf={nameOf}
             />
           ))}
         </ul>
@@ -230,12 +234,14 @@ function PartyCard({
   invitations,
   rooms,
   shares,
+  nameOf,
 }: {
   party: PartyGroup;
   onEdit?: (g: GuestRecord) => void;
   invitations: readonly Invitation[];
   rooms: PartyRoom[];
   shares: RoomShare[][];
+  nameOf: NameOf;
 }) {
   const title = p.partyName ?? `${p.members[0].firstName} ${p.members[0].lastName}`;
   const n = p.members.length;
@@ -270,7 +276,7 @@ function PartyCard({
           </li>
         ))}
       </ul>
-      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} shares={shares} /> : null}
+      {p.partyName ? <PartyRooms partyName={p.partyName} rooms={rooms} members={p.members} shares={shares} nameOf={nameOf} /> : null}
       <p className={`mt-2 text-sm ${p.arrival.status === "missing" ? "text-ink-soft italic" : "text-ink-soft"}`} data-testid="party-arrival">
         {p.arrival.text}
       </p>

@@ -40,7 +40,7 @@ test.describe("admin guest table (UI)", () => {
     await cell(1, "Check-out").fill("2026-12-11");
     await cell(1, "Party").fill(party);
     await expect(table.getByTestId("guest-table-row").first().getByTestId("party-hint")).toHaveAttribute("data-kind", "new");
-    await cell(1, "People in party").fill("2");
+    await cell(1, "Adults").fill("2");
     await cell(1, "Extra bed").check();
     await cell(1, "Arrival flight").fill("ek 544");
     await cell(1, "Lands (IST)").fill("2026-12-08T03:35");
@@ -111,7 +111,7 @@ test.describe("admin guest table (UI)", () => {
     await page.keyboard.type(`${last}b`);
     await cell(2, "First name").fill("Bad");
     await cell(2, "Phone").fill("12");
-    await cell(2, "People in party").fill("99");
+    await cell(2, "Adults").fill("99");
     await cell(2, "Invitation").fill("mehendi, family");
 
     await table.getByRole("button", { name: "Preview changes" }).click();
@@ -119,7 +119,7 @@ test.describe("admin guest table (UI)", () => {
     const bad = table.getByTestId("guest-table-row").nth(1);
     await expect(bad).toHaveAttribute("data-status", "error");
     await expect(bad.locator('td[data-field="phone"]')).toHaveAttribute("data-error", "true");
-    await expect(bad.locator('td[data-field="partySize"]')).toHaveAttribute("data-error", "true");
+    await expect(bad.locator('td[data-field="partyAdults"]')).toHaveAttribute("data-error", "true");
     // An invitation that isn't on the list (content/invitations.json) is an error on its cell, with the valid keys.
     await expect(bad.locator('td[data-field="invitations"]')).toHaveAttribute("data-error", "true");
     await expect(table.getByTestId("guest-table-errors")).toContainText("Unknown invitation “family”. Use one of: marriage");
@@ -133,7 +133,7 @@ test.describe("admin guest table (UI)", () => {
     expect(overflow).toBeLessThanOrEqual(0);
 
     await cell(2, "Phone").fill(phoneEnding("2222"));
-    await cell(2, "People in party").fill("2");
+    await cell(2, "Adults").fill("2");
     await cell(2, "Invitation").fill("mehendi");
     await expect(cell(2, "Phone")).not.toHaveAttribute("aria-invalid", "true");
     await table.getByRole("button", { name: "Preview changes" }).click();

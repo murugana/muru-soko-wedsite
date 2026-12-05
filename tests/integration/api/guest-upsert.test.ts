@@ -262,26 +262,38 @@ describe("guest upsert procedure", () => {
     expect((await loginRoute(req("POST", "/api/auth/login", { body: { lastName: "Nologin", phoneLast4: "5123" } }))).status).toBe(200);
   });
 
-  it("room needs: floor and separate beds are saved; rooms with names exactly one other guest (normalized)", async () => {
+  it("room needs: floor and separate beds are saved; rooms with = several guests by name or id, stored as ids", async () => {
     const party = { partyName: "Needs Test", partySize: 2 };
+    // Sahana names Madhuri (added in the same request, after her) and Anu (comma-separated string form).
     const made = await call({
       guests: [
-        { firstName: "Sahana", lastName: "Needtest", phone: "+91 90000 71001", floorNeed: "First", separateBeds: true, roomsWith: "  madhuri   needpair ", ...party },
+        { firstName: "Sahana", lastName: "Needtest", phone: "+91 90000 71001", floorNeed: "First", separateBeds: true, roomsWith: "  madhuri   needpair , Anu Needthree", ...party },
         { firstName: "Madhuri", lastName: "Needpair", phone: "+91 90000 71002", ...party },
+        { firstName: "Anu", lastName: "Needthree", phone: "+91 90000 71003" },
       ],
     });
-    expect(made.body.results.map((r) => r.errors ?? null)).toEqual([null, null]);
+    expect(made.body.results.map((r) => r.errors ?? null)).toEqual([null, null, null]);
+    expect(made.body.results[0].changes?.roomsWith).toEqual({ from: [], to: ["Madhuri Needpair", "Anu Needthree"] });
     expect(made.status).toBe(200);
-    const sahana = (await all()).find((g) => g.lastName === "Needtest")!;
-    expect(sahana).toMatchObject({ floorNeed: "first", separateBeds: true, roomsWith: "Madhuri Needpair" });
-    // Unknown name, themselves, a bad floor → errors; nothing saved.
+    const list = await all();
+    const [sahana, madhuri, anu] = ["Needtest", "Needpair", "Needthree"].map((l) => list.find((g) => g.lastName === l)!);
+    expect(sahana).toMatchObject({ floorNeed: "first", separateBeds: true, roomsWith: [madhuri.id, anu.id] });
+    // By id works too; re-sending the same is unchanged.
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: [madhuri.id, "Anu Needthree"] }] })).body.results[0].action).toBe("unchanged");
+    // Unknown name, unknown id, themselves, a bad floor → errors; nothing saved.
     const before = await snapshot();
-    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Nobody Here" }] })).body.results[0].errors?.roomsWith).toMatch(/No guest called/);
-    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Sahana Needtest" }] })).body.results[0].errors?.roomsWith).toMatch(/can't room with themselves/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["Madhuri Needpair", "Nobody Here"] }] })).body.results[0].errors?.roomsWith).toMatch(/No guest called "Nobody Here"/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["00000000-0000-4000-8000-000000000000"] }] })).body.results[0].errors?.roomsWith).toMatch(/No guest with id/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["Sahana Needtest"] }] })).body.results[0].errors?.roomsWith).toMatch(/can't share a room with themselves/);
     expect((await call({ guests: [{ id: sahana.id, floorNeed: "third" }] })).status).toBe(400);
     expect(await snapshot()).toEqual(before);
-    // null clears.
+    // Renaming a guest keeps the link (it's an id); null clears.
+    await call({ guests: [{ id: anu.id, firstName: "Anusha" }] });
+    expect((await call({ dryRun: true, guests: [{ id: sahana.id, roomsWith: ["Madhuri Needpair"] }] })).body.results[0].changes?.roomsWith).toEqual({
+      from: ["Madhuri Needpair", "Anusha Needthree"],
+      to: ["Madhuri Needpair"],
+    });
     await call({ guests: [{ id: sahana.id, floorNeed: null, separateBeds: null, roomsWith: null }] });
-    expect((await all()).find((g) => g.id === sahana.id)).toMatchObject({ floorNeed: null, separateBeds: false, roomsWith: null });
+    expect((await all()).find((g) => g.id === sahana.id)).toMatchObject({ floorNeed: null, separateBeds: false, roomsWith: [] });
   });
 });

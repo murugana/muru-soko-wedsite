@@ -6,7 +6,7 @@ import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
 import { EMPTY_ROOM_FORM, formToRooms, ownRoomIndex, roomKids, roomSummary, roomToForm, shareText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
 import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
-import { guestNeedsText, needsLines } from "@/lib/room-needs";
+import { guestNeedsText, needsLines, type NameOf } from "@/lib/room-needs";
 import { useReadOnly } from "./ReadOnly";
 
 /** POST the party rooms procedure for one party. `data` is the procedure's response (also on 400). */
@@ -41,10 +41,13 @@ export function PartyRooms({
   rooms,
   members,
   shares = [],
+  nameOf,
 }: {
   partyName: string;
   rooms: PartyRoom[];
   members: GuestRecord[];
+  /** Guest id → name for "rooms with" (all guests, not only this party's). */
+  nameOf?: NameOf;
   /** Per room: other parties' entries in the same room. */
   shares?: RoomShare[][];
 }) {
@@ -66,7 +69,10 @@ export function PartyRooms({
           {rooms.map((r, i) => (
             <li key={i} data-testid="party-room-line">
               {roomSummary(r, roomKids(rooms, i, members))}
-              {needsLines(members.filter((m) => guestNeedsText(m) && (rooms.length === 1 || ownRoomIndex(rooms, m) === i))).map((n) => (
+              {needsLines(
+                members.filter((m) => guestNeedsText(m, nameOf) && (rooms.length === 1 || ownRoomIndex(rooms, m) === i)),
+                nameOf,
+              ).map((n) => (
                 <span key={n} className="block text-ink" data-testid="party-room-needs">
                   Needs · {n}
                 </span>
@@ -206,7 +212,7 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               {input(i, "checkOut", "Check-out (if different)", { type: "date" })}
             </div>
             {input(i, "notes", "Notes")}
-            {(["room", "roomNumber", "extraBed", "needs"] as const).map((f) =>
+            {(["room", "roomNumber", "extraBed", "needs", "capacity"] as const).map((f) =>
               result?.warnings?.[`rooms.${i}.${f}`] ? (
                 <p key={f} className="text-ink-soft italic" data-testid="party-room-warning">
                   {result.warnings[`rooms.${i}.${f}`]}
@@ -290,6 +296,11 @@ export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomLi
               </span>
               {parties > 1 ? <span className="chip"> Shared</span> : null}
             </p>
+            {l.overCapacity ? (
+              <p className="text-rose" data-testid="room-over-capacity">
+                ⚠ {l.overCapacity}
+              </p>
+            ) : null}
             <ul className="grid gap-0.5 text-ink-soft">
               {l.entries.map((e) => (
                 <li key={`${e.partyKey}|${e.roomIndex}`} data-testid="room-list-entry">

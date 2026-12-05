@@ -41,6 +41,8 @@ export function toRoomRecord(r: RoomRow): Room {
     floor: r.floor,
     bedType: r.bedType ?? null,
     extraBeds: r.extraBeds,
+    maxAdults: r.maxAdults,
+    maxKids: r.maxKids,
     roomNumber: r.roomNumber,
     notes: r.notes,
   };
@@ -83,6 +85,8 @@ export const roomSchema = z
     floor: z.number({ message: "floor must be a number (0 = ground floor, 1 = first floor)" }).int("floor must be a whole number").min(0, "floor must be 0 or more").max(50, "floor can be at most 50").nullish(),
     bedType: z.enum(BED_TYPES, { message: `bedType must be ${BED_TYPES.map((b) => `"${b}"`).join(" or ")}` }).nullish(),
     extraBeds: z.number({ message: "extraBeds must be a number" }).int("extraBeds must be a whole number").min(0, "extraBeds must be 0 or more").max(5, "extraBeds can be at most 5").nullish(),
+    maxAdults: z.number({ message: "maxAdults must be a number" }).int("maxAdults must be a whole number").min(1, "maxAdults must be 1 or more").max(10, "maxAdults can be at most 10").nullish(),
+    maxKids: z.number({ message: "maxKids must be a number" }).int("maxKids must be a whole number").min(0, "maxKids must be 0 or more").max(10, "maxKids can be at most 10").nullish(),
     roomNumber: text(20, "Hotel room number"),
     notes: text(500, "Notes"),
   })
@@ -120,7 +124,7 @@ function changesOf(from: Room, to: Room): Partial<Record<RoomField, { from: unkn
 
 /**
  * Create or replace each room in `rooms` (matched by label, ignoring case and spaces; omitted fields are empty,
- * extraBeds 0) and delete each label in `remove` (party rooms assigned to it become unassigned — a warning). A label
+ * extraBeds 0, maximum occupancy 2 adults + 2 kids) and delete each label in `remove` (party rooms assigned to it become unassigned — a warning). A label
  * may appear once per request. `dryRun` plans only; otherwise all-or-nothing: any error → nothing is written.
  */
 export async function setRooms(
@@ -147,6 +151,8 @@ export async function setRooms(
         floor: p.data.floor ?? null,
         bedType: p.data.bedType ?? null,
         extraBeds: p.data.extraBeds ?? 0,
+        maxAdults: p.data.maxAdults ?? 2,
+        maxKids: p.data.maxKids ?? 2,
         roomNumber: p.data.roomNumber ?? null,
         notes: p.data.notes ?? null,
       };
@@ -197,7 +203,7 @@ export async function setRooms(
           .values(r)
           .onConflictDoUpdate({
             target: rooms.label,
-            set: { hotelName: r.hotelName, floor: r.floor, bedType: r.bedType, extraBeds: r.extraBeds, roomNumber: r.roomNumber, notes: r.notes, updatedAt: new Date() },
+            set: { hotelName: r.hotelName, floor: r.floor, bedType: r.bedType, extraBeds: r.extraBeds, maxAdults: r.maxAdults, maxKids: r.maxKids, roomNumber: r.roomNumber, notes: r.notes, updatedAt: new Date() },
           });
       }
     }

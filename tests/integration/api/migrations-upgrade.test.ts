@@ -390,8 +390,14 @@ describe("drizzle migrator on an existing database", () => {
     await migrate(db, { migrationsFolder: older });
     const count = async () => Number((await rows<{ n: number }>(client, "select count(*)::int as n from drizzle.__drizzle_migrations"))[0].n);
     expect(await count()).toBe(journal.entries.length - 1);
+    // 0019: "rooms with" names (as entered on production) become guest ids; a name matching no one is dropped.
+    await client.exec(`insert into guests (first_name, last_name, last_name_normalized, rooms_with) values
+      ('Sahana', 'Naresh', 'naresh', ' madhuri   POPURI '), ('Madhuri', 'Popuri', 'popuri', 'Sahana Naresh'), ('Lone', 'Guest', 'guest', 'Nobody Here')`);
     await migrate(db, { migrationsFolder: dir });
     expect(await count()).toBe(journal.entries.length);
+    const g = await rows<{ first_name: string; id: string; rooms_with: string[] }>(client, "select first_name, id, rooms_with from guests order by first_name");
+    const id = (n: string) => g.find((x) => x.first_name === n)!.id;
+    expect(Object.fromEntries(g.map((x) => [x.first_name, x.rooms_with]))).toEqual({ Lone: [], Madhuri: [id("Sahana")], Sahana: [id("Madhuri")] });
     fs.rmSync(older, { recursive: true, force: true });
   });
 });

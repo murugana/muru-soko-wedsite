@@ -96,6 +96,7 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   arrivalSelfArranged: false,
   kid: false,
   separateBeds: false,
+  roomsWith: [],
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
 /** Resolved together by resolvePartyCounts (partySize = partyAdults + partyKids). */
@@ -171,6 +172,8 @@ interface Plan {
   code?: UpsertErrorCode;
   existing?: GuestRow;
   write?: Partial<GuestInsert>;
+  /** "Rooms with" naming guests this request adds ("@row:<index>"): written once those rows have ids. */
+  roomsWithRefs?: string[];
 }
 
 export async function upsertGuests(input: readonly unknown[], opts: UpsertOptions = {}): Promise<UpsertOutcome> {
@@ -223,11 +226,30 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     /** Existing members of a party (excluding `selfId`), as stored before this request. */
     const membersOf = (k: string, selfId?: string) => allGuests.filter((g) => g.id !== selfId && partyKey(g.partyName) === k).length;
 
-    // Guests this request adds or renames, by row, so "rooms with" can name someone added in the same request.
-    const requestNames = input.flatMap((raw, index) => {
+    // "Rooms with" candidates: every guest by their name after this request (a row that renames a guest counts under
+    // its new name), plus guests this request adds (they have no id yet: "@row:<index>", filled in after the insert).
+    const requestRows = input.map((raw, index) => {
       const p = guestUpsertItemSchema.safeParse(raw);
-      return p.success && p.data.firstName && p.data.lastName ? [{ index, firstName: p.data.firstName, lastName: p.data.lastName }] : [];
+      if (!p.success) return null;
+      const g = p.data.id
+        ? byId.get(p.data.id.toLowerCase())
+        : p.data.lastName && p.data.phone !== undefined
+          ? byKey.get(loginKeyOf(p.data.lastName, p.data.phone, p.data.firstName))
+          : undefined;
+      const firstName = p.data.firstName ?? g?.firstName;
+      const lastName = p.data.lastName ?? g?.lastName;
+      return firstName && lastName ? { index, ref: g?.id ?? `@row:${index}`, firstName, lastName } : null;
     });
+    const touched = new Set(requestRows.flatMap((r) => (r && !r.ref.startsWith("@") ? [r.ref] : [])));
+    const candidates = [
+      ...allGuests.filter((g) => !touched.has(g.id)).map((g) => ({ index: -1, ref: g.id, firstName: g.firstName, lastName: g.lastName })),
+      ...requestRows.filter((r): r is NonNullable<typeof r> => !!r),
+    ];
+    const nameOfRef = (ref: string) => {
+      const c = candidates.find((x) => x.ref === ref);
+      return c ? fullName(c) : (byId.get(ref) ? fullName(byId.get(ref)!) : ref);
+    };
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const plans: Plan[] = input.map((raw, index): Plan => {
       const fail = (errors: Record<string, string>, code: UpsertErrorCode, login: GuestUpsertResult["login"] = null): Plan => ({
         result: { index, action: "error", login, errors },
@@ -312,17 +334,19 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         const members = membersOf(k, existing?.id);
         party = { name: desired.partyName as string, status: members > 0 ? "existing" : "new", members };
       }
-      if (typeof desired.roomsWith === "string") {
-        // Another guest, by full name: on the list (or added by this request), exactly one, not themselves.
-        const self = existing ? fullName(existing) : fullName({ firstName: item.firstName ?? "", lastName });
-        const other = findGuestByName([...allGuests, ...requestNames.filter((n) => n.index !== index)], desired.roomsWith);
-        if (!other) {
-          const any = [...allGuests, ...requestNames].some((g) => fullName(g).toLowerCase() === (desired.roomsWith as string).trim().replace(/\s+/g, " ").toLowerCase());
-          return fail({ roomsWith: any ? `More than one guest is called "${desired.roomsWith}" — or that's this guest` : `No guest called "${desired.roomsWith}" — use their first and last name` }, "invalid", login);
+      if (Array.isArray(desired.roomsWith)) {
+        // Other guests, each by id or full name: exactly one guest (on the list or added by this request), not themselves.
+        const selfRef = existing?.id ?? `@row:${index}`;
+        const refs: string[] = [];
+        for (const want of desired.roomsWith as string[]) {
+          const found = UUID.test(want) ? candidates.filter((c) => c.ref === want.toLowerCase()) : candidates.filter((c) => findGuestByName([c], want));
+          if (found.length === 0)
+            return fail({ roomsWith: UUID.test(want) ? `No guest with id ${want}` : `No guest called "${want}" — use their first and last name` }, "invalid", login);
+          if (found.length > 1) return fail({ roomsWith: `More than one guest is called "${want}" — use their id` }, "invalid", login);
+          if (found[0].ref === selfRef) return fail({ roomsWith: "A guest can't share a room with themselves" }, "invalid", login);
+          if (!refs.includes(found[0].ref)) refs.push(found[0].ref);
         }
-        if (fullName(other).toLowerCase() === self.toLowerCase() && (!existing || ("id" in other && other.id === existing.id)))
-          return fail({ roomsWith: "A guest can't room with themselves" }, "invalid", login);
-        desired.roomsWith = fullName(other);
+        desired.roomsWith = refs;
       }
       if (typeof desired.hotelName === "string") {
         const canonical = hotelByLower.get(desired.hotelName.toLowerCase());
@@ -332,13 +356,17 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
 
       const changes: GuestUpsertResult["changes"] = {};
       const write: Partial<GuestInsert> = {};
+      let roomsWithRefs: string[] | undefined;
       for (const f of GUEST_UPSERT_FIELDS) {
         if (!(f in desired)) continue;
         const to = desired[f];
         const from = existing ? storedValue(existing, f) : null;
         if (existing ? same(from, to) : to === null || same(to, CLEARED[f] ?? null)) continue;
-        changes[f] = { from: from ?? null, to };
-        (write as Record<string, unknown>)[COLUMN[f]] = f === "arrivalAt" && typeof to === "string" ? new Date(to) : to;
+        changes[f] =
+          f === "roomsWith" ? { from: ((from as string[] | null) ?? []).map(nameOfRef), to: (to as string[]).map(nameOfRef) } : { from: from ?? null, to };
+        (write as Record<string, unknown>)[COLUMN[f]] =
+          f === "arrivalAt" && typeof to === "string" ? new Date(to) : f === "roomsWith" ? (to as string[]).filter((r) => !r.startsWith("@")) : to;
+        if (f === "roomsWith" && (to as string[]).some((r) => r.startsWith("@"))) roomsWithRefs = to as string[];
       }
       if ([...ARRIVAL_FIELDS].some((f) => f in changes))
         write.arrivalUpdatedAt = desired.arrivalFlight || desired.arrivalSelfArranged ? new Date() : null;
@@ -351,7 +379,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           lastNameNormalized: normalizeLastName(lastName),
           phoneLast4: login?.phoneLast4 ?? null,
         });
-        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write };
+        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write, roomsWithRefs };
       }
       if (keyChanged) {
         write.lastNameNormalized = normalizeLastName(lastName);
@@ -372,6 +400,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         },
         existing,
         write: changed ? write : undefined,
+        roomsWithRefs,
       };
     });
 
@@ -386,6 +415,11 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           const [row] = await tx.insert(guests).values(p.write as GuestInsert).returning({ id: guests.id });
           p.result.guestId = row.id;
         }
+      }
+      for (const p of plans) {
+        if (!p.roomsWithRefs) continue;
+        const ids = p.roomsWithRefs.map((r) => (r.startsWith("@row:") ? plans[Number(r.slice(5))].result.guestId! : r));
+        await tx.update(guests).set({ roomsWith: ids }).where(eq(guests.id, p.result.guestId ?? p.existing!.id));
       }
     }
 

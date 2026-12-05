@@ -1,5 +1,6 @@
 "use client";
 
+import { nameLookup } from "@/lib/room-needs";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INVITATIONS, NO_INVITATION_NOTE, type Invitation } from "@/lib/invitations";
@@ -9,8 +10,9 @@ import { duplicateRow, emptyRow, guestToRow, isBlankRow, pasteIntoRows, rowsToUp
 import { displayValue, GUEST_TSV_HEADER } from "@/lib/guest-tsv";
 import type { GuestRecord, GuestUpsertField, GuestUpsertInput, GuestUpsertResponse, GuestUpsertResult } from "@/lib/types";
 import { callUpsert } from "./GuestAdmin";
+import { GuestsCell } from "./GuestsCell";
 
-type Kind = "text" | "tel" | "number" | "role" | "check" | "date" | "datetime" | "hotel" | "party";
+type Kind = "text" | "tel" | "number" | "role" | "check" | "date" | "datetime" | "hotel" | "party" | "guests";
 
 /** Column header, short help under it, input kind and minimum width (rem). */
 const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kind; width: number }> = {
@@ -27,7 +29,7 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   checkOut: { label: "Check-out", help: "Date", kind: "date", width: 10.5 },
   notes: { label: "Accommodation notes", help: "Shown to the guest", kind: "text", width: 14 },
   partyName: { label: "Party", help: "e.g. The Sharma family", kind: "party", width: 12 },
-  partySize: { label: "People in party", help: "1–50; = adults + kids", kind: "number", width: 6.5 },
+  partySize: { label: "People in party", help: "Not a column: adults + kids", kind: "number", width: 6.5 },
   partyAdults: { label: "Adults", help: "In the party", kind: "number", width: 5.5 },
   partyKids: { label: "Kids", help: "In the party", kind: "number", width: 5.5 },
   extraBed: { label: "Extra bed", help: "Tick if needed", kind: "check", width: 5.5 },
@@ -37,7 +39,7 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
   floorNeed: { label: "Floor needed", help: "first / ground; empty = any", kind: "text", width: 7 },
   separateBeds: { label: "Separate beds", help: "Tick if needed", kind: "check", width: 6.5 },
-  roomsWith: { label: "Rooms with", help: "Another guest's full name", kind: "text", width: 11 },
+  roomsWith: { label: "Rooms with", help: "Pick other guests (shares a room with them)", kind: "guests", width: 14 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };
@@ -138,7 +140,7 @@ export function GuestTable({
 
   function loadExisting() {
     const loaded = new Set(rows.map((r) => r.id).filter(Boolean));
-    const add = guests.filter((g) => !loaded.has(g.id)).map((g) => guestToRow(g, timeZone));
+    const add = guests.filter((g) => !loaded.has(g.id)).map((g) => guestToRow(g, timeZone, nameLookup(guests)));
     change([...rows.filter((r) => !isBlankRow(r)), ...add]);
     setNotice(`Loaded ${add.length} guest${add.length === 1 ? "" : "s"} — edit cells, then preview. Only changed cells are saved.`);
   }
@@ -258,6 +260,18 @@ export function GuestTable({
           checked={v === "yes"}
           onChange={(e) => setCell(i, f, e.target.checked ? "yes" : "no")}
           {...common}
+        />
+      );
+    if (kind === "guests")
+      return (
+        <GuestsCell
+          value={v}
+          onChange={(nv) => setCell(i, f, nv)}
+          guests={guests}
+          selfId={row.id}
+          label={cellLabel(i, f)}
+          invalid={invalid}
+          describedBy={invalid ? errId(i, f) : undefined}
         />
       );
     if (kind === "role")

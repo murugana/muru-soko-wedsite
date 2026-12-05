@@ -43,7 +43,7 @@ describe("rowToUpsert (new rows)", () => {
           phone: "+91 98400 12345",
           role: "admin",
           invitations: "mehendi, Marriage",
-          partySize: "3",
+          partyAdults: "3",
           extraBed: "yes",
           stayingOnProperty: "no",
           checkIn: "2026-12-08",
@@ -57,7 +57,7 @@ describe("rowToUpsert (new rows)", () => {
       phone: "+91 98400 12345",
       role: "admin",
       invitations: ["mehendi", "marriage"],
-      partySize: 3,
+      partyAdults: 3,
       extraBed: true,
       stayingOnProperty: false,
       checkIn: "2026-12-08",
@@ -67,11 +67,11 @@ describe("rowToUpsert (new rows)", () => {
   });
 
   it("'-' clears, invalid values are sent as typed (the server reports them), blank rows are skipped", () => {
-    expect(rowToUpsert(row({ lastName: "B", phone: "1234", roomNumber: "-", partySize: "two", extraBed: "maybe" }))).toEqual({
+    expect(rowToUpsert(row({ lastName: "B", phone: "1234", roomNumber: "-", partyAdults: "two", extraBed: "maybe" }))).toEqual({
       lastName: "B",
       phone: "1234",
       roomNumber: null,
-      partySize: "two",
+      partyAdults: "two",
       extraBed: "maybe",
     });
     expect(rowToUpsert(row({ notes: "   " }))).toBeNull();
@@ -89,13 +89,21 @@ describe("rowToUpsert (new rows)", () => {
 });
 
 describe("guestToRow + rowToUpsert (loaded guests)", () => {
+  it("no 'people in party' column; changing kids sends adults too (the size is their sum)", () => {
+    expect(TABLE_FIELDS).not.toContain("partySize");
+    const r = guestToRow(asha, "Asia/Kolkata");
+    r.cells = { ...r.cells, partyKids: "1" };
+    expect(rowToUpsert(r)).toEqual({ id: "g1", partyAdults: 3, partyKids: 1 });
+  });
+
   it("shows the guest's values (landing time in IST) and sends only the id when nothing changed", () => {
     const r = guestToRow(asha, "Asia/Kolkata");
     expect(r.cells).toMatchObject({
       invitations: "mehendi, marriage",
       stayingOnProperty: "no",
       extraBed: "yes",
-      partySize: "3",
+      partyAdults: "3", // known only by its size (3): shown as 3 adults, 0 kids
+      partyKids: "0",
       arrivalFlight: "EK 544",
       arrivalAt: "2026-12-08T03:05",
       arrivalSelfArranged: "no",

@@ -313,16 +313,24 @@ test.describe("party rooms", () => {
     await expect(page.getByTestId("parties-without-rooms")).not.toContainText("Nostay");
   });
 
-  test("room needs: entered on the guest; the Room list shows them, joins rooms-with partners and flags a room that doesn't fit", async ({ page, makeGuest, admin }) => {
+  test("room needs: entered on the guest (shares a room with: guest chips); the Room list joins all of them, flags a room that doesn't fit or is too full", async ({ page, makeGuest, admin }) => {
     const id = uid();
     const nPar = `Naresh ${id}`;
     const pPar = `Popuri ${id}`;
+    const rPar = `Rao ${id}`;
     const sahana = await makeGuest({ firstName: "Sahana", partyName: nPar, partySize: 1 });
     const madhuri = await makeGuest({ firstName: "Madhuri", partyName: pPar, partySize: 1 });
-    const rooms = { parties: [{ partyName: nPar, rooms: [{ occupants: "Sahana", people: 1 }] }, { partyName: pPar, rooms: [{ occupants: "Madhuri", people: 1 }] }] };
+    const anu = await makeGuest({ firstName: "Anu", partyName: rPar, partySize: 1 });
+    const rooms = {
+      parties: [
+        { partyName: nPar, rooms: [{ occupants: "Sahana", people: 1 }] },
+        { partyName: pPar, rooms: [{ occupants: "Madhuri", people: 1 }] },
+        { partyName: rPar, rooms: [{ occupants: "Anu", people: 1 }] },
+      ],
+    };
     expect((await admin.post("/api/admin/parties/rooms", { data: rooms })).status()).toBe(200);
 
-    // The admin enters Sahana's needs in her guest form.
+    // The admin enters Sahana's needs in her guest form: Madhuri and Anu as chips (only real guests can be added).
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
     await page.getByPlaceholder("Search guests").fill(sahana.lastName);
@@ -332,36 +340,54 @@ test.describe("party rooms", () => {
     await expect(form).toHaveAttribute("data-hydrated", "true");
     const needs = form.getByTestId("guest-room-needs-form");
     await needs.getByLabel("Floor").selectOption("first");
-    await needs.getByLabel("Rooms with (another guest)").fill(`madhuri ${madhuri.lastName.toLowerCase()}`);
+    const withInput = needs.getByLabel("Shares a room with (other guests)");
+    await withInput.fill("Nobody Atall");
+    await withInput.press("Enter");
+    await expect(needs.getByText("Pick a guest from the list")).toBeVisible();
+    await expect(needs.getByTestId("rooms-with-chip")).toHaveCount(0);
+    await withInput.fill(`madhuri ${madhuri.lastName.toLowerCase()}`);
+    await withInput.fill(`Anu ${anu.lastName}`);
+    await expect(needs.getByTestId("rooms-with-chip")).toHaveText([`Madhuri ${madhuri.lastName}×`, `Anu ${anu.lastName}×`]);
+    await expect(withInput).toHaveValue("");
+    // × removes a chip; it can be picked again.
+    await needs.getByRole("button", { name: `Remove Anu ${anu.lastName}` }).click();
+    await expect(needs.getByTestId("rooms-with-chip")).toHaveText([`Madhuri ${madhuri.lastName}×`]);
+    await withInput.fill(`Anu ${anu.lastName}`);
+    await expect(needs.getByTestId("rooms-with-chip")).toHaveCount(2);
     await needs.getByLabel("Separate beds").check();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(form.getByRole("status")).toHaveText(`Saved ${name}.`);
-    const text = `first floor (one flight up), separate beds; rooms with Madhuri ${madhuri.lastName}`;
+    const text = `first floor (one flight up), separate beds; rooms with Madhuri ${madhuri.lastName}, Anu ${anu.lastName}`;
     await expect(page.locator("li", { hasText: name }).getByTestId("guest-room-needs")).toHaveText(`Room needs: ${text}`);
 
-    // Room list: both parties' rooms are one room (not assigned yet), with Sahana's needs.
+    // Room list: all three parties' rooms are one room (not assigned yet), with Sahana's needs.
     await page.getByRole("button", { name: "Room list" }).click();
     await page.getByPlaceholder("Search guests").fill(id);
     const row = page.getByTestId("room-list-row");
     await expect(row).toHaveCount(1);
-    await expect(row).toHaveAttribute("data-shared", "true");
+    await expect(row.getByTestId("room-list-entry")).toHaveCount(3);
     await expect(row.getByTestId("room-needs")).toHaveText(`Needs · Sahana ${sahana.lastName}: ${text}`);
     await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
 
-    // A ground-floor king room doesn't fit: flagged (and Madhuri's room follows Sahana's).
+    // A ground-floor king room for 2 doesn't fit (floor, beds) and is too full: flagged; the others follow Sahana's room.
     const label = `N${id}`;
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0, bedType: "king", roomNumber: `G-${id}` }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0, bedType: "king", maxAdults: 2, maxKids: 0, roomNumber: `G-${id}` }] } })).status()).toBe(200);
     const put = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: nPar, rooms: [{ occupants: "Sahana", people: 1, room: label }] }] } });
-    expect((await put.json()).results[0].warnings).toMatchObject({ "rooms.0.needs": expect.stringContaining("needs separate beds") });
+    expect((await put.json()).results[0].warnings).toMatchObject({
+      "rooms.0.needs": expect.stringContaining("needs separate beds"),
+      "rooms.0.capacity": `Room ${label}: 3 adults — room holds 2 adults.`,
+    });
     await page.reload();
     await page.getByRole("button", { name: "Room list" }).click();
     await page.getByPlaceholder("Search guests").fill(id);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(`Room G-${id}`);
+    await expect(row.getByTestId("room-over-capacity")).toHaveText("⚠ 3 adults — room holds 2 adults");
     await expect(row.getByTestId("room-needs-unmet")).toHaveText([
       `⚠ On the ground floor — Sahana ${sahana.lastName} needs the first floor`,
       `⚠ King bed — Sahana ${sahana.lastName} needs separate beds`,
     ]);
+
     expect((await admin.post("/api/admin/rooms", { data: { remove: [label] } })).status()).toBe(200);
   });
 });

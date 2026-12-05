@@ -115,12 +115,12 @@ describe("GuestForm: adults and kids", () => {
 describe("GuestTable: Adults / Kids columns", () => {
   const cell = (row: number, label: string) => screen.getByLabelText(`Row ${row} · ${label}`) as HTMLInputElement;
 
-  it("has Adults and Kids next to People in party, sends them as numbers and marks their changes", async () => {
+  it("has Adults and Kids after Party, no People in party column; sends them as numbers and marks their changes", async () => {
     render(<GuestTable />);
     const headers = within(screen.getByTestId("guest-table")).getAllByRole("columnheader").map((h) => h.textContent ?? "");
-    const at = headers.findIndex((h) => h.startsWith("People in party"));
-    expect(headers[at + 1]).toMatch(/^Adults/);
-    expect(headers[at + 2]).toMatch(/^Kids/);
+    expect(headers.some((h) => h.startsWith("People in party"))).toBe(false);
+    const at = headers.findIndex((h) => h.startsWith("Adults"));
+    expect(headers[at + 1]).toMatch(/^Kids/);
     expect(cell(1, "Adults")).toHaveAttribute("inputmode", "numeric");
 
     fetchMock.mockResolvedValueOnce(
@@ -148,38 +148,18 @@ describe("GuestTable: Adults / Kids columns", () => {
     expect(bodyOf(0).guests).toEqual([{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", partyAdults: 2, partyKids: 2 }]);
     const row = screen.getAllByTestId("guest-table-row")[0];
     expect(row.querySelector('td[data-field="partyAdults"]')).toHaveAttribute("data-changed", "true");
-    expect(row.querySelector('td[data-field="partySize"]')).toHaveAttribute("data-changed", "true");
+    expect(row.querySelector('td[data-field="partySize"]')).toBeNull();
   });
 
-  it("marks a mismatch error on the People in party cell", async () => {
-    fetchMock.mockResolvedValueOnce(
-      reply({
-        dryRun: true,
-        results: [{ index: 0, action: "error", login: null, errors: { partySize: "Party size must equal adults + kids" } }],
-        summary: { created: 0, updated: 0, unchanged: 0, errors: 1 },
-      } satisfies GuestUpsertResponse),
-    );
+  it("Load existing guests fills the Adults / Kids cells (a size-only party shows as adults)", async () => {
     const user = userEvent.setup();
-    render(<GuestTable />);
-    fireEvent.change(cell(1, "Last name"), { target: { value: "Raman" } });
-    fireEvent.change(cell(1, "Phone"), { target: { value: "2345" } });
-    fireEvent.change(cell(1, "People in party"), { target: { value: "5" } });
-    fireEvent.change(cell(1, "Adults"), { target: { value: "2" } });
-    await user.click(screen.getByRole("button", { name: "Preview changes" }));
-    await screen.findByTestId("guest-preview-summary");
-    expect(bodyOf(0).guests[0]).toMatchObject({ partySize: 5, partyAdults: 2 });
-    const size = screen.getAllByTestId("guest-table-row")[0].querySelector('td[data-field="partySize"]')!;
-    expect(size).toHaveAttribute("data-error", "true");
-    expect(size).toHaveTextContent("Party size must equal adults + kids");
-  });
-
-  it("Load existing guests fills the Adults / Kids cells", async () => {
-    const user = userEvent.setup();
-    render(<GuestTable guests={[guest()]} />);
+    render(<GuestTable guests={[guest(), guest({ id: "g3", firstName: "Old", lastName: "Size", partyName: "The Sizes", partySize: 3, partyAdults: null, partyKids: null })]} />);
     await user.click(screen.getByRole("button", { name: /Load existing guests/ }));
     await waitFor(() => expect(cell(1, "Adults")).toHaveValue("2"));
     expect(cell(1, "Kids")).toHaveValue("2");
-    expect(cell(1, "People in party")).toHaveValue("4");
+    const sizes = screen.getAllByTestId("guest-table-row").findIndex((r) => r.textContent?.includes("Old") || (r.querySelector('td[data-field="firstName"] input') as HTMLInputElement | null)?.value === "Old");
+    expect(cell(sizes + 1, "Adults")).toHaveValue("3");
+    expect(cell(sizes + 1, "Kids")).toHaveValue("0");
   });
 });
 

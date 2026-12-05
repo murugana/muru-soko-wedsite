@@ -8,6 +8,7 @@ import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom, Roo
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
 import { InvitationPicker } from "./InvitationPicker";
+import { RoomsWithPicker } from "./RoomsWithPicker";
 import { useReadOnly } from "./ReadOnly";
 import { INVITATIONS, type Invitation } from "@/lib/invitations";
 import { arrivalToAdminForm, buildArrivalUpsert, EMPTY_ARRIVAL_FORM, type ArrivalFormValues, type ArrivalMode } from "@/lib/admin-arrival-form";
@@ -279,15 +280,8 @@ export function GuestForm({
               <option value="ground">Ground floor (no stairs)</option>
             </select>
           </label>
-          {text("roomsWith", "Rooms with (another guest)", { list: "guest-full-names", autoComplete: "off", placeholder: "First and last name" })}
         </div>
-        <datalist id="guest-full-names">
-          {guests
-            .filter((g) => g.id !== guest?.id)
-            .map((g) => (
-              <option key={g.id} value={`${g.firstName} ${g.lastName}`} />
-            ))}
-        </datalist>
+        <RoomsWithPicker value={v.roomsWith} onChange={(ids) => set("roomsWith", ids)} guests={guests} selfId={guest?.id} error={errors.roomsWith} />
         <label className="check">
           <input type="checkbox" name="separateBeds" checked={v.separateBeds} onChange={(e) => set("separateBeds", e.target.checked)} />
           Separate beds

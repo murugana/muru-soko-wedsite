@@ -434,10 +434,16 @@ export const guestUpsertItemSchema = z
       .optional(),
     separateBeds: clearableBool("separateBeds"),
     roomsWith: z
-      .string({ message: "roomsWith must be another guest's full name, or null" })
-      .max(200, "roomsWith is too long")
+      .union([z.string().max(2000, "roomsWith is too long"), z.array(z.string().max(200, "roomsWith: a name is too long")).max(20, "roomsWith: at most 20 guests")], {
+        message: "roomsWith must be a list of guests (ids or full names), or null",
+      })
       .nullable()
-      .transform((v) => (v && v.trim() ? v.trim().replace(/\s+/g, " ") : null))
+      .transform((v) => {
+        const list = v === null ? [] : typeof v === "string" ? v.split(/[,;]/) : v;
+        const out: string[] = [];
+        for (const s of list.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+        return out;
+      })
       .optional(),
   })
   .strict()

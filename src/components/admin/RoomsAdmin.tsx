@@ -45,6 +45,7 @@ export function roomLine(r: RoomWithParties): string {
     floorText(r.floor),
     r.bedType === "king" ? "King bed" : r.bedType === "twin" ? "Twin beds" : null,
     r.extraBeds ? `${r.extraBeds} extra bed${r.extraBeds === 1 ? "" : "s"}` : "no extra bed",
+    `max ${r.maxAdults} adult${r.maxAdults === 1 ? "" : "s"}${r.maxKids ? ` + ${r.maxKids} kid${r.maxKids === 1 ? "" : "s"}` : ""}`,
     r.roomNumber ? `hotel no. ${r.roomNumber}` : "hotel no. not yet",
   ]
     .filter(Boolean)
@@ -212,6 +213,11 @@ function RoomRow({
         )}
       </div>
       {room.notes ? <p className="text-ink-soft italic">{room.notes}</p> : null}
+      {room.overCapacity ? (
+        <p className="text-rose" data-testid="room-over-capacity">
+          ⚠ {room.overCapacity}
+        </p>
+      ) : null}
       {room.entries.length ? (
         <ul className="grid gap-1">
           {room.entries.map((e) => {
@@ -287,6 +293,8 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
     floor: room?.floor == null ? "" : String(room.floor),
     bedType: room?.bedType ?? "",
     extraBeds: String(room?.extraBeds ?? 0),
+    maxAdults: String(room?.maxAdults ?? 2),
+    maxKids: String(room?.maxKids ?? 2),
     roomNumber: room?.roomNumber ?? "",
     notes: room?.notes ?? "",
   });
@@ -302,6 +310,10 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
     const extraBeds = Number(v.extraBeds || "0");
     if (!v.label.trim()) return setMsg({ kind: "error", text: "Enter the room's number in your list (e.g. 41)." });
     if (!Number.isInteger(extraBeds) || extraBeds < 0 || extraBeds > 5) return setMsg({ kind: "error", text: "Extra beds must be a whole number from 0 to 5." });
+    const maxAdults = Number(v.maxAdults || "2");
+    const maxKids = Number(v.maxKids || "0");
+    if (!Number.isInteger(maxAdults) || maxAdults < 1 || maxAdults > 10) return setMsg({ kind: "error", text: "Max adults must be a whole number from 1 to 10." });
+    if (!Number.isInteger(maxKids) || maxKids < 0 || maxKids > 10) return setMsg({ kind: "error", text: "Max kids must be a whole number from 0 to 10." });
     setBusy(true);
     setMsg(null);
     const err = await callRooms({
@@ -312,6 +324,8 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
           floor: v.floor === "" ? null : Number(v.floor),
           bedType: (v.bedType || null) as BedType | null,
           extraBeds,
+          maxAdults,
+          maxKids,
           roomNumber: v.roomNumber.trim() || null,
           notes: v.notes.trim() || null,
         },
@@ -325,7 +339,7 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
     onDone?.();
   }
 
-  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "extraBeds", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "extraBeds" | "maxAdults" | "maxKids", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="field">
       <span>{label}</span>
       <input className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`} {...props} />
@@ -352,6 +366,8 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
         {select("floor", "Floor", FLOORS)}
         {select("bedType", "Bed type", BEDS)}
         {field("extraBeds", "Extra beds", { type: "number", inputMode: "numeric", min: 0, max: 5, step: 1 })}
+        {field("maxAdults", "Max adults", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}
+        {field("maxKids", "Max kids (on top)", { type: "number", inputMode: "numeric", min: 0, max: 10, step: 1 })}
         {field("roomNumber", "Hotel's room number", { placeholder: "once the hotel assigns it" })}
       </div>
       {field("notes", "Notes")}

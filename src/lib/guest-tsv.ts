@@ -17,8 +17,9 @@ import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertInput } fro
 /** A cell with just this clears the field. */
 export const CLEAR_MARK = "-";
 
-/** The header row to paste into a spreadsheet (TAB-separated). */
-export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.join("\t");
+/** The header row to paste into a spreadsheet (TAB-separated). No partySize column: the size is adults + kids (a
+ *  partySize column is still read, e.g. from an older sheet). */
+export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.filter((f) => f !== "partySize").join("\t");
 
 const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "extraBed", "arrivalSelfArranged", "kid", "separateBeds"]);
 const TRUE = new Set(["yes", "y", "true", "1"]);

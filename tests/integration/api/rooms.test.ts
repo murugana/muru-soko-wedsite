@@ -69,7 +69,7 @@ describe("room list", () => {
     expect(list.map((r) => r.label)).toEqual(Array.from({ length: 40 }, (_, i) => String(i + 1)));
     expect(list.filter((r) => r.floor === 0)).toHaveLength(20);
     expect(list.filter((r) => r.floor === 1)).toHaveLength(20);
-    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, roomNumber: null, notes: null });
+    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null });
 
     const again = (await (await rooms({ rooms: forty() })).json()) as RoomsResponse;
     expect(again.summary.unchanged).toBe(40);
@@ -160,5 +160,22 @@ describe("room list", () => {
       ["The Iyers", ["Asha Iyer: first floor (one flight up), separate beds; rooms with Ram Jay"], []],
     ]);
     expect((await getRoomShares("Ram's family"))[0]).toEqual([expect.objectContaining({ partyName: "The Iyers" })]);
+  });
+
+  it("maximum occupancy: defaults to 2 adults + 2 kids, editable; more people than a room holds warns and is flagged", async () => {
+    await rooms({ rooms: [{ label: "1" }, { label: "2", maxAdults: 3, maxKids: 0 }] });
+    expect((await listRooms()).map((r) => [r.label, r.maxAdults, r.maxKids])).toEqual([
+      ["1", 2, 2],
+      ["2", 3, 0],
+    ]);
+    expect((await rooms({ rooms: [{ label: "3", maxAdults: 0 }] })).status).toBe(400);
+
+    const over = (await (await partyRooms({ parties: [{ partyName: "Ram's family", rooms: [{ occupants: "Ram, Divya, parents", people: 3, room: "1" }] }] })).json()) as PartyRoomsResponse;
+    expect(over.results[0].warnings).toMatchObject({ "rooms.0.capacity": "Room 1: 3 adults — room holds 2 adults + 2 kids." });
+    const list = ((await (await getRoomList(req("GET", "/x", { cookie: admin }))).json()) as { rooms: RoomWithParties[] }).rooms;
+    expect(list.find((r) => r.label === "1")!.overCapacity).toBe("3 adults — room holds 2 adults + 2 kids");
+
+    const fits = (await (await partyRooms({ parties: [{ partyName: "Ram's family", rooms: [{ occupants: "Ram, Divya, parents", people: 3, room: "2" }] }] })).json()) as PartyRoomsResponse;
+    expect(fits.results[0].warnings?.["rooms.0.capacity"]).toBeUndefined();
   });
 });

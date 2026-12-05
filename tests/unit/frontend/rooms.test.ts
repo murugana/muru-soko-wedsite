@@ -4,7 +4,7 @@ import { effectiveRoom, floorLabel, roomCounts, roomsWithParties, searchRooms } 
 import type { Room, RoomWithParties } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
 
 describe("floorLabel", () => {
   it("says ground floor has no stairs, upper floors are reached by stairs; unknown → null", () => {
@@ -41,7 +41,7 @@ describe("room list links", () => {
 
 describe("searchRooms", () => {
   const room = (label: string, extra: Partial<RoomWithParties> = {}): RoomWithParties => ({
-    label, hotelName: null, floor: 0, bedType: null, extraBeds: 0, roomNumber: null, notes: null, entries: [], people: 0, ...extra,
+    label, hotelName: null, floor: 0, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, entries: [], people: 0, ...extra,
   });
   const list = [
     room("1", { entries: [{ partyKey: "ram's family", partyName: "Ram's family", roomIndex: 0, occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true }], people: 4 }),

@@ -12,7 +12,9 @@ export function roomsWithParties(rooms: readonly Room[], list: readonly RoomList
   return rooms.map((r) => {
     const line = byRoom.get(r.label);
     const entries = line ? line.entries : [];
-    return { ...r, entries, people: entries.reduce((n, e) => n + (e.people ?? 0), 0) };
+    const out: RoomWithParties = { ...r, entries, people: entries.reduce((n, e) => n + (e.people ?? 0), 0) };
+    if (line?.overCapacity) out.overCapacity = line.overCapacity;
+    return out;
   });
 }
 
