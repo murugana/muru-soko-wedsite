@@ -10,6 +10,9 @@ import { GuestList } from "./GuestList";
 import { InvitationPicker } from "./InvitationPicker";
 import { useReadOnly } from "./ReadOnly";
 import { INVITATIONS, type Invitation } from "@/lib/invitations";
+import { arrivalToAdminForm, buildArrivalUpsert, EMPTY_ARRIVAL_FORM, type ArrivalFormValues, type ArrivalMode } from "@/lib/admin-arrival-form";
+import { arrivalLine } from "@/lib/arrival";
+import siteJson from "../../../content/site.json";
 
 export { GuestList };
 
@@ -87,7 +90,7 @@ export function GuestManager({
             </button>
           ) : null}
         </div>
-        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} invitations={invitations} />
+        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} invitations={invitations} timeZone={timeZone} />
       </section>
     </>
   );
@@ -99,8 +102,11 @@ export function GuestForm({
   guest = null,
   guests = [],
   invitations = INVITATIONS,
+  timeZone = siteJson.timezone,
 }: {
   hotelNames?: string[];
+  /** The wedding's time zone: the landing time is typed and shown in it (IST). */
+  timeZone?: string;
   /** The invitation list (content/invitations.json): one checkbox each. */
   invitations?: readonly Invitation[];
   guest?: GuestRecord | null;
@@ -111,6 +117,9 @@ export function GuestForm({
   const parties = useMemo(() => partyOptions(guests, guest?.id), [guests, guest?.id]);
   const [original, setOriginal] = useState<{ id: string; values: GuestFormValues } | null>(guest ? { id: guest.id, values: guestToForm(guest) } : null);
   const [v, setV] = useState<GuestFormValues>(() => (guest ? guestToForm(guest) : EMPTY_GUEST_FORM));
+  // Arrival in Chennai: the guest's own answer (flight, own way or none yet), saved with the rest of the form.
+  const [arr, setArr] = useState<ArrivalFormValues>(() => (guest ? arrivalToAdminForm(guest, timeZone) : EMPTY_ARRIVAL_FORM));
+  const [arrOriginal, setArrOriginal] = useState<ArrivalFormValues | undefined>(() => (guest ? arrivalToAdminForm(guest, timeZone) : undefined));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -122,9 +131,11 @@ export function GuestForm({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const { item, errors: errs } = buildGuestUpsert(v, original ?? undefined);
-    setErrors(errs);
-    if (!item) return;
+    const { item: base, errors: guestErrs } = buildGuestUpsert(v, original ?? undefined);
+    const { params: arrivalParams, errors: arrErrs } = buildArrivalUpsert(arr, timeZone, arrOriginal);
+    setErrors({ ...guestErrs, ...arrErrs });
+    if (!base || Object.keys(arrErrs).length) return;
+    const item: GuestUpsertInput = { ...base, ...arrivalParams };
     if (editing && Object.keys(item).length === 1) return setMsg({ kind: "ok", text: "No changes to save." });
     setSaving(true);
     try {
@@ -140,12 +151,14 @@ export function GuestForm({
       if (editing) {
         setMsg({ kind: "ok", text: r.action === "unchanged" ? "No changes to save." : `Saved ${name}.` });
         setOriginal({ id: original!.id, values: v });
+        setArrOriginal(arr);
       } else {
         setMsg({
           kind: "ok",
           text: r.action === "create" ? `Added ${name}.` : r.action === "update" ? `Updated ${name} (already on the guest list).` : `${name} is already on the guest list.`,
         });
         setV(EMPTY_GUEST_FORM);
+        setArr(EMPTY_ARRIVAL_FORM);
       }
       router.refresh();
     } catch {
@@ -254,6 +267,7 @@ export function GuestForm({
         <input type="checkbox" name="kid" checked={v.kid} onChange={(e) => set("kid", e.target.checked)} />
         Kid (counted as a child in rooms and the party)
       </label>
+      <ArrivalFields value={arr} onChange={setArr} errors={errors} covered={guest && arrOriginal?.mode === "none" ? arrivalLine(guest, guests, timeZone) : null} />
       {editing ? <p className="text-sm text-ink-soft">Changing the last name or phone ending signs this guest out on their devices.</p> : null}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
@@ -317,5 +331,78 @@ export function PartyNameField({
       ) : null}
       {error ? <span className="error-text">{error}</span> : null}
     </label>
+  );
+}
+
+const ARRIVAL_MODES: [ArrivalMode, string][] = [
+  ["none", "Not entered yet"],
+  ["flight", "Flight"],
+  ["self", "Making their own way"],
+];
+
+/**
+ * "Arrival in Chennai" in the guest form: the guest's own answer. Any member's answer covers the whole party (the
+ * "missing arrival" list and the guest's home-page banner follow it); `covered` notes another member's answer.
+ */
+function ArrivalFields({
+  value,
+  onChange,
+  errors,
+  covered,
+}: {
+  value: ArrivalFormValues;
+  onChange: (v: ArrivalFormValues) => void;
+  errors: Record<string, string>;
+  covered: { text: string; status: "flight" | "self" | "missing" } | null;
+}) {
+  const set = <K extends keyof ArrivalFormValues>(k: K, val: ArrivalFormValues[K]) => onChange({ ...value, [k]: val });
+  const err = (k: string) => errors[k] ?? errors[k === "flightNumber" ? "arrivalFlight" : k === "landsAt" ? "arrivalAt" : "arrivalSelfArranged"];
+  return (
+    <fieldset className="grid gap-3" data-testid="guest-arrival" data-mode={value.mode}>
+      <legend className="mb-1 text-[0.72rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">Arrival in Chennai</legend>
+      <div role="radiogroup" aria-label="Arrival" className="flex flex-wrap gap-x-5 gap-y-1">
+        {ARRIVAL_MODES.map(([mode, label]) => (
+          <label key={mode} className="check">
+            <input type="radio" name="arrivalMode" value={mode} checked={value.mode === mode} onChange={() => set("mode", mode)} />
+            {label}
+          </label>
+        ))}
+      </div>
+      {value.mode === "flight" ? (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="field">
+            <span>Flight number</span>
+            <input
+              className="input"
+              name="arrivalFlight"
+              value={value.flightNumber}
+              onChange={(e) => set("flightNumber", e.target.value)}
+              placeholder="e.g. EK 544"
+              autoCapitalize="characters"
+              aria-invalid={err("flightNumber") ? true : undefined}
+            />
+            {err("flightNumber") ? <span className="error-text">{err("flightNumber")}</span> : null}
+          </label>
+          <label className="field">
+            <span>Lands in Chennai (IST)</span>
+            <input
+              className="input"
+              type="datetime-local"
+              name="arrivalAt"
+              value={value.landsAt}
+              onChange={(e) => set("landsAt", e.target.value)}
+              aria-invalid={err("landsAt") ? true : undefined}
+            />
+            {err("landsAt") ? <span className="error-text">{err("landsAt")}</span> : null}
+          </label>
+        </div>
+      ) : null}
+      {err("self") ? <span className="error-text">{err("self")}</span> : null}
+      <p className="text-sm text-ink-soft">
+        {covered && covered.status !== "missing"
+          ? `Their party is already covered — ${covered.text.replace(/^Arrival: /, "")}.`
+          : "One answer covers the whole party: it takes them off the missing-arrival list and removes the arrival banner from their home page."}
+      </p>
+    </fieldset>
   );
 }
