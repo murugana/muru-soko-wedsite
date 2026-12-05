@@ -67,7 +67,8 @@ logged in and 403 for non-admins. **Managers** (role `manager`, formerly `viewer
 hotels, notifications, parties/rooms, rooms — `requireStaff`) — **not** `GET /api/admin/guests` (guest details are
 admins-only); every route that changes something keeps
 `requireAdmin` and answers them `403` ("Managers can look but not change anything"); token management and view-as are
-admins only. The one exception is support: managers may reply to and resolve help requests (`requireSupportStaff`). Every `/api/admin/*` route (except token management) also accepts
+admins only. The exceptions: managers may reply to and resolve help requests (`requireSupportStaff`) and send
+"Remind missing guests" (`POST /api/admin/notify/arrival-reminder`, `requireStaff`). Every `/api/admin/*` route (except token management) also accepts
 `Authorization: Bearer <admin API token>` instead of the session cookie — see **Admin API tokens**.
 
 | Method & path | Auth | Body → Response |
@@ -107,7 +108,7 @@ admins only. The one exception is support: managers may reply to and resolve hel
 | `POST /api/admin/tokens` | admin (cookie only) | `{ name }` → `201 { token: ApiTokenRecord, secret }` — the only time the secret is returned |
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
 | `POST /api/admin/notify` | admin | `{ title, body, url?, audience: string[] }` → `{ notification: BroadcastNotification }`. `audience` = invitation keys, **required, at least one** (no implicit "everyone"), plus `none` for guests with no invitation set. Exact match on each guest's own keys (`mehendi` reaches only guests holding `mehendi`); push goes to those guests (+ admins) and only their inboxes show it. `400` (`issues.audience`) when it is missing / empty ("Pick at least one invitation …") or holds a key that isn't an invitation |
-| `POST /api/admin/notify/arrival-reminder` | admin / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
+| `POST /api/admin/notify/arrival-reminder` | admin / manager / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
 | `GET /api/admin/notifications` | admin / token | `?guestId=<uuid>&kind=<kind>&before=<cursor>&limit=1–100` (all optional; default 30) → `AdminNotificationPage` `{ notifications: AdminNotification[] (BroadcastNotification + recipientGuestIds + recipientNames), nextCursor, guest: { id, firstName, lastName, role } \| null }`. No filter = every stored notification; `guestId` = exactly that guest's inbox (same rule); `kind` = one of broadcast / reminder / event-update / arrival-reminder / arrival-update / support-request / support-update. `400` (`issues.guestId` / `kind` / `before` / `limit`), `404` unknown guest |
 | `GET /api/support` | guest | → `{ requests: SupportRequest[] }` — the guest's own help requests (open first, newest activity first), each with its messages |
 | `POST /api/support` | guest | `{ subject (≤120), message (≤4000) }` → `201 { request }`; every admin and manager is notified (`kind: "support-request"`); `400` with `issues.subject` / `issues.message` |
@@ -346,16 +347,18 @@ guest table's role column or the upsert procedure). `manager` was called `viewer
 the stored values; the API still accepts `viewer` as input and saves it as `manager`, and old session tokens with
 `viewer` read as `manager`.
 
-- **manager**: opens /admin and sees it read-only, **without the Guests tab** (guest details — phones, logins,
-  invitations, edit forms — are admins-only, and `GET /api/admin/guests` answers them 403; the Directory tab shows
-  names, parties and rooms only) — the page wraps the tabs in `ReadOnlyProvider`
+- **manager**: opens /admin and sees it read-only — the page wraps the tabs in `ReadOnlyProvider`
   (`src/components/admin/ReadOnly.tsx`) and the admin components (`useReadOnly()`) hide their forms and Edit / Delete /
-  Remove / Assign / Edit rooms buttons; the Notify send form, "Add guests (table)", "Remind missing guests", the Guests tab and the Test
-  tab (test tools, API tokens, view as guest) aren't rendered. A line "You can see everything here and help with support requests, but not change anything else."
-  sits above the tabs. Authorization is on the server: `requireStaff()` (pages, `src/lib/session.ts`) /
-  `requireStaff(req)` (GET routes) let managers in, `requireAdmin` refuses them (403). On guest pages a manager is an
-  ordinary guest (own invitations, no admin copies of notifications); the menu shows the Admin link (`ms_role=manager`). Managers
-  can reply to and resolve support requests in the Support tab (`requireSupportStaff`), like admins.
+  Remove / Assign / Edit rooms buttons; the Notify send form, "Add guests (table)" and the Test tab (test tools, API
+  tokens, view as guest) aren't rendered. The **Guests** tab is shown read-only, **without phone numbers**: the page
+  replaces each phone with `"hidden"` on the server before it reaches the browser (a phone ending is a guest's login, so
+  a manager could otherwise sign in as a guest and change their answers); the list shows "Can log in" / "No login".
+  `GET /api/admin/guests` stays admins-only (403). Managers **can** use "Remind missing guests" and reply to / resolve
+  support requests. A line "You can see everything here, remind guests about arrival details and help with support
+  requests, but not change anything else." sits above the tabs. Authorization is on the server: `requireStaff()`
+  (pages, `src/lib/session.ts`) / `requireStaff(req)` (GET routes, the arrival reminder) let managers in,
+  `requireAdmin` refuses them (403). On guest pages a manager is an ordinary guest (own invitations, no admin copies of
+  notifications); the menu shows the Admin link (`ms_role=manager`).
 - An admin can't change their own role to anything but admin (upsert procedure and `PATCH /api/admin/guests/:id`).
 
 ### Support requests

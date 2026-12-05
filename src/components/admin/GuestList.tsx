@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
+import { formatDateTimeShort, tzAbbreviation } from "@/lib/time";
 import { arrivalLine, missingArrivalParties, partyKey, partyLabel } from "@/lib/arrival";
 import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type PartyGroup } from "@/lib/guest-groups";
 import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_LABEL, NO_INVITATION_NOTE, unknownInvitations, type Invitation } from "@/lib/invitations";
@@ -149,11 +150,16 @@ export function GuestList({
                     {g.role === "manager" ? <span className="chip ml-2 align-middle">Manager</span> : null}
                   </p>
                   <p className="text-sm text-ink-soft">
-                    {g.phone ? <span className="tabular-nums">{g.phone}</span> : <span data-testid="guest-no-login">No login</span>}
+                    {g.phone ? readOnly ? <span data-testid="guest-can-login">Can log in</span> : <span className="tabular-nums">{g.phone}</span> : <span data-testid="guest-no-login">No login</span>}
                     {g.accommodation.hotelName ? ` · ${g.accommodation.hotelName}` : ""}
                     {g.accommodation.roomNumber ? ` #${g.accommodation.roomNumber}` : ""}
                     {` · ${devicesLabel(g.pushSubscriptions)}`}
-                    {g.lastLoginAt ? " · signed in" : ""}
+                    {g.phone ? (
+                      <span data-testid="guest-last-login">
+                        {" · "}
+                        {g.lastLoginAt ? `last login ${formatDateTimeShort(g.lastLoginAt, timeZone)} ${tzAbbreviation(g.lastLoginAt, timeZone)}` : "never logged in"}
+                      </span>
+                    ) : null}
                   </p>
                   <InvitationChips guest={g} invitations={invitations} />
                   {party || g.accommodation.extraBed ? (

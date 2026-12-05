@@ -34,6 +34,36 @@ test.describe("directory, manager role, view as guest", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
+  test("Directory shows when guests arrive and groups them by landing day + hour", async ({ page, makeGuest }) => {
+    const id = uid();
+    const party = `The Arr family ${id}`;
+    const flyer = await makeGuest({ firstName: "Fia", partyName: party });
+    const partner = await makeGuest({ firstName: "Pax", partyName: party });
+    // Fia enters the party's flight: lands Tue Dec 8, 3:05 AM IST (= Dec 7 21:35 UTC).
+    await loginViaApi(page, flyer.lastName, flyer.last4);
+    const put = await page.request.put("/api/me/arrival", { data: { flightNumber: "EK 544", arrivalAt: "2026-12-07T21:35:00.000Z" } });
+    expect(put.status(), await put.text()).toBe(200);
+    await page.request.post("/api/auth/logout");
+
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#directory");
+    const dir = page.getByTestId("guest-directory");
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(id);
+    await expect(dir.getByTestId("directory-row")).toHaveCount(2);
+    const pax = dir.getByTestId("directory-row").filter({ hasText: `Pax ${partner.lastName}` });
+    await expect(pax.getByTestId("directory-arrival")).toContainText("EK 544 · Tue, Dec 8, 3:05 AM IST");
+    await expect(pax.getByTestId("directory-arrival")).toContainText(`entered by Fia ${flyer.lastName}`);
+    await dir.getByRole("button", { name: "By arrival" }).click();
+    await expect(dir).toHaveAttribute("data-view", "arrival");
+    await expect(dir.getByTestId("directory-group")).toHaveAttribute("data-group", "Tue, Dec 8 · 3 AM – 4 AM IST");
+    // Under the day + hour heading, the flight and time sit next to the name.
+    await expect(pax.getByTestId("directory-arrival")).toContainText("EK 544 · 3:05 AM");
+    // Search by flight number too.
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(`${id} ek 544`);
+    await expect(dir.getByTestId("directory-row")).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("a manager sees /admin without any edit controls, and can't change anything", async ({ page, makeGuest }) => {
     const v = await makeGuest({ firstName: "Vic", role: "manager" });
     await loginViaApi(page, v.lastName, v.last4);
@@ -46,10 +76,18 @@ test.describe("directory, manager role, view as guest", () => {
     await expect(page.getByTestId("admin-event-form")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
-    // Guest details (phones, logins, invitations) are admins-only: no Guests tab, and the API refuses the list.
-    await expect(page.getByRole("tab", { name: "Guests" })).toHaveCount(0);
-    await expect(page.getByLabel("Guest list")).toHaveCount(0);
+    // Guests tab: read-only (no form, no Edit / Remove, no table), phone numbers hidden (a phone ending is a login),
+    // and "Remind missing guests" works. The guest-details API stays admins-only.
+    await page.getByRole("tab", { name: "Guests" }).click();
+    const list = page.getByRole("tabpanel");
+    await expect(list.getByText(`${v.firstName} ${v.lastName}`).first()).toBeVisible();
+    await expect(list.getByTestId("guest-can-login").first()).toBeVisible();
+    expect(await list.innerText()).not.toContain(v.phone);
     await expect(page.getByTestId("admin-guest-form")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Add guests (table)" })).toHaveCount(0);
+    await expect(list.getByRole("button", { name: /^(Edit|Remove) / })).toHaveCount(0);
+    await list.getByTestId("arrival-reminder").getByRole("button", { name: "Remind missing guests" }).click();
+    await expect(page.getByTestId("arrival-reminder-reach")).toBeVisible();
     expect((await page.request.get("/api/admin/guests")).status()).toBe(403);
     await page.getByRole("tab", { name: "Notify" }).click();
     await expect(page.getByTestId("admin-notify-form")).toHaveCount(0);

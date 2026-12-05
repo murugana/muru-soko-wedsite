@@ -33,7 +33,7 @@ const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelN
 function directory(guests: GuestRecord[], partyRooms: Record<string, PartyRoom[]>, rooms: Room[]) {
   const inventory = Object.fromEntries(rooms.map((r) => [r.label, r]));
   const links = linkPartyRooms(partyRooms, partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))), RESORT, inventory);
-  return buildDirectory({ guests, partyRooms, shares: links.shares, rooms, resortNames: RESORT, resortLabel: "Fortune Beach Resort" });
+  return buildDirectory({ guests, partyRooms, shares: links.shares, rooms, resortNames: RESORT, resortLabel: "Fortune Beach Resort", timeZone: "Asia/Kolkata" });
 }
 
 describe("guest directory", () => {
@@ -119,5 +119,39 @@ describe("guest directory search words", () => {
     expect(filterDirectory(rows, "shared").map((r) => r.name)).toEqual(["Bea Both"]);
     expect(filterDirectory(rows, "extra bed").map((r) => r.name)).toEqual(["Bea Both"]);
     expect(filterDirectory(rows, "private").map((r) => r.name)).toEqual(["Ann Alone"]);
+  });
+});
+
+describe("guest directory arrivals", () => {
+  const flight = (flightNumber: string, arrivalAt: string, updatedAt = "2026-12-01T00:00:00.000Z") => ({ flightNumber, arrivalAt, updatedAt });
+  // 03:05 and 03:50 IST on Dec 8 share the 3 AM hour; 21:30 UTC Dec 7 = 03:00 IST Dec 8 too; 14:10 IST is later.
+  const a1 = guest("Asha", "Rao", { partyName: "The Raos", arrival: flight("EK 544", "2026-12-07T21:35:00.000Z") });
+  const a2 = guest("Arun", "Rao", { partyName: "the raos" });
+  const b = guest("Bina", "Das", { arrival: flight("AI 101", "2026-12-07T22:20:00.000Z") });
+  const c = guest("Chitra", "Iyer", { arrival: flight("6E 22", "2026-12-08T08:40:00.000Z") });
+  const d = guest("Dev", "Nair", { arrivalSelfArranged: true });
+  const e = guest("Esha", "Menon");
+  const rows = directory([c, e, d, b, a2, a1], {}, []);
+  const row = (g: GuestRecord) => rows.find((r) => r.guestId === g.id)!;
+
+  it("shows each guest's arrival in IST, covered by the party (with who entered it)", () => {
+    expect(row(a1)).toMatchObject({ arrivalStatus: "flight", arrivalFlight: "EK 544", arrivalText: "EK 544 · Tue, Dec 8, 3:05 AM IST", arrivalBy: null, arrivalHour: "2026-12-08T03" });
+    expect(row(a2)).toMatchObject({ arrivalStatus: "flight", arrivalText: "EK 544 · Tue, Dec 8, 3:05 AM IST", arrivalBy: "Asha Rao" });
+    expect(row(c)).toMatchObject({ arrivalHour: "2026-12-08T14", arrivalHourTitle: "Tue, Dec 8 · 2 PM – 3 PM IST" });
+    expect(row(d)).toMatchObject({ arrivalStatus: "self", arrivalText: "Making their own way", arrivalHour: null });
+    expect(row(e)).toMatchObject({ arrivalStatus: "missing", arrivalText: "Not entered yet" });
+  });
+
+  it("groups by landing day + hour (earliest first), then own way, then not entered", () => {
+    const groups = groupDirectory(rows, "arrival");
+    expect(groups.map((g) => g.title)).toEqual(["Tue, Dec 8 · 3 AM – 4 AM IST", "Tue, Dec 8 · 2 PM – 3 PM IST", "Making their own way", "Arrival not entered yet"]);
+    // Within the hour: by landing time, then party, then name.
+    expect(groups[0].rows.map((r) => r.name)).toEqual(["Arun Rao", "Asha Rao", "Bina Das"]);
+  });
+
+  it("finds guests by flight number and arrival words", () => {
+    expect(filterDirectory(rows, "ek 544").map((r) => r.name).sort()).toEqual(["Arun Rao", "Asha Rao"]);
+    expect(filterDirectory(rows, "own way").map((r) => r.name)).toEqual(["Dev Nair"]);
+    expect(filterDirectory(rows, "not entered").map((r) => r.name)).toEqual(["Esha Menon"]);
   });
 });

@@ -101,8 +101,8 @@ Everything runs offline (PGlite, mocked push). See [`docs/TESTING.md`](docs/TEST
 ## Architecture in one page
 
 - **Auth:** last name + phone last 4 → signed JWT in the httpOnly `ms_session` cookie. Login is rate limited (10
-  failures per IP + last name, 50 per IP). Roles: `guest`, `manager` (sees `/admin` read-only, but **not** guest
-  details; can answer support requests), `admin`. Guests ask for help on `/support`; admins and managers reply and
+  failures per IP + last name, 50 per IP). Roles: `guest`, `manager` (sees `/admin` read-only, guests without phone
+  numbers; can remind guests about arrival details and answer support requests), `admin`. Guests ask for help on `/support`; admins and managers reply and
   resolve in Admin → Support. Admins can "view as guest" (read-only, `ms_view_as` cookie).
 - **Invitations** (`content/invitations.json`): `marriage`, `reception`, `resort-events`, `social-mixer`, `mehendi`.
   A guest sees an event if they share a key with its audience; no invitation means reception only. The old `all`

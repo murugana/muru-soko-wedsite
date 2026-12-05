@@ -7,12 +7,24 @@ const VIEWS: [DirectoryView, string][] = [
   ["party", "By party"],
   ["room", "By room"],
   ["hotel", "By hotel"],
+  ["arrival", "By arrival"],
 ];
+
+/** The guest's (party's) arrival; "entered by …" when another member of the party entered it. */
+function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
+  return (
+    <td className="py-2 pr-3 whitespace-nowrap" data-testid="directory-arrival" data-status={r.arrivalStatus}>
+      {r.arrivalStatus === "missing" ? <span className="text-ink-soft italic">{text}</span> : text}
+      {r.arrivalBy ? <span className="block text-xs whitespace-normal text-ink-soft">entered by {r.arrivalBy}</span> : null}
+    </td>
+  );
+}
 
 const yesNo = (v: boolean | null) => (v == null ? "Not known" : v ? "Yes" : "No");
 
 /**
- * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel, search on any field.
+ * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel / arrival (landing day +
+ * hour), search on any field.
  * Rows are built on the server (`buildDirectory`) from the cached guest list and rooms.
  */
 export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
@@ -29,7 +41,7 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
         </h2>
         <label className="field w-full sm:w-64">
           <span className="sr-only">Search the directory</span>
-          <input className="input" type="search" placeholder="Search name, party, room, hotel…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input" type="search" placeholder="Search name, party, room, hotel, flight…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm sm:p-5">
@@ -59,16 +71,18 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
             {g.title} <span className="text-sm text-ink-soft">({g.rows.length})</span>
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-left text-sm">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead className="text-[0.7rem] tracking-[0.12em] text-ink-soft uppercase">
                 <tr>
                   {view !== "party" ? <th className="py-1 pr-3 font-semibold">Party</th> : null}
                   <th className="py-1 pr-3 font-semibold">Guest</th>
+                  {view === "arrival" ? <th className="py-1 pr-3 font-semibold">Lands</th> : null}
                   {view !== "room" ? <th className="py-1 pr-3 font-semibold">Room</th> : null}
                   <th className="py-1 pr-3 font-semibold">Shared</th>
                   <th className="py-1 pr-3 font-semibold">Extra bed</th>
                   <th className="py-1 pr-3 font-semibold">Floor</th>
-                  {view !== "hotel" ? <th className="py-1 font-semibold">Hotel</th> : null}
+                  {view !== "hotel" ? <th className="py-1 pr-3 font-semibold">Hotel</th> : null}
+                  {view !== "arrival" ? <th className="py-1 font-semibold">Arrival</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line-soft)]">
@@ -76,6 +90,7 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                   <tr key={r.guestId} data-testid="directory-row" data-guest-id={r.guestId} data-first-floor={r.floor === 1 ? "true" : "false"}>
                     {view !== "party" ? <td className="py-2 pr-3">{r.partyName ?? <span className="text-ink-soft italic">—</span>}</td> : null}
                     <td className="py-2 pr-3 font-medium">{r.name}</td>
+                    {view === "arrival" ? <ArrivalCell row={r} text={r.arrivalShort} /> : null}
                     {view !== "room" ? (
                       <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">{r.partyRoomsNote ?? "Not assigned"}</span>}</td>
                     ) : null}
@@ -90,7 +105,8 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                         floorText(r.floor)
                       )}
                     </td>
-                    {view !== "hotel" ? <td className="py-2">{r.hotel}</td> : null}
+                    {view !== "hotel" ? <td className="py-2 pr-3">{r.hotel}</td> : null}
+                    {view !== "arrival" ? <ArrivalCell row={r} text={r.arrivalText} /> : null}
                   </tr>
                 ))}
               </tbody>
