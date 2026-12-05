@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
-import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
-import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
+import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, roomNeedsText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
+import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomListEntryParty, RoomShare } from "@/lib/types";
 import { useReadOnly } from "./ReadOnly";
 
 /** POST the party rooms procedure for one party. `data` is the procedure's response (also on 400). */
@@ -149,7 +149,7 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
 
   const result = preview?.data.results[0];
   const changes = result?.rooms.filter((c) => c.action !== "unchanged").length ?? 0;
-  const input = (i: number, k: Exclude<keyof RoomFormValues, "extraBed">, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => {
+  const input = (i: number, k: Exclude<keyof RoomFormValues, "extraBed" | "separateBeds" | "floorNeed">, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => {
     const err = errors[`rooms.${i}.${k}`];
     return (
       <label className="field">
@@ -194,13 +194,34 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               <input type="checkbox" checked={rows[i].extraBed} onChange={(e) => setField(i, "extraBed", e.target.checked)} aria-label={`Room ${i + 1} · Extra bed`} />
               Extra bed
             </label>
+            <fieldset className="grid gap-3 sm:grid-cols-3" data-testid="party-room-needs">
+              <legend className="label mb-1">Needs</legend>
+              <label className="field">
+                <span>Floor</span>
+                <select className="input" value={rows[i].floorNeed} onChange={(e) => setField(i, "floorNeed", e.target.value)} aria-label={`Room ${i + 1} · Floor needed`}>
+                  <option value="">Any floor</option>
+                  <option value="first">First floor (one flight up)</option>
+                  <option value="ground">Ground floor (no stairs)</option>
+                </select>
+              </label>
+              <label className="check self-end">
+                <input
+                  type="checkbox"
+                  checked={rows[i].separateBeds}
+                  onChange={(e) => setField(i, "separateBeds", e.target.checked)}
+                  aria-label={`Room ${i + 1} · Separate beds`}
+                />
+                Separate beds
+              </label>
+              {input(i, "roomsWith", "Rooms with (another party)", { list: "guest-party-names", autoComplete: "off", placeholder: "e.g. Madhuri Popuri" })}
+            </fieldset>
             <div className="grid gap-3 sm:grid-cols-3">
               {input(i, "hotelName", "Hotel (if different)")}
               {input(i, "checkIn", "Check-in (if different)", { type: "date" })}
               {input(i, "checkOut", "Check-out (if different)", { type: "date" })}
             </div>
             {input(i, "notes", "Notes")}
-            {(["room", "roomNumber", "extraBed"] as const).map((f) =>
+            {(["room", "roomNumber", "extraBed", "needs", "roomsWith"] as const).map((f) =>
               result?.warnings?.[`rooms.${i}.${f}`] ? (
                 <p key={f} className="text-ink-soft italic" data-testid="party-room-warning">
                   {result.warnings[`rooms.${i}.${f}`]}
@@ -288,6 +309,7 @@ export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomLi
               {l.entries.map((e) => (
                 <li key={`${e.partyKey}|${e.roomIndex}`} data-testid="room-list-entry">
                   {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "extra bed" : null].filter(Boolean).join(" · ")}
+                  <RoomNeeds entry={e} />
                 </li>
               ))}
             </ul>
@@ -311,6 +333,27 @@ export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomLi
         </ul>
       </section>
     ) : null}
+    </>
+  );
+}
+
+/** A party room's requirements in the admin room views ("Needs first floor (one flight up) + separate beds"), plus
+ *  what the room-list room it is in doesn't meet, flagged. */
+export function RoomNeeds({ entry }: { entry: Pick<RoomListEntryParty, "floorNeed" | "separateBeds" | "roomsWith" | "unmet"> }) {
+  const text = roomNeedsText(entry);
+  if (!text && !entry.unmet.length) return null;
+  return (
+    <>
+      {text ? (
+        <span className="block text-ink" data-testid="room-needs">
+          {text.charAt(0).toUpperCase() + text.slice(1)}
+        </span>
+      ) : null}
+      {entry.unmet.map((u) => (
+        <span key={u} className="block text-rose" data-testid="room-needs-unmet">
+          ⚠ {u.charAt(0).toUpperCase() + u.slice(1)}
+        </span>
+      ))}
     </>
   );
 }

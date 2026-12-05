@@ -28,7 +28,7 @@ const GUESTS: GuestRecord[] = [
   { ...base, id: "b", firstName: "Raghavan", lastName: "Sharma", partyName: "the sharma family" },
   { ...base, id: "c", firstName: "Asha", lastName: "Iyer", partyName: "The Iyers" },
 ];
-const ROOM: PartyRoom = { roomNumber: "214", occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null };
+const ROOM: PartyRoom = { roomNumber: "214", occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null, floorNeed: null, separateBeds: false, roomsWith: null };
 
 const response = (over: Partial<PartyRoomsResponse> = {}): PartyRoomsResponse => ({
   dryRun: true,
@@ -158,12 +158,12 @@ describe("shared rooms in the admin", () => {
         hotelName: null,
         people: 5,
         entries: [
-          { partyKey: "the iyers", partyName: "The Iyers", roomIndex: 0, occupants: "Asha", people: 1, extraBed: false },
-          { partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 0, occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true },
+          { partyKey: "the iyers", partyName: "The Iyers", roomIndex: 0, occupants: "Asha", people: 1, extraBed: false, floorNeed: null, separateBeds: false, roomsWith: null, unmet: [] },
+          { partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 0, occupants: "Ram, Priya + 2 kids", people: 4, extraBed: true, floorNeed: null, separateBeds: false, roomsWith: null, unmet: [] },
         ],
       },
-      { roomNumber: "9", hotelName: "Partner Hotel", people: 2, entries: [{ partyKey: "the iyers", partyName: "The Iyers", roomIndex: 1, occupants: null, people: 2, extraBed: false }] },
-      { roomNumber: null, hotelName: null, people: 0, entries: [{ partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 1, occupants: "Parents", people: null, extraBed: false }] },
+      { roomNumber: "9", hotelName: "Partner Hotel", people: 2, entries: [{ partyKey: "the iyers", partyName: "The Iyers", roomIndex: 1, occupants: null, people: 2, extraBed: false, floorNeed: null, separateBeds: false, roomsWith: null, unmet: [] }] },
+      { roomNumber: null, hotelName: null, people: 0, entries: [{ partyKey: "the sharma family", partyName: "The Sharma family", roomIndex: 1, occupants: "Parents", people: null, extraBed: false, floorNeed: null, separateBeds: false, roomsWith: null, unmet: [] }] },
     ],
   };
   const renderList = () => {

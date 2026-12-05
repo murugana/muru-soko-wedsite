@@ -3,6 +3,9 @@ import { ownRoomIndex, roomKids, roomPeopleLabel, roomSummary } from "@/lib/part
 import type { PartyRoom } from "@/lib/types";
 
 const room = (r: Partial<PartyRoom>): PartyRoom => ({
+  floorNeed: null,
+  separateBeds: false,
+  roomsWith: null,
   roomNumber: null,
   occupants: null,
   people: null,

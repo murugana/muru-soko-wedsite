@@ -237,4 +237,41 @@ describe("party rooms procedure", () => {
       expect((await getRoomShares("The Iyers"))[0]).toHaveLength(1);
     });
   });
+
+  it("needs and 'rooms with': validated, spelling normalised, saved, and the two parties share one Room list line", async () => {
+    // Unknown party / own party / bad floor value → errors, nothing saved.
+    const bad = await post({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", roomsWith: "The Nobodies" }] }] }, { cookie: admin });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as PartyRoomsResponse).results[0].errors).toEqual({ "rooms.0.roomsWith": 'No guest is in a party called "The Nobodies" — check the spelling' });
+    const self = await post({ parties: [{ partyName: "The Iyers", rooms: [{ roomsWith: "the iyers" }] }], dryRun: true }, { cookie: admin });
+    expect(((await self.json()) as PartyRoomsResponse).results[0].errors).toEqual({ "rooms.0.roomsWith": "A room can't room with its own party — name another party" });
+    const floor = await post({ parties: [{ partyName: "The Iyers", rooms: [{ floorNeed: "top" }] }], dryRun: true }, { cookie: admin });
+    expect(((await floor.json()) as PartyRoomsResponse).results[0].errors).toHaveProperty("rooms.0.floorNeed");
+
+    // The Sharmas have two rooms: until one names the Iyers back, a dry run warns.
+    await post({ parties: [{ partyName: "The Sharma family", rooms: TWO_ROOMS }] }, { cookie: admin });
+    const unclear = await post({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", roomsWith: "the sharma family" }] }], dryRun: true }, { cookie: admin });
+    const u = ((await unclear.json()) as PartyRoomsResponse).results[0];
+    expect(u.rooms[0].to).toMatchObject({ roomsWith: "The Sharma family" }); // spelled like its members
+    expect(u.warnings?.["rooms.0.roomsWith"]).toMatch(/The Sharma family has 2 rooms: set "Rooms with" on theirs too/);
+
+    const ok = await post(
+      {
+        parties: [
+          { partyName: "The Iyers", rooms: [{ occupants: "Asha", people: 1, roomsWith: "The Sharma family", floorNeed: "first", separateBeds: true }] },
+          { partyName: "The Sharma family", rooms: [TWO_ROOMS[0], { ...TWO_ROOMS[1], roomsWith: "The Iyers" }] },
+        ],
+      },
+      { cookie: admin },
+    );
+    expect(ok.status, await ok.clone().text()).toBe(200);
+    clearDataCache();
+    expect((await listPartyRooms())["the iyers"]).toEqual([expect.objectContaining({ floorNeed: "first", separateBeds: true, roomsWith: "The Sharma family" })]);
+    const { list } = await listRoomLinks();
+    const line = list.find((l: RoomListEntry) => l.entries.some((e) => e.partyKey === "the iyers"))!;
+    expect(line.entries.map((e) => `${e.partyName}: ${e.occupants}`).sort()).toEqual(["The Iyers: Asha", "The Sharma family: Parents: Raghavan & Lakshmi"]);
+    expect(line.entries.find((e) => e.partyKey === "the iyers")).toMatchObject({ floorNeed: "first", separateBeds: true });
+    expect((await getRoomShares("The Iyers"))[0].map((s) => s.partyName)).toEqual(["The Sharma family"]);
+  });
 });
+

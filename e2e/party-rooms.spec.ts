@@ -312,4 +312,54 @@ test.describe("party rooms", () => {
     await expect(rows).toContainText(`Ganesh ${ganesh.lastName}, Asha ${ganesh.lastName}a`);
     await expect(page.getByTestId("parties-without-rooms")).not.toContainText("Nostay");
   });
+
+  test("admin enters a room's needs and who it rooms with; the Room list shows them on one shared line", async ({ page, makeGuest }) => {
+    const id = uid();
+    const sahanaParty = `Sahana party ${id}`;
+    const madhuriParty = `Madhuri party ${id}`;
+    await makeGuest({ firstName: "Sahana", partyName: sahanaParty, partySize: 1 });
+    await makeGuest({ firstName: "Madhuri", partyName: madhuriParty, partySize: 1 });
+
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#guests");
+    await page.getByPlaceholder("Search guests").fill(id);
+    await page.getByRole("button", { name: "By party" }).click();
+    const card = page.locator(`[data-testid="party-group"][data-party="${sahanaParty}"]`);
+    await card.getByRole("button", { name: `Edit rooms of ${sahanaParty}` }).click();
+    const form = card.getByTestId("party-rooms-form");
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    await form.getByLabel("Room 1 · Who's in it").fill("Sahana");
+    await form.getByLabel("Room 1 · People").fill("1");
+    await form.getByLabel("Room 1 · Floor needed").selectOption("first");
+    await form.getByLabel("Room 1 · Separate beds").check();
+    await form.getByLabel("Room 1 · Rooms with (another party)").fill(madhuriParty.toLowerCase());
+    await form.getByRole("button", { name: "Preview changes" }).click();
+    // Madhuri's party has no rooms yet: a note, not an error.
+    await expect(form.getByTestId("party-room-warning")).toContainText(`${madhuriParty} has no rooms entered yet`);
+    await form.getByRole("button", { name: "Save rooms" }).click();
+    await expect(form.getByRole("status").filter({ hasText: "Saved the rooms" })).toBeVisible();
+    await expect(card.getByTestId("party-room-line")).toHaveText(
+      `Room to be assigned · Sahana · 1 person · needs first floor (one flight up) + separate beds · rooms with ${madhuriParty}`,
+    );
+
+    // Madhuri gets one room: now both are on one "to be assigned" line in the Room list, marked Shared.
+    const mcard = page.locator(`[data-testid="party-group"][data-party="${madhuriParty}"]`);
+    await mcard.getByRole("button", { name: `Edit rooms of ${madhuriParty}` }).click();
+    const mform = mcard.getByTestId("party-rooms-form");
+    await expect(mform).toHaveAttribute("data-hydrated", "true");
+    await mform.getByLabel("Room 1 · Who's in it").fill("Madhuri");
+    await mform.getByLabel("Room 1 · People").fill("1");
+    await mform.getByRole("button", { name: "Preview changes" }).click();
+    await mform.getByRole("button", { name: "Save rooms" }).click();
+    await expect(mform.getByRole("status").filter({ hasText: "Saved the rooms" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Room list" }).click();
+    const line = page.getByTestId("room-list-row").filter({ hasText: `Sahana · ${sahanaParty}` });
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveAttribute("data-shared", "true");
+    await expect(line).toContainText("Room to be assigned · 2 people");
+    await expect(line.getByTestId("room-list-entry")).toHaveCount(2);
+    await expect(line.getByTestId("room-needs")).toHaveText(`Needs first floor (one flight up) + separate beds · rooms with ${madhuriParty}`);
+  });
 });
+
