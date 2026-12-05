@@ -93,7 +93,8 @@
     "floorGround": "Ground floor — no stairs",
     "floorFirst": "First floor — reached by stairs",
     "floorN": "Floor {n} — reached by stairs",
-    "noExtraBed": "No extra bed"
+    "noExtraBed": "No extra bed",
+    "noStay": "You don't have any accommodation registered with us."
   },
   "stay": {
     "checkInLabel": "Check-in",

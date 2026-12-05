@@ -249,7 +249,7 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   partyAdults: "",
   partyKids: "",
   hotelName: "",
-  stayingOnProperty: true,
+  stayingOnProperty: false,
   roomNumber: "",
   roommates: "",
   checkIn: "",

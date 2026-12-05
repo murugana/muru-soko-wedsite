@@ -214,7 +214,10 @@ over their own fields — then everyone else in the party grouped by hotel (own 
 every member who isn't in one (name, hotel, room, dates from their guest record, so a party split across hotels shows
 who is where even without party rooms). The home timeline adds the guest's own **check-in / check-out** (their own
 dates at `site.json` `checkInTime` / `checkOutTime`, IST) as `StayCard`s linking to /accommodation; they are not
-events (never featured, no reminders, no .ics).
+events (never featured, no reminders, no .ics). Not everyone stays at a hotel: a guest with **no stay** (no hotel, not
+staying at the resort, no room — `hasStay()`) gets no check-in / check-out whatever dates are stored, and /accommodation
+says "You don't have any accommodation registered with us." (`ui.json` → `accommodation.noStay`). New guests in the
+admin form start with "Staying at the resort" unticked.
 
 One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
 session or API token), used by the admin "By party" editor and scripts alike:

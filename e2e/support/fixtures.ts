@@ -51,7 +51,7 @@ export interface GuestSpec {
   role?: "guest" | "manager" | "admin";
   /** Invitation keys (content/invitations.json); omitted = none (reception only). */
   invitations?: string[];
-  hotelName?: string;
+  hotelName?: string | null;
   stayingOnProperty?: boolean;
   roomNumber?: string;
   roommates?: string;
@@ -82,7 +82,7 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     phone: g.phone,
     role: g.role ?? "guest",
     invitations: g.invitations ?? [],
-    hotelName: g.hotelName ?? VENUE,
+    hotelName: g.hotelName === undefined ? VENUE : g.hotelName,
     stayingOnProperty: g.stayingOnProperty ?? true,
     roomNumber: g.roomNumber ?? null,
     roommates: g.roommates ?? null,

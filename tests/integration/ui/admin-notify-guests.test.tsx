@@ -125,7 +125,8 @@ describe("GuestForm", () => {
     await user.click(within(invitation).getByRole("checkbox", { name: "Mehendi" }));
     await user.click(within(invitation).getByRole("checkbox", { name: "Wedding + reception" }));
     await user.type(screen.getByLabelText("Hotel"), "Nearby Hotel, ECR");
-    await user.click(screen.getByLabelText("Staying at the resort"));
+    // New guests start "not staying at the resort" (not everyone stays at a hotel).
+    expect(screen.getByLabelText("Staying at the resort")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Add guest" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Added Asha Raman.");
     const [url, init] = fetchMock.mock.calls[0];

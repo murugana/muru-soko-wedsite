@@ -193,6 +193,8 @@ export interface UiCopy {
     floorN: string;
     /** A room-list room without an extra bed. */
     noExtraBed: string;
+    /** /accommodation for a guest with no stay (no hotel, no room). */
+    noStay: string;
   };
 }
 

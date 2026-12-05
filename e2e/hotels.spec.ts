@@ -71,4 +71,23 @@ test.describe("hotels", () => {
     await expect(page.getByTestId("hotel-details")).toContainText("Uthandi");
     await expect(page.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", /google\.com\/maps/);
   });
+
+  test("a guest with no hotel stay: no check-in / check-out on the timeline, and no accommodation registered", async ({ page, makeGuest }) => {
+    // Dates alone (no hotel, no room) don't make a stay.
+    const g = await makeGuest({ firstName: "Rahul", hotelName: null, stayingOnProperty: false, checkIn: "2026-12-09", checkOut: "2026-12-11" });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByTestId("stay-card")).toHaveCount(0);
+    await page.goto("/accommodation");
+    await expect(page.getByTestId("no-stay")).toHaveText("You don't have any accommodation registered with us.");
+    await expect(page.getByTestId("hotel-details")).toHaveCount(0);
+  });
+
+  test("a guest at the resort with dates sees check-in and check-out on the timeline", async ({ page, makeGuest }) => {
+    const g = await makeGuest({ stayingOnProperty: true, checkIn: "2026-12-09", checkOut: "2026-12-11" });
+    await loginViaApi(page, g.lastName, g.last4);
+    await page.goto("/");
+    await expect(page.getByTestId("stay-card")).toHaveCount(2);
+  });
 });
