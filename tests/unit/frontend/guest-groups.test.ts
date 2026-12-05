@@ -24,7 +24,7 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
     partySize: null,
     partyAdults: null,
     partyKids: null,
-    accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+    accommodation: { hotelName: null, stayingOnProperty: true, room: null, checkIn: null, checkOut: null, notes: null },
     arrival: null,
     arrivalSelfArranged: false,
     phone: "+1",
@@ -36,10 +36,11 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
 }
 
 const guests: GuestRecord[] = [
-  g("a", "Ravi", "Ram", { partyName: "The Rams", partySize: 3, arrival: flight, pushSubscriptions: 2 }),
-  g("b", "Sita", "Ram", { partyName: "the  rams", partySize: 3, accommodation: { ...g("x", "", "").accommodation, extraBed: true } }),
-  g("c", "Lata", "Iyer", { partyName: "The Iyers", partySize: 2, arrivalSelfArranged: true }),
-  g("d", "Mani", "Iyer", { partyName: "The Iyers", partySize: 2, pushSubscriptions: 1 }),
+  // Answers are per person: Ravi entered the Rams' flight for Sita too, Lata said the Iyers make their own way.
+  g("a", "Ravi", "Ram", { partyName: "The Rams", partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", pushSubscriptions: 2 }),
+  g("b", "Sita", "Ram", { partyName: "the  rams", partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", needsExtraBed: true }),
+  g("c", "Lata", "Iyer", { partyName: "The Iyers", partyAdults: 2, partyKids: 0, arrivalSelfArranged: true, arrivalBy: "c" }),
+  g("d", "Mani", "Iyer", { partyName: "The Iyers", partyAdults: 2, partyKids: 0, arrivalSelfArranged: true, arrivalBy: "c", pushSubscriptions: 1 }),
   g("e", "Zed", "Zee", { partyName: "The Zees" }),
   g("f", "Solo", "Traveller"),
 ];
@@ -75,11 +76,14 @@ describe("groupByParty", () => {
       ["The Zees", ["e"]],
     ]);
     const rams = groups.find((p) => p.partyName === "The Rams")!;
-    expect(rams).toMatchObject({ declaredSizes: [3], sizeMismatch: true, extraBeds: 1, withDevices: 1 });
-    expect(rams.arrival).toEqual({ status: "flight", text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST (entered by Ravi Ram)" });
+    expect(rams).toMatchObject({ declaredSizes: [3], sizeMismatch: true, withDevices: 1 });
+    expect(rams.arrival).toEqual({ status: "flight", text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST" });
     const iyers = groups.find((p) => p.partyName === "The Iyers")!;
     expect(iyers).toMatchObject({ declaredSizes: [2], sizeMismatch: false, withDevices: 1 });
-    expect(iyers.arrival).toEqual({ status: "self", text: "Arrival: making their own way (set by Lata Iyer)" });
+    expect(iyers.arrival).toEqual({ status: "self", text: "Arrival: making their own way" });
+    // Some members still missing: who.
+    const split = groupByParty([guests[0], { ...guests[1], arrival: null, arrivalBy: null }], TZ)[0];
+    expect(split.arrival).toEqual({ status: "missing", text: "Arrival: 1 of 2 entered — missing Sita" });
     expect(groups.find((p) => p.partyName === "The Zees")!.arrival).toEqual({ status: "missing", text: "Arrival: not entered yet" });
     expect(groups[0]).toMatchObject({ declaredSizes: [], sizeMismatch: false });
   });

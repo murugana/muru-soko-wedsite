@@ -10,8 +10,8 @@ type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** The always-present test accounts (log in with last name + "0000"). Both hold every invitation. */
 export const TEST_ACCOUNTS = [
-  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partySize: 2, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
-  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partySize: 1, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
+  { firstName: "Admin", lastName: "Admin", phone: "+10000000000", role: "admin" as const, partyName: "Admin", partyAdults: 2, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
+  { firstName: "Test", lastName: "Guest", phone: "+10000000000", role: "guest" as const, partyName: "Guest", partyAdults: 1, invitations: ["marriage", "reception", "resort-events", "social-mixer", "mehendi"] },
 ];
 
 /** The test accounts to keep seeding: DISABLE_TEST_ACCOUNTS=true → none; =admin → only the Guest (the Admin test
@@ -23,7 +23,7 @@ export function enabledTestAccounts(flag = process.env.DISABLE_TEST_ACCOUNTS): t
   return TEST_ACCOUNTS;
 }
 
-/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / size and
+/** Insert the test accounts if missing; make sure they keep their role, and fill in their party name / counts and
  *  invitations where still empty (existing rows from before those existed). Other fields — and admin edits — are left
  *  alone. Which accounts: enabledTestAccounts() (DISABLE_TEST_ACCOUNTS).
  *  `guestInvitations` replaces the Guest account's invitations (the e2e server uses it to give the shared Guest a
@@ -42,7 +42,8 @@ export async function ensureTestAccounts(db: AnyDb, opts: { guestInvitations?: s
         phoneLast4: phoneLast4(a.phone)!,
         role: a.role,
         partyName: a.partyName,
-        partySize: a.partySize,
+        partyAdults: a.partyAdults,
+        partyKids: 0,
         invitations: a.role === "guest" && opts.guestInvitations ? opts.guestInvitations : a.invitations,
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
@@ -55,7 +56,8 @@ export async function ensureTestAccounts(db: AnyDb, opts: { guestInvitations?: s
         set: {
           role: a.role,
           partyName: sql`coalesce(${schema.guests.partyName}, excluded.party_name)`,
-          partySize: sql`coalesce(${schema.guests.partySize}, excluded.party_size)`,
+          partyAdults: sql`coalesce(${schema.guests.partyAdults}, excluded.party_adults)`,
+          partyKids: sql`coalesce(${schema.guests.partyKids}, excluded.party_kids)`,
           invitations:
             a.role === "guest" && opts.guestInvitations
               ? sql`excluded.tags`

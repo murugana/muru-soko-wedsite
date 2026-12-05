@@ -91,7 +91,7 @@ export interface UiCopy {
     selfArranged: string;
     selfArrangedUndo: string;
     selfArrangedUndone: string;
-    /** /travel when another party member said the party makes its own way ({name}). */
+    /** /travel when another party member said the guest makes their own way ({name}). */
     partyDoneSelf: string;
     /** Default title / message of the admin's "Remind missing guests" notification. */
     reminderTitle: string;
@@ -100,9 +100,17 @@ export interface UiCopy {
     summaryBy: string;
     summaryByNoDate: string;
     summaryEdit: string;
-    /** Button when another party member answered: open the form to add the guest's own flight. */
+    /** Button when another party member answered for the guest: open the form to change it ("Change mine"). */
     summaryAddOwn: string;
     summaryCancel: string;
+    /** "Who is this for?" checklist of the party on the /travel form: heading, the guest's own label, a member's
+     *  status (not added yet / own way / "added by {name}") and the error when nobody is ticked. */
+    whoFor: string;
+    whoForYou: string;
+    whoForNotYet: string;
+    whoForOwnWay: string;
+    whoForAddedBy: string;
+    whoForPickOne: string;
     /** Admins' "arrival-update" notification (see ArrivalNoticeCopy in src/lib/arrival-summary.ts). */
     adminNoticeTitle: string;
     adminNoticePartyOf: string;

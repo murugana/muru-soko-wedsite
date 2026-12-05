@@ -8,7 +8,6 @@ import { GET as listHotels, POST as createHotel } from "@/app/api/admin/hotels/r
 import { GET as listNotifications } from "@/app/api/admin/notifications/route";
 import { POST as notify } from "@/app/api/admin/notify/route";
 import { POST as arrivalReminder } from "@/app/api/admin/notify/arrival-reminder/route";
-import { GET as getPartyRooms, POST as setPartyRooms } from "@/app/api/admin/parties/rooms/route";
 import { GET as getRooms, POST as setRooms } from "@/app/api/admin/rooms/route";
 import { GET as listTokens } from "@/app/api/admin/tokens/route";
 import { GET as viewAsState, POST as startViewAs, DELETE as stopViewAs } from "@/app/api/admin/view-as/route";
@@ -46,7 +45,6 @@ describe("manager role (sees admin, can't change anything)", () => {
       ["events", listEvents],
       ["hotels", listHotels],
       ["notifications", listNotifications],
-      ["party rooms", getPartyRooms],
       ["rooms", getRooms],
     ] as const) {
       const res = await handler(req("GET", "/api/admin/x", { cookie: manager }));
@@ -78,7 +76,6 @@ describe("manager role (sees admin, can't change anything)", () => {
       ["delete guest", await deleteGuest(req("DELETE", "/x", { cookie: manager }), ctx(managerId))],
       ["create hotel", await createHotel(req("POST", "/x", { cookie: manager, body: { name: "Nope Inn" } }))],
       ["notify", await notify(req("POST", "/x", { cookie: manager, body: { title: "Hi", body: "x", audience: ["all"] } }))],
-      ["party rooms", await setPartyRooms(req("POST", "/x", { cookie: manager, body: { parties: [{ partyName: "Admin", rooms: [] }] } }))],
       ["rooms", await setRooms(req("POST", "/x", { cookie: manager, body: { rooms: [{ label: "99" }] } }))],
       ["tokens", await listTokens(req("GET", "/x", { cookie: manager }))],
       ["view as", await startViewAs(req("POST", "/x", { cookie: manager, body: { guestId: managerId } }))],

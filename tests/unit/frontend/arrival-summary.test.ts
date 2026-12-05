@@ -14,14 +14,16 @@ const TZ = "Asia/Kolkata";
 const COPY = ui.arrival;
 const EK = { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z", updatedAt: "2026-12-02T04:45:00.000Z" };
 const me = { guestId: "me", firstName: "Priya", lastName: "Sharma" };
+const self = { ...me, you: true, kid: false, by: null };
+const res = (r: Omit<ArrivalResponse, "members">): ArrivalResponse => ({ ...r, members: [{ ...self, arrival: r.arrival, selfArranged: r.selfArranged }] });
 
 describe("arrivalSummary", () => {
   it("is null while nothing is entered (→ the empty form)", () => {
-    expect(arrivalSummary({ arrival: null, selfArranged: false, party: { partyName: null, filled: false, filledBy: null } }, TZ, COPY)).toBeNull();
+    expect(arrivalSummary(res({ arrival: null, selfArranged: false, party: { partyName: null, filled: false, filledBy: null } }), TZ, COPY)).toBeNull();
   });
 
   it("the guest's own flight: flight + landing time in IST, added by whom and when", () => {
-    const data: ArrivalResponse = { arrival: EK, selfArranged: false, party: { partyName: "S", filled: true, filledBy: { ...me, arrival: EK, selfArranged: false, updatedAt: EK.updatedAt } } };
+    const data = res({ arrival: EK, selfArranged: false, party: { partyName: "S", filled: true, filledBy: { ...me, arrival: EK, selfArranged: false, updatedAt: EK.updatedAt } } });
     expect(arrivalSummary(data, TZ, COPY)).toEqual({
       by: "you",
       kind: "flight",
@@ -32,18 +34,18 @@ describe("arrivalSummary", () => {
 
   it("without a saved time the byline has just the name", () => {
     const a = { ...EK, updatedAt: null };
-    const data: ArrivalResponse = { arrival: a, selfArranged: false, party: { partyName: null, filled: true, filledBy: { ...me, arrival: a, selfArranged: false } } };
+    const data = res({ arrival: a, selfArranged: false, party: { partyName: null, filled: true, filledBy: { ...me, arrival: a, selfArranged: false } } });
     expect(arrivalSummary(data, TZ, COPY)?.byline).toBe("Added by Priya Sharma");
   });
 
-  it("own way (own answer) and answers by another party member", () => {
-    const own: ArrivalResponse = { arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: { ...me, arrival: null, selfArranged: true, updatedAt: EK.updatedAt } } };
+  it("own way (own answer), and an answer another party member gave for the guest", () => {
+    const own = res({ arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: { ...me, arrival: null, selfArranged: true, updatedAt: EK.updatedAt } } });
     expect(arrivalSummary(own, TZ, COPY)).toEqual({ by: "you", kind: "self", text: COPY.selfArranged, byline: "Added by Priya Sharma · Wed, Dec 2, 10:15 AM IST" });
     const other = { guestId: "g2", firstName: "Ravi", lastName: "Sharma" };
-    const byFlight: ArrivalResponse = { arrival: null, selfArranged: false, party: { partyName: "S", filled: true, filledBy: { ...other, arrival: EK, selfArranged: false } } };
-    expect(arrivalSummary(byFlight, TZ, COPY)).toEqual({ by: "party", kind: "flight", text: "Ravi Sharma has already added your party's arrival: EK 544 · Tue, Dec 8, 3:35 AM IST.", byline: null });
-    const bySelf: ArrivalResponse = { arrival: null, selfArranged: false, party: { partyName: "S", filled: true, filledBy: { ...other, arrival: null, selfArranged: true } } };
-    expect(arrivalSummary(bySelf, TZ, COPY)).toMatchObject({ by: "party", kind: "self", text: "Ravi Sharma told us your party will make its own way to the venue." });
+    const byFlight = res({ arrival: EK, selfArranged: false, party: { partyName: "S", filled: true, filledBy: { ...other, arrival: EK, selfArranged: false } } });
+    expect(arrivalSummary(byFlight, TZ, COPY)).toEqual({ by: "party", kind: "flight", text: "Ravi Sharma added your arrival: EK 544 · Tue, Dec 8, 3:35 AM IST.", byline: null });
+    const bySelf = res({ arrival: null, selfArranged: true, party: { partyName: "S", filled: true, filledBy: { ...other, arrival: null, selfArranged: true } } });
+    expect(arrivalSummary(bySelf, TZ, COPY)).toMatchObject({ by: "party", kind: "self", text: "Ravi Sharma told us you'll make your own way to the venue." });
   });
 
   it("formats saved times in the wedding zone", () => {

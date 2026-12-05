@@ -27,22 +27,19 @@ describe("party adults / kids (guest upsert procedure)", () => {
     admin = await loginAs("Admin");
   });
 
-  it("existing guests keep their party size with an unknown split", async () => {
-    expect(counts(await find("Admin"))).toEqual({ partySize: 2, partyAdults: null, partyKids: null });
+  it("seeded guests have their party's adults / kids; the size is their sum", async () => {
+    expect(counts(await find("Admin"))).toEqual({ partySize: 2, partyAdults: 2, partyKids: 0 });
   });
 
-  it("dry run reports adults, kids and the computed total, and writes nothing", async () => {
+  it("dry run reports adults and kids, and writes nothing", async () => {
     const before = await snapshot();
     const { status, body } = await call({ dryRun: true, guests: [{ firstName: "Meera", lastName: "Kids", phone: "+91 90000 10001", partyAdults: 2, partyKids: 2 }] });
     expect(status).toBe(200);
-    expect(body.results[0]).toMatchObject({
-      action: "create",
-      changes: { partySize: { from: null, to: 4 }, partyAdults: { from: null, to: 2 }, partyKids: { from: null, to: 2 } },
-    });
+    expect(body.results[0]).toMatchObject({ action: "create", changes: { partyAdults: { from: null, to: 2 }, partyKids: { from: null, to: 2 } } });
     expect(await snapshot()).toEqual(before);
   });
 
-  it("sets partySize = adults + kids (kids default 0) and shows them to the guest", async () => {
+  it("sets adults + kids (kids default 0) and shows them to the guest", async () => {
     expect((await call({ guests: [{ firstName: "Meera", lastName: "Kids", phone: "+91 90000 10001", partyName: "The Kids family", partyAdults: 2, partyKids: 2 }] })).status).toBe(200);
     expect(counts(await find("Kids"))).toEqual({ partySize: 4, partyAdults: 2, partyKids: 2 });
     const profile = await (await me(req("GET", "/api/me", { cookie: await loginAs("Kids", "0001") }))).json();
@@ -52,29 +49,29 @@ describe("party adults / kids (guest upsert procedure)", () => {
     expect(counts(await find("Adults"))).toEqual({ partySize: 3, partyAdults: 3, partyKids: 0 });
   });
 
-  it("an omitted side keeps its stored value; the diff shows the new total", async () => {
+  it("an omitted side keeps its stored value", async () => {
     const { body } = await call({ dryRun: true, guests: [{ lastName: "Kids", phone: "0001", partyKids: 3 }] });
-    expect(body.results[0]).toMatchObject({ action: "update", changes: { partyKids: { from: 2, to: 3 }, partySize: { from: 4, to: 5 } } });
+    expect(body.results[0]).toMatchObject({ action: "update", changes: { partyKids: { from: 2, to: 3 } } });
     expect(body.results[0].changes).not.toHaveProperty("partyAdults");
     await call({ guests: [{ lastName: "Kids", phone: "0001", partyKids: 3 }] });
     expect(counts(await find("Kids"))).toEqual({ partySize: 5, partyAdults: 2, partyKids: 3 });
     // Same values again → unchanged.
-    expect((await call({ guests: [{ lastName: "Kids", phone: "0001", partyAdults: 2, partyKids: 3, partySize: 5 }] })).body.results[0].action).toBe("unchanged");
+    expect((await call({ guests: [{ lastName: "Kids", phone: "0001", partyAdults: 2, partyKids: 3 }] })).body.results[0].action).toBe("unchanged");
   });
 
-  it("partySize that doesn't equal adults + kids is an error on partySize; nothing is saved", async () => {
+  it("invalid counts are errors; nothing is saved; partySize is no longer a parameter", async () => {
     const before = await snapshot();
     const { status, body } = await call({
       guests: [
-        { firstName: "Ok", lastName: "Fine", phone: "+91 90000 10003", partySize: 2 },
-        { lastName: "Kids", phone: "0001", partyAdults: 2, partyKids: 2, partySize: 5 },
+        { firstName: "Ok", lastName: "Fine", phone: "+91 90000 10003", partyAdults: 2 },
+        { lastName: "Kids", phone: "0001", partySize: 5 },
       ],
     });
     expect(status).toBe(400);
-    expect(body.results[1]).toMatchObject({ action: "error", errors: { partySize: "Party size must equal adults + kids" } });
+    expect(body.results[1]).toMatchObject({ action: "error", errors: { partySize: expect.stringMatching(/Unknown field/) } });
     expect(await snapshot()).toEqual(before);
     // Kids alone for a guest whose adults are unknown, and an empty party.
-    const r = await call({ dryRun: true, guests: [{ lastName: "Admin", phone: "0000", partyKids: 1 }, { lastName: "Kids", phone: "0001", partyAdults: 0, partyKids: 0 }] });
+    const r = await call({ dryRun: true, guests: [{ firstName: "No", lastName: "Counts", phone: "+91 90000 10009", partyKids: 1 }, { lastName: "Kids", phone: "0001", partyAdults: 0, partyKids: 0 }] });
     expect(r.body.results[0].errors).toHaveProperty("partyAdults");
     expect(r.body.results[1].errors?.partyAdults).toMatch(/at least 1/);
     // Type / range errors come from the schema.
@@ -82,24 +79,11 @@ describe("party adults / kids (guest upsert procedure)", () => {
     expect(bad.body.results[0].errors).toEqual({ partyAdults: "Number of adults can't be negative", partyKids: "Number of kids (partyKids) must be a whole number" });
   });
 
-  it("partySize alone keeps a matching split and clears one that no longer adds up", async () => {
-    expect((await call({ guests: [{ lastName: "Kids", phone: "0001", partySize: 5 }] })).body.results[0].action).toBe("unchanged");
-    const { body } = await call({ guests: [{ lastName: "Kids", phone: "0001", partySize: 6 }] });
-    expect(body.results[0].changes).toEqual({
-      partySize: { from: 5, to: 6 },
-      partyAdults: { from: 2, to: null },
-      partyKids: { from: 3, to: null },
-    });
-    expect(counts(await find("Kids"))).toEqual({ partySize: 6, partyAdults: null, partyKids: null });
-  });
-
-  it("null clears the split and keeps the total; partySize null clears everything", async () => {
+  it("null clears both", async () => {
     await call({ guests: [{ lastName: "Kids", phone: "0001", partyAdults: 4, partyKids: 2 }] });
     expect(counts(await find("Kids"))).toEqual({ partySize: 6, partyAdults: 4, partyKids: 2 });
     await call({ guests: [{ lastName: "Kids", phone: "0001", partyAdults: null, partyKids: null }] });
-    expect(counts(await find("Kids"))).toEqual({ partySize: 6, partyAdults: null, partyKids: null });
-    await call({ guests: [{ lastName: "Adults", phone: "0002", partySize: null }] });
-    expect(counts(await find("Adults"))).toEqual({ partySize: null, partyAdults: null, partyKids: null });
+    expect(counts(await find("Kids"))).toEqual({ partySize: null, partyAdults: null, partyKids: null });
   });
 
   it("writes bump the guests data version (cached lists refresh)", async () => {
@@ -116,8 +100,7 @@ describe("party adults / kids (guest upsert procedure)", () => {
     expect(counts(guest)).toEqual({ partySize: 3, partyAdults: 1, partyKids: 2 });
     const upd = await patch(req("PATCH", "/x", { cookie: admin, body: { partyKids: 0 } }), ctx(guest.id));
     expect(counts((await upd.json()).guest)).toEqual({ partySize: 1, partyAdults: 1, partyKids: 0 });
-    const bad = await patch(req("PATCH", "/x", { cookie: admin, body: { partyAdults: 2, partySize: 3 } }), ctx(guest.id));
+    const bad = await patch(req("PATCH", "/x", { cookie: admin, body: { partyAdults: 0, partyKids: 0 } }), ctx(guest.id));
     expect(bad.status).toBe(400);
-    expect((await bad.json()).issues).toEqual({ partySize: "Party size must equal adults + kids" });
   });
 });

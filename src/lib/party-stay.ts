@@ -1,26 +1,29 @@
 /**
  * A guest's own stay and their party's stay (pure; used by /accommodation and the home timeline).
  *
- * - **Own stay** ("prime"): the guest's hotel, room and dates. When the party has rooms (party rooms) and one of them
- *   is the guest's (`ownRoomIndex`: same room number, else the only room naming their full name, then first name), that room's
- *   number, hotel and dates win over the guest's own fields; empty room fields fall back to the guest's.
- * - **Party stay**: everyone else in the party, grouped by hotel (the guest's own hotel first). Each party room is an
- *   entry (its occupants text says who is in it); party members who aren't in any party room are entries of their
- *   own (name, hotel, room number and dates from their guest record) — so a party split across hotels shows who is
- *   where even before the couple enters party rooms.
+ * Everything comes from one fact per guest: the room-list room they sleep in (`accommodation.room`).
+ * - **Own stay** ("prime"): the room's hotel (the wedding resort when the room has none), the hotel's room number and
+ *   floor; with no room yet, the guest's own hotel. Dates are the guest's own.
+ * - **Sharing with**: the other guests in the guest's room.
+ * - **Party stay**: the party grouped by hotel (the guest's own hotel first): each room a party member is in (who of
+ *   the party is in it, and anyone else sharing it), then every member without a room yet (name, hotel, dates).
  */
-import { ownRoomIndex } from "./party-rooms";
+import { partyKey } from "./arrival";
+import { fullName } from "./room-needs";
+import { findRoom, roomHotel } from "./rooms";
 import { zonedLocalToUtcIso } from "./time";
-import type { PartyRoom } from "./types";
+import type { Room } from "./types";
 
 export interface StayGuest {
   id: string;
   firstName: string;
   lastName: string;
+  partyName?: string | null;
+  kid?: boolean;
   accommodation: {
     hotelName: string | null;
     stayingOnProperty: boolean;
-    roomNumber: string | null;
+    room: string | null;
     checkIn: string | null;
     checkOut: string | null;
   };
@@ -28,20 +31,38 @@ export interface StayGuest {
 
 export interface OwnStay {
   hotel: string | null;
+  /** The hotel's room number (once the hotel assigns it). */
   roomNumber: string | null;
+  /** The room-list room the guest is in; null = not roomed yet. */
+  room: Room | null;
   checkIn: string | null;
   checkOut: string | null;
-  /** Index of the guest's own party room, or -1. */
-  roomIndex: number;
 }
 
-export type PartyStayEntry<R> =
-  | { kind: "room"; index: number; room: R; own: boolean }
-  | { kind: "member"; guestId: string; name: string; roomNumber: string | null; checkIn: string | null; checkOut: string | null };
+/** Someone else in a room: their name, and their party when it isn't just their own name. */
+export interface RoomMate {
+  name: string;
+  partyName: string | null;
+}
 
-export interface PartyStayGroup<R> {
+export type PartyStayEntry =
+  | {
+      kind: "room";
+      room: Room;
+      own: boolean;
+      /** The party's members in the room ("Ram Jagadeeswaran, Divya Padmanabhan, Indira Ram"). */
+      occupants: string;
+      /** Guests of other parties in the room. */
+      others: RoomMate[];
+      /** Everyone in the room. */
+      adults: number;
+      kids: number;
+    }
+  | { kind: "member"; guestId: string; name: string; checkIn: string | null; checkOut: string | null };
+
+export interface PartyStayGroup {
   hotel: string;
-  entries: PartyStayEntry<R>[];
+  entries: PartyStayEntry[];
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
@@ -51,52 +72,82 @@ export function guestHotel(g: StayGuest, resortName: string): string | null {
   return g.accommodation.hotelName?.trim() || (g.accommodation.stayingOnProperty ? resortName : null);
 }
 
-export function ownStay<R extends Pick<PartyRoom, "roomNumber" | "occupants" | "hotelName" | "checkIn" | "checkOut">>(
-  me: StayGuest,
-  rooms: readonly R[],
-  resortName: string,
-): OwnStay {
+/** `resortHotel`: how the wedding resort is named (resortHotelName in src/lib/rooms.ts). */
+export function ownStay(me: StayGuest, rooms: readonly Room[], resortHotel: string): OwnStay {
   const a = me.accommodation;
-  const i = rooms.length ? ownRoomIndex(rooms, me) : -1;
-  const r = i >= 0 ? rooms[i] : null;
+  const room = findRoom(rooms, a.room);
   return {
-    hotel: r?.hotelName?.trim() || guestHotel(me, resortName),
-    roomNumber: r?.roomNumber || a.roomNumber,
-    checkIn: r?.checkIn || a.checkIn,
-    checkOut: r?.checkOut || a.checkOut,
-    roomIndex: i,
+    hotel: room ? roomHotel(room, resortHotel) : guestHotel(me, resortHotel),
+    roomNumber: room?.roomNumber ?? null,
+    room,
+    checkIn: a.checkIn,
+    checkOut: a.checkOut,
   };
 }
 
-/** Whether the guest has a stay of their own: a hotel (or the resort), a room number, or a room in the party's rooms. */
+/** Whether the guest has a stay of their own: a hotel (or the resort) or a room. */
 export function hasStay(own: OwnStay): boolean {
-  return Boolean(own.hotel || own.roomNumber || own.roomIndex >= 0);
+  return Boolean(own.hotel || own.roomNumber || own.room);
 }
 
-export function partyStay<R extends Pick<PartyRoom, "roomNumber" | "occupants" | "hotelName">>(
-  me: StayGuest,
-  rooms: readonly R[],
-  members: readonly StayGuest[],
-  resortName: string,
-): PartyStayGroup<R>[] {
-  const mine = ownStay(me, rooms as readonly (R & Pick<PartyRoom, "checkIn" | "checkOut">)[], resortName);
+const mate = (g: StayGuest): RoomMate => ({ name: fullName(g), partyName: g.partyName && !same(g.partyName, fullName(g)) ? g.partyName.trim() : null });
+
+/** The other guests in the guest's room (any party), in name order. */
+export function roomMates(me: StayGuest, everyone: readonly StayGuest[]): RoomMate[] {
+  if (!me.accommodation.room) return [];
+  return everyone
+    .filter((g) => g.id !== me.id && same(g.accommodation.room, me.accommodation.room))
+    .map(mate)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "Madhuri Popuri; Karthik Iyer (The Iyers)". */
+export function mateText(mates: readonly RoomMate[]): string {
+  return mates.map((m) => (m.partyName ? `${m.name} (${m.partyName})` : m.name)).join("; ");
+}
+
+/**
+ * The party grouped by hotel: `members` = the guest's party (the guest included, or just the guest without a party);
+ * `everyone` = all guests (to see who else shares a party member's room). Only names and rooms are used.
+ */
+export function partyStay(me: StayGuest, members: readonly StayGuest[], everyone: readonly StayGuest[], rooms: readonly Room[], resortHotel: string): PartyStayGroup[] {
+  const mine = ownStay(me, rooms, resortHotel);
   const partyHotel = mine.hotel ?? "";
-  const groups: PartyStayGroup<R>[] = [];
+  const key = partyKey(me.partyName);
+  const inParty = (g: StayGuest) => g.id === me.id || (!!key && partyKey(g.partyName) === key);
+  const groups: PartyStayGroup[] = [];
   const groupFor = (hotel: string) => {
     let g = groups.find((x) => same(x.hotel, hotel));
     if (!g) groups.push((g = { hotel, entries: [] }));
     return g;
   };
   groupFor(partyHotel); // the guest's own hotel first
-  rooms.forEach((room, index) => groupFor(room.hotelName?.trim() || partyHotel).entries.push({ kind: "room", index, room, own: index === mine.roomIndex }));
-  for (const m of members) {
-    if (m.id === me.id) continue;
-    if (rooms.length && ownRoomIndex(rooms, m) >= 0) continue; // already shown in their room
-    groupFor(guestHotel(m, resortName) ?? partyHotel).entries.push({
+  const party = [me, ...members.filter((m) => m.id !== me.id)];
+  const ids = new Set(party.map((g) => g.id));
+  const pool = [...party, ...everyone.filter((g) => !ids.has(g.id))];
+  const seen = new Set<string>();
+  for (const m of party) {
+    const room = findRoom(rooms, m.accommodation.room);
+    if (!room || seen.has(room.label)) continue;
+    seen.add(room.label);
+    const inRoom = pool.filter((g) => same(g.accommodation.room, room.label));
+    const kids = inRoom.filter((g) => g.kid).length;
+    groupFor(roomHotel(room, resortHotel)).entries.push({
+      kind: "room",
+      room,
+      own: same(me.accommodation.room, room.label),
+      occupants: party.filter((g) => same(g.accommodation.room, room.label)).map(fullName).join(", "),
+      others: inRoom.filter((g) => !inParty(g)).map(mate),
+      adults: inRoom.length - kids,
+      kids,
+    });
+  }
+  for (const m of party) {
+    if (m.id === me.id || findRoom(rooms, m.accommodation.room)) continue;
+    groupFor(guestHotel(m, resortHotel) ?? partyHotel).entries.push({
       kind: "member",
       guestId: m.id,
-      name: `${m.firstName} ${m.lastName}`.trim(),
-      roomNumber: m.accommodation.roomNumber,
+      name: fullName(m),
       checkIn: m.accommodation.checkIn,
       checkOut: m.accommodation.checkOut,
     });

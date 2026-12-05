@@ -104,7 +104,7 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                     <td className="py-2 pr-3 font-medium">{r.name}</td>
                     {view === "arrival" ? <ArrivalCell row={r} text={r.arrivalShort} /> : null}
                     {view !== "room" ? (
-                      <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">{r.partyRoomsNote ?? "Not assigned"}</span>}</td>
+                      <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">Not assigned</span>}</td>
                     ) : null}
                     <td className="py-2 pr-3">{r.shared ? <span title={r.sharedWith ?? undefined}>Shared · {r.sharedWith}</span> : "No"}</td>
                     <td className="py-2 pr-3">{yesNo(r.extraBed)}</td>

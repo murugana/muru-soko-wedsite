@@ -1,3 +1,5 @@
+import { arrivalStateOf, sameArrivalState } from "@/lib/arrival-summary";
+import type { ArrivalResponse } from "@/lib/types";
 import { getArrivalResponse, setArrival } from "@/server/arrival";
 import { notifyAdminsOfArrivalChange } from "@/server/arrival-notify";
 import { requireGuest } from "@/server/auth";
@@ -15,9 +17,10 @@ export const GET = handle(async (req: Request) => {
 });
 
 /**
- * `{ flightNumber, arrivalAt }` (UTC ISO), or both null to clear, or `{ selfArranged }` → ArrivalResponse.
- * When the guest's own answer really changed, every admin is notified ("arrival-update") after the save; a failure
- * there is logged and never fails the guest's save.
+ * `{ flightNumber, arrivalAt }` (UTC ISO), or both null to clear, or `{ selfArranged }`, with `applyTo` (who in the
+ * party it is for) → ArrivalResponse. When an answer really changed, every admin is notified ("arrival-update") after
+ * the save — about the guest, or the first other person when the guest's own answer didn't change; a failure there is
+ * logged and never fails the guest's save.
  */
 export const PUT = handle(async (req: Request) => {
   const guest = await requireGuest(req);
@@ -25,12 +28,18 @@ export const PUT = handle(async (req: Request) => {
   const parsed = await parseBody(req, arrivalSchema);
   if (!parsed.ok) return parsed.response;
   const before = await getArrivalResponse(guest.id);
-  const data = await setArrival(guest.id, parsed.data);
-  if (!data) return errorResponse(401, "Please log in");
+  const saved = await setArrival(guest.id, parsed.data);
+  if (!saved) return errorResponse(401, "Please log in");
+  const data = saved.response;
   if (before) {
-    await notifyAdminsOfArrivalChange(guest.id, before, data).catch((err) =>
-      console.error("[arrival-update] admin notification failed:", (err as Error)?.message ?? err),
-    );
+    const stateOf = (r: ArrivalResponse, id: string) => r.members.find((m) => m.guestId === id) ?? { arrival: null, selfArranged: false };
+    const changed = saved.changed.filter((id) => !sameArrivalState(arrivalStateOf(stateOf(before, id)), arrivalStateOf(stateOf(data, id))));
+    const who = changed.includes(guest.id) ? guest.id : changed[0];
+    if (who) {
+      await notifyAdminsOfArrivalChange(who, stateOf(before, who), stateOf(data, who)).catch((err) =>
+        console.error("[arrival-update] admin notification failed:", (err as Error)?.message ?? err),
+      );
+    }
   }
   return json(data);
 });

@@ -40,13 +40,13 @@ describe("admin guests API", () => {
           lastName: "Soko-Smith",
           phone: "+1 (206) 555-7777",
           invitations: ["Mehendi"],
-          accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "300", checkIn: "2026-12-08" },
+          accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, notes: "300", checkIn: "2026-12-08" },
         },
       }),
     );
     expect(res.status).toBe(201);
     const { guest: g } = await res.json();
-    expect(g).toMatchObject({ role: "guest", invitations: ["mehendi"], accommodation: { roomNumber: "300", checkOut: null } });
+    expect(g).toMatchObject({ role: "guest", invitations: ["mehendi"], accommodation: { notes: "300", checkOut: null } });
 
     const dup = await create(req("POST", "/x", { cookie: admin, body: { firstName: "X", lastName: "sokosmith", phone: "7777" } }));
     expect(dup.status).toBe(409);
@@ -58,8 +58,8 @@ describe("admin guests API", () => {
     const cookie = await loginAs("soko smith", "7777");
     expect((await me(req("GET", "/x", { cookie }))).status).toBe(200);
 
-    const upd = await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { roomNumber: "301" } } }), ctx(g.id));
-    expect((await upd.json()).guest.accommodation).toMatchObject({ roomNumber: "301", hotelName: "Fortune Beach Resort, ECR Chennai" });
+    const upd = await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { notes: "301" } } }), ctx(g.id));
+    expect((await upd.json()).guest.accommodation).toMatchObject({ notes: "301", hotelName: "Fortune Beach Resort, ECR Chennai" });
 
     expect((await del(req("DELETE", "/x", { cookie: admin }), ctx(g.id))).status).toBe(204);
     expect((await me(req("GET", "/x", { cookie }))).status).toBe(401);
@@ -73,11 +73,11 @@ describe("admin guests API", () => {
   });
 
   it("PATCH changes only the fields sent; a login change signs the guest out; a taken login is 409", async () => {
-    const res = await create(req("POST", "/x", { cookie: admin, body: { firstName: "Lena", lastName: "Patch", phone: "+1 206 555 4141", invitations: ["marriage"], accommodation: { roomNumber: "9" } } }));
+    const res = await create(req("POST", "/x", { cookie: admin, body: { firstName: "Lena", lastName: "Patch", phone: "+1 206 555 4141", invitations: ["marriage"], accommodation: { notes: "9" } } }));
     const { guest: g } = await res.json();
     const cookie = await loginAs("Patch", "4141");
-    const upd = await (await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { roommates: "Ola" } } }), ctx(g.id))).json();
-    expect(upd.guest).toMatchObject({ invitations: ["marriage"], accommodation: { roomNumber: "9", roommates: "Ola" } });
+    const upd = await (await patch(req("PATCH", "/x", { cookie: admin, body: { accommodation: { checkIn: "2026-12-09" } } }), ctx(g.id))).json();
+    expect(upd.guest).toMatchObject({ invitations: ["marriage"], accommodation: { notes: "9", checkIn: "2026-12-09" } });
     expect((await me(req("GET", "/x", { cookie }))).status).toBe(200); // not a login change
 
     const moved = await patch(req("PATCH", "/x", { cookie: admin, body: { lastName: "Patched" } }), ctx(g.id));

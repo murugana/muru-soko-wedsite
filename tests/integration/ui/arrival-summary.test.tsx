@@ -23,6 +23,7 @@ const flight = (flightNumber: string, arrivalAt: string, updatedAt: string | nul
     filled: true,
     filledBy: { guestId: "me", firstName: "Priya", lastName: "Sharma", arrival: { flightNumber, arrivalAt, updatedAt }, selfArranged: false, updatedAt },
   },
+  members: [{ guestId: "me", firstName: "Priya", lastName: "Sharma", you: true, kid: false, arrival: { flightNumber, arrivalAt, updatedAt }, selfArranged: false, by: null }],
 });
 // EK 544 lands Tue 8 Dec 3:35 AM IST; saved Wed 2 Dec 10:15 AM IST.
 const SAVED = flight("EK 544", "2026-12-07T22:05:00.000Z", "2026-12-02T04:45:00.000Z");
@@ -114,6 +115,7 @@ describe("ArrivalForm summary", () => {
       arrival: null,
       selfArranged: true,
       party: { partyName: null, filled: true, filledBy: { guestId: "me", firstName: "Priya", lastName: "Sharma", arrival: null, selfArranged: true, updatedAt: "2026-12-02T04:45:00.000Z" } },
+      members: [{ guestId: "me", firstName: "Priya", lastName: "Sharma", you: true, kid: false, arrival: null, selfArranged: true, by: null }],
     };
     fetchMock.mockResolvedValueOnce(json(own));
     const user = userEvent.setup();

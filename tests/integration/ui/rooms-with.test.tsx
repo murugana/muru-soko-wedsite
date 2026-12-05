@@ -30,7 +30,7 @@ const guest = (over: Partial<GuestRecord> = {}): GuestRecord => ({
   partySize: 4,
   partyAdults: 2,
   partyKids: 2,
-  accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+  accommodation: { hotelName: null, stayingOnProperty: true, room: null, checkIn: null, checkOut: null, notes: null },
   arrival: null,
   arrivalSelfArranged: false,
   phone: "+919840012345",

@@ -102,7 +102,7 @@ describe("buildGuestPayload", () => {
       phone: "+91 98400 12345",
       invitations: ["mehendi", "Marriage", "family"],
       hotelName: "Fortune Beach Resort, ECR Chennai",
-      roomNumber: "101",
+      room: "1",
       checkIn: "2026-12-08",
       stayingOnProperty: true,
     });
@@ -113,21 +113,19 @@ describe("buildGuestPayload", () => {
       role: "guest",
       invitations: ["marriage", "mehendi"], // list order; unknown keys can't be ticked
       partyName: null,
-      partySize: null,
       partyAdults: null,
       partyKids: null,
       kid: false,
       floorNeed: null,
       separateBeds: false,
+      needsExtraBed: false,
       roomsWith: [],
       accommodation: {
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
-        roomNumber: "101",
-        roommates: null,
+        room: "1",
         checkIn: "2026-12-08",
         checkOut: null,
-        extraBed: false,
         notes: null,
       },
     });

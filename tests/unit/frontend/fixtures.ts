@@ -40,11 +40,9 @@ export function makeGuest(over: Partial<GuestProfile> = {}, stayingOnProperty = 
     accommodation: {
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty,
-      roomNumber: "214",
-      roommates: null,
+      room: null,
       checkIn: "2026-12-08",
       checkOut: "2026-12-11",
-      extraBed: false,
       notes: null,
     },
     arrival: null,

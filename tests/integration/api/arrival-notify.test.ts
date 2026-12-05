@@ -60,7 +60,7 @@ describe("arrival-update notifications to admins", () => {
         body: {
           guests: [
             { firstName: "Asha", lastName: "Boss", phone: "+91 90000 77777", role: "admin" },
-            { firstName: "Priya", lastName: "Sharma", phone: "+91 90000 11111", partyName: "The Sharma family", partySize: 4 },
+            { firstName: "Priya", lastName: "Sharma", phone: "+91 90000 11111", partyName: "The Sharma family", partyAdults: 4 },
             { firstName: "Solo", lastName: "Traveller", phone: "+91 90000 55555" },
             { firstName: "Olga", lastName: "Other", phone: "+91 90000 66666" },
           ],

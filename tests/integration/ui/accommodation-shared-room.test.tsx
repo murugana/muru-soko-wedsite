@@ -1,39 +1,44 @@
 /**
- * The real /accommodation page (server component, content/ files) with the guest session and party-room reads mocked:
- * a room shared with another party says "Sharing with <their occupants> (<their party>)" inside that room's card, and
- * only there.
+ * The real /accommodation page (server component, content/ files) with the guest session, room list and guest list
+ * mocked: the guest's room comes from the room list; "Sharing with" lists the other guests in it (any party), and a
+ * room card names guests of other parties in that room — only there.
  */
 import { render, screen, within } from "@testing-library/react";
 import AccommodationPage from "@/app/(app)/accommodation/page";
-import type { GuestProfile, PartyRoom, RoomShare } from "@/lib/types";
+import type { GuestProfile, Room } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
-const state = vi.hoisted(() => ({ rooms: [] as unknown[], shares: [] as unknown[][] }));
+type G = { id: string; firstName: string; lastName: string; partyName: string | null; kid?: boolean; accommodation: { hotelName: string | null; stayingOnProperty: boolean; room: string | null; checkIn: string | null; checkOut: string | null } };
+const state = vi.hoisted(() => ({ rooms: [] as unknown[], guests: [] as unknown[] }));
 
-vi.mock("@/lib/session", () => ({
-  requireGuest: async (): Promise<GuestProfile> => ({
-    id: "g1",
-    firstName: "Swaminathan",
-    lastName: "Iyer",
-    role: "guest",
-    invitations: [],
-    partyName: "Swaminathan family",
-    partySize: 3,
-    partyAdults: null,
-    partyKids: null,
-    arrival: null,
-    arrivalSelfArranged: false,
-    accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
-  }),
-}));
-vi.mock("@/server/rooms", () => ({ listRooms: async () => [], inventoryByLabel: () => ({}) }));
-vi.mock("@/server/party-rooms", () => ({
-  getPartyRooms: async () => state.rooms,
-  getRoomShares: async () => state.shares,
-}));
+const me: GuestProfile = {
+  id: "g1",
+  firstName: "Swaminathan",
+  lastName: "Iyer",
+  role: "guest",
+  invitations: [],
+  partyName: "Swaminathan family",
+  partySize: 3,
+  partyAdults: 3,
+  partyKids: 0,
+  arrival: null,
+  arrivalSelfArranged: false,
+  accommodation: { hotelName: null, stayingOnProperty: true, room: "2", checkIn: null, checkOut: null, notes: null },
+};
+vi.mock("@/lib/session", () => ({ requireGuest: async () => me }));
+vi.mock("@/server/rooms", () => ({ listRooms: async () => state.rooms }));
+vi.mock("@/server/services", () => ({ listHotels: async () => [], listGuests: async () => state.guests }));
 
-const room = (over: Partial<PartyRoom>): PartyRoom => ({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null, ...over });
-const share = (over: Partial<RoomShare>): RoomShare => ({ partyKey: "the karthiks", partyName: "The Karthiks", roomIndex: 0, occupants: null, people: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const guest = (id: string, firstName: string, lastName: string, partyName: string | null, roomLabel: string | null): G => ({
+  id,
+  firstName,
+  lastName,
+  partyName,
+  accommodation: { hotelName: null, stayingOnProperty: true, room: roomLabel, checkIn: null, checkOut: null },
+});
+const self = guest("g1", "Swaminathan", "Iyer", "Swaminathan family", "2");
+const parent = guest("g2", "Lakshmi", "Iyer", "Swaminathan family", "1");
 
 async function renderPage() {
   render(await AccommodationPage());
@@ -41,28 +46,27 @@ async function renderPage() {
 }
 
 describe("/accommodation: shared rooms", () => {
-  it("each room card says who from another party shares it (only that room)", async () => {
-    state.rooms = [room({ roomNumber: "212", occupants: "Parents", people: 2 }), room({ roomNumber: "214", occupants: "Swaminathan", people: 1 })];
-    state.shares = [[], [share({ occupants: "Karthik", people: 1 })]];
-    const [parents, own] = await renderPage();
+  it("the guest's room card says who from another party shares it (only that room)", async () => {
+    state.rooms = [room("1", { roomNumber: "212" }), room("2", { roomNumber: "214" })];
+    state.guests = [self, parent, guest("k1", "Karthik", "Raman", "The Karthiks", "2")];
+    const [own, parents] = await renderPage();
     expect(own).toHaveAttribute("data-own", "true");
-    expect(within(own).getByTestId("room-shared")).toHaveTextContent("Sharing with Karthik (The Karthiks)");
+    expect(within(own).getByTestId("room-shared")).toHaveTextContent("Sharing with Karthik Raman (The Karthiks)");
     expect(uiJson.accommodation.sharingWith).toBe("Sharing with {who}");
     expect(within(parents).queryByTestId("room-shared")).toBeNull();
-    // Only the occupants + party name of the other entry: never its people count or other details.
-    expect(own.textContent).toBe("Room 214Your roomSwaminathanSharing with Karthik (The Karthiks)1 person");
+    expect(parents).toHaveAttribute("data-room-number", "212");
   });
 
-  it("several other parties are listed; an entry without occupants shows its party name", async () => {
-    state.rooms = [room({ roomNumber: "214", occupants: "Swaminathan" })];
-    state.shares = [[share({ occupants: "Karthik" }), share({ partyKey: "the iyers", partyName: "The Iyers" })]];
+  it("several guests of other parties are listed; a guest whose party is their own name shows just the name", async () => {
+    state.rooms = [room("2", { roomNumber: "214", maxAdults: 4 })];
+    state.guests = [self, guest("k1", "Karthik", "Raman", "The Karthiks", "2"), guest("m1", "Madhuri", "Popuri", "Madhuri Popuri", "2")];
     const [own] = await renderPage();
-    expect(within(own).getByTestId("room-shared")).toHaveTextContent("Sharing with Karthik (The Karthiks); The Iyers");
+    expect(within(own).getByTestId("room-shared")).toHaveTextContent("Sharing with Karthik Raman (The Karthiks); Madhuri Popuri");
   });
 
-  it("no shares → no line", async () => {
-    state.rooms = [room({ roomNumber: "214", occupants: "Swaminathan" })];
-    state.shares = [[]];
+  it("nobody else in the room → no line", async () => {
+    state.rooms = [room("2", { roomNumber: "214" })];
+    state.guests = [self];
     await renderPage();
     expect(screen.queryByTestId("room-shared")).toBeNull();
   });

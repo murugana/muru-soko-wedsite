@@ -12,7 +12,7 @@ import type { GuestRecord, GuestUpsertField, GuestUpsertInput, GuestUpsertRespon
 import { callUpsert } from "./GuestAdmin";
 import { GuestsCell } from "./GuestsCell";
 
-type Kind = "text" | "tel" | "number" | "role" | "check" | "date" | "datetime" | "hotel" | "party" | "guests";
+type Kind = "text" | "tel" | "number" | "role" | "check" | "date" | "datetime" | "hotel" | "room" | "party" | "guests";
 
 /** Column header, short help under it, input kind and minimum width (rem). */
 const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kind; width: number }> = {
@@ -23,22 +23,20 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   invitations: { label: "Invitation", help: "Keys, comma separated; empty = reception only", kind: "text", width: 11 },
   hotelName: { label: "Hotel", help: "Pick or type a new one", kind: "hotel", width: 13 },
   stayingOnProperty: { label: "At the resort", help: "Staying on property", kind: "check", width: 6.5 },
-  roomNumber: { label: "Room", help: "Room number", kind: "text", width: 6 },
-  roommates: { label: "Roommates", help: "Names", kind: "text", width: 10 },
+  room: { label: "Room", help: "From the room list (Rooms tab)", kind: "room", width: 6 },
   checkIn: { label: "Check-in", help: "Date", kind: "date", width: 10.5 },
   checkOut: { label: "Check-out", help: "Date", kind: "date", width: 10.5 },
   notes: { label: "Accommodation notes", help: "Shown to the guest", kind: "text", width: 14 },
   partyName: { label: "Party", help: "e.g. The Sharma family", kind: "party", width: 12 },
-  partySize: { label: "People in party", help: "Not a column: adults + kids", kind: "number", width: 6.5 },
   partyAdults: { label: "Adults", help: "In the party", kind: "number", width: 5.5 },
   partyKids: { label: "Kids", help: "In the party", kind: "number", width: 5.5 },
-  extraBed: { label: "Extra bed", help: "Tick if needed", kind: "check", width: 5.5 },
   arrivalFlight: { label: "Arrival flight", help: "e.g. EK 544 (needs landing time)", kind: "text", width: 8.5 },
   arrivalAt: { label: "Lands (IST)", help: "Chennai time", kind: "datetime", width: 14 },
   arrivalSelfArranged: { label: "Own way", help: "Getting there themselves", kind: "check", width: 6 },
   kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
   floorNeed: { label: "Floor needed", help: "first / ground; empty = any", kind: "text", width: 7 },
   separateBeds: { label: "Separate beds", help: "Tick if needed", kind: "check", width: 6.5 },
+  needsExtraBed: { label: "Needs extra bed", help: "Tick if needed", kind: "check", width: 6 },
   roomsWith: { label: "Rooms with", help: "Pick other guests (shares a room with them)", kind: "guests", width: 14 },
 };
 
@@ -75,6 +73,7 @@ export function GuestTable({
   guests = [],
   invitations = INVITATIONS,
   hotelNames = [],
+  roomLabels = [],
   timeZone = "Asia/Kolkata",
   example = "",
 }: {
@@ -83,6 +82,8 @@ export function GuestTable({
   /** The invitation list (content/invitations.json): the keys the Invitation column accepts. */
   invitations?: readonly Invitation[];
   hotelNames?: string[];
+  /** Room-list labels, offered in the Room column. */
+  roomLabels?: string[];
   timeZone?: string;
   /** The documented sample sheet (TAB-separated, header row on top) offered as a download. */
   example?: string;
@@ -289,7 +290,7 @@ export function GuestTable({
         className="input"
         type={type}
         inputMode={kind === "number" ? "numeric" : kind === "tel" ? "tel" : undefined}
-        list={kind === "hotel" ? "guest-table-hotels" : kind === "party" ? "guest-table-parties" : undefined}
+        list={kind === "hotel" ? "guest-table-hotels" : kind === "room" ? "guest-table-rooms" : kind === "party" ? "guest-table-parties" : undefined}
         autoComplete="off"
         spellCheck={false}
         value={v}
@@ -474,6 +475,11 @@ export function GuestTable({
       </div>
       <datalist id="guest-table-hotels">
         {hotelNames.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      <datalist id="guest-table-rooms">
+        {roomLabels.map((n) => (
           <option key={n} value={n} />
         ))}
       </datalist>

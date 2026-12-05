@@ -1,10 +1,9 @@
 /**
- * The "Arrival in Chennai" part of the admin guest form: a guest's own arrival answer — a flight (number + landing
- * time in the wedding time zone), "making their own way", or nothing yet. Pure; turned into the upsert procedure's
- * arrival parameters (`arrivalFlight`, `arrivalAt`, `arrivalSelfArranged`; rules in resolveArrival). The party counts
- * as covered once any member has an answer, so filling it in here also takes the guest's party off the "missing
- * arrival" list and removes the arrival banner from their home page; clearing it brings both back (if nobody else in
- * the party has answered).
+ * The "Arrival in Chennai" part of the admin guest form: a guest's arrival answer — a flight (number + landing time in
+ * the wedding time zone), "making their own way", or nothing yet. Pure; turned into the upsert procedure's arrival
+ * parameters (`arrivalFlight`, `arrivalAt`, `arrivalSelfArranged`; rules in resolveArrival). Answers are per person:
+ * filling it in takes the guest off the "missing arrival" list and removes the arrival banner from their home page;
+ * the form can also give the same answer to other members of the party (`arrivalAlsoFor`).
  */
 import { isValidFlightNumber, normalizeFlightNumber } from "./arrival";
 import { utcIsoToZonedLocal, zonedLocalToUtcIso } from "./time";
@@ -21,7 +20,7 @@ export interface ArrivalFormValues {
 
 export const EMPTY_ARRIVAL_FORM: ArrivalFormValues = { mode: "none", flightNumber: "", landsAt: "" };
 
-/** A guest's own stored answer → the form. */
+/** A guest's stored answer (whoever gave it) → the form. */
 export function arrivalToAdminForm(g: Pick<GuestRecord, "arrival" | "arrivalSelfArranged">, timeZone: string): ArrivalFormValues {
   if (g.arrival) return { mode: "flight", flightNumber: g.arrival.flightNumber, landsAt: utcIsoToZonedLocal(g.arrival.arrivalAt, timeZone) };
   if (g.arrivalSelfArranged) return { mode: "self", flightNumber: "", landsAt: "" };

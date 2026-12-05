@@ -8,8 +8,8 @@
  *   contain a line break, tab or quote) are unquoted ("" → ").
  * - An empty cell leaves that field unchanged (a new guest gets the default). A cell with just "-" clears it.
  * - invitations (old header name: tags): keys from content/invitations.json separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
- *   partySize, partyAdults, partyKids: whole numbers. A value that can't be converted is sent as typed, so the server
- *   reports it. Adults / kids set partySize = adults + kids (a partySize that doesn't add up is an error).
+ *   partyAdults, partyKids: whole numbers (the party's size is adults + kids). A value that can't be converted is sent
+ *   as typed, so the server reports it. room: a label from the room list.
  * - arrivalAt: "2026-12-08 03:05" is read as IST (the wedding time zone); ISO times with a zone are exact.
  */
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertInput } from "./types";
@@ -17,17 +17,16 @@ import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertInput } fro
 /** A cell with just this clears the field. */
 export const CLEAR_MARK = "-";
 
-/** The header row to paste into a spreadsheet (TAB-separated). No partySize column: the size is adults + kids (a
- *  partySize column is still read, e.g. from an older sheet). */
-export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.filter((f) => f !== "partySize").join("\t");
+/** The header row to paste into a spreadsheet (TAB-separated). */
+export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.join("\t");
 
-const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "extraBed", "arrivalSelfArranged", "kid", "separateBeds"]);
+const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "arrivalSelfArranged", "kid", "separateBeds", "needsExtraBed"]);
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
 export const BOOLEAN_FIELDS: ReadonlySet<GuestUpsertField> = BOOL_FIELDS;
-/** Whole-number columns: the party total and its adults / kids split. */
-const NUMBER_FIELDS = new Set<GuestUpsertField>(["partySize", "partyAdults", "partyKids"]);
+/** Whole-number columns: the party's adults / kids. */
+const NUMBER_FIELDS = new Set<GuestUpsertField>(["partyAdults", "partyKids"]);
 
 const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s_-]+/g, "");
 const HEADER_LOOKUP = new Map<string, GuestUpsertField>([

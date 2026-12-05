@@ -18,7 +18,7 @@ import { cache as perRequest } from "react";
 import { getDb } from "./db";
 import { dataVersions } from "./db/schema";
 
-export const TRACKED_TABLES = ["events", "guests", "hotels", "notifications", "party_rooms", "push_subscriptions", "rooms"] as const;
+export const TRACKED_TABLES = ["events", "guests", "hotels", "notifications", "push_subscriptions", "rooms"] as const;
 export type TrackedTable = (typeof TRACKED_TABLES)[number];
 export type Versions = Record<TrackedTable, number>;
 
@@ -32,17 +32,11 @@ export const CACHE_POLICY = {
   guestEvents: { deps: ["events", "guests"], maxAgeMs: 10 * 60_000 },
   /** A guest's notification inbox. */
   guestNotifications: { deps: ["notifications", "guests"], maxAgeMs: 10 * 60_000 },
-  /** Rooms of one party (guest /accommodation), keyed by the party key. */
-  partyRooms: { deps: ["party_rooms"], maxAgeMs: 10 * 60_000 },
   /** Admin views. */
   allEvents: { deps: ["events"], maxAgeMs: 10 * 60_000 },
   allGuests: { deps: ["guests", "hotels", "push_subscriptions"], maxAgeMs: 10 * 60_000 },
   allHotels: { deps: ["hotels", "guests"], maxAgeMs: 10 * 60_000 },
   allNotifications: { deps: ["notifications"], maxAgeMs: 10 * 60_000 },
-  /** Every party's rooms (admin Guests tab, "By party"). */
-  allPartyRooms: { deps: ["party_rooms"], maxAgeMs: 10 * 60_000 },
-  /** Rooms linked across parties (shared rooms: guest /accommodation + admin Room list); party names/hotels are on guests. */
-  roomLinks: { deps: ["party_rooms", "guests", "rooms"], maxAgeMs: 10 * 60_000 },
   /** The room list (rooms 1–40 …: floor, beds, the hotel's number) — guest /accommodation + admin Rooms tab. */
   rooms: { deps: ["rooms"], maxAgeMs: 10 * 60_000 },
   /** Admin → Test: how many devices have push turned on (one admin's, and everyone's). */

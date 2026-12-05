@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_ROOM, linkPartyRooms } from "@/lib/party-rooms";
-import { effectiveRoom, floorLabel, roomCounts, roomsWithParties, searchRooms } from "@/lib/rooms";
-import type { Room, RoomWithParties } from "@/lib/types";
+import { findRoom, floorLabel, resortHotelName, roomCounts, roomPlan, searchRooms, unroomedParties, type PlanGuest } from "@/lib/rooms";
+import type { Room, RoomWithGuests } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
 const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const guest = (id: string, firstName: string, lastName: string, partyName: string | null, roomLabel: string | null, over: Partial<PlanGuest> = {}): PlanGuest => ({
+  id,
+  firstName,
+  lastName,
+  partyName,
+  accommodation: { room: roomLabel, hotelName: "Fortune Beach Resort", stayingOnProperty: true },
+  ...over,
+});
 
 describe("floorLabel", () => {
   it("says ground floor has no stairs, upper floors are reached by stairs; unknown → null", () => {
@@ -16,48 +23,82 @@ describe("floorLabel", () => {
   });
 });
 
-describe("effectiveRoom", () => {
-  it("takes the room-list room's hotel number and hotel; unassigned / unknown labels stay as they are", () => {
-    const inv = { "7": room("7", { roomNumber: "114", floor: 1 }) };
-    expect(effectiveRoom({ ...EMPTY_ROOM, roomNumber: "old", room: "7" }, inv)).toMatchObject({ roomNumber: "114", listed: { floor: 1 } });
-    expect(effectiveRoom({ ...EMPTY_ROOM, roomNumber: "214" }, inv)).toMatchObject({ roomNumber: "214", listed: null });
-    expect(effectiveRoom({ ...EMPTY_ROOM, room: "99" }, inv).listed).toBeNull();
+describe("findRoom", () => {
+  it("matches the label ignoring case and spaces; unknown / empty → null", () => {
+    const rooms = [room("7"), room("A 1")];
+    expect(findRoom(rooms, " 7 ")?.label).toBe("7");
+    expect(findRoom(rooms, "a1")?.label).toBe("A 1");
+    expect(findRoom(rooms, "99")).toBeNull();
+    expect(findRoom(rooms, null)).toBeNull();
   });
 });
 
-describe("room list links", () => {
-  const parties = { a: { name: "A", hotelName: null }, b: { name: "B", hotelName: null } };
-  it("links parties assigned to the same room-list room, with or without a hotel number", () => {
-    const linked = linkPartyRooms({ a: [{ ...EMPTY_ROOM, occupants: "Ann", people: 2, room: "7" }], b: [{ ...EMPTY_ROOM, occupants: "Bo", people: 1, room: "7" }] }, parties, [], { "7": room("7") });
-    expect(linked.list).toHaveLength(1);
-    expect(linked.list[0]).toMatchObject({ room: "7", roomNumber: null, people: 3 });
-    expect(linked.shares.a[0]).toEqual([expect.objectContaining({ partyName: "B" })]);
+describe("roomPlan", () => {
+  const ram = guest("1", "Ram", "S", "Ram's family", "1", { needsExtraBed: true });
+  const divya = guest("2", "Divya", "S", "Ram's family", "1");
+  const kid = guest("3", "Tara", "S", "Ram's family", "1", { kid: true });
+  const sahana = guest("4", "Sahana", "Naresh", "Naresh", "2", { roomsWith: ["5"], floorNeed: "first" });
+  const madhuri = guest("5", "Madhuri", "Popuri", "Popuri", null);
+  const all = [ram, divya, kid, sahana, madhuri];
 
-    const rooms = roomsWithParties([room("7", { floor: 0 }), room("8", { floor: 1 }), room("9")], linked.list);
-    expect(rooms[0].entries).toHaveLength(2);
-    expect(roomCounts(rooms)).toEqual({ total: 3, ground: 1, first: 1, otherFloor: 1, assigned: 1 });
+  it("puts each guest in their room with head counts, needs, unmet needs and split rooms-with", () => {
+    const plan = roomPlan([room("1"), room("2", { floor: 0 }), room("3")], all);
+    expect(plan.map((r) => r.guests.map((g) => g.name))).toEqual([["Divya S", "Ram S", "Tara S"], ["Sahana Naresh"], []]);
+    expect(plan[0]).toMatchObject({ adults: 2, kids: 1, unmet: ["No extra bed — Ram S needs one"] });
+    expect(plan[0].overCapacity).toBeUndefined();
+    expect(plan[1].unmet).toEqual(["On the ground floor — Sahana Naresh needs the first floor"]);
+    expect(plan[1].apart).toEqual(["Sahana Naresh rooms with Madhuri Popuri, who is not roomed yet"]);
+    expect(plan[1].guests[0].needs).toBe("first floor (one flight up); rooms with Madhuri Popuri");
+    expect(roomCounts(plan)).toEqual({ total: 3, ground: 1, first: 0, otherFloor: 2, assigned: 2 });
+  });
+
+  it("the extra-bed flag clears once the room has an extra bed; too many people are flagged", () => {
+    const plan = roomPlan([room("1", { extraBeds: 1, maxAdults: 1, maxKids: 1 })], all);
+    expect(plan[0].unmet).toEqual([]);
+    expect(plan[0].overCapacity).toBe("2 adults, 1 kid — room holds 1 adult + 1 kid");
+  });
+
+  it("unroomedParties: guests with a stay but no room, by party, with rooms-with groups", () => {
+    const anu = guest("6", "Anu", "Popuri", "Popuri", null, { roomsWith: ["5"] });
+    const noStay = guest("7", "Day", "Guest", null, null, { accommodation: { room: null, hotelName: null, stayingOnProperty: false } });
+    const parties = unroomedParties([...all, anu, noStay]);
+    expect(parties).toHaveLength(1);
+    expect(parties[0]).toMatchObject({ name: "Popuri", hotel: "Fortune Beach Resort", groups: [["5", "6"]] });
+    expect(parties[0].guests.map((g) => g.name)).toEqual(["Madhuri Popuri", "Anu Popuri"]);
+  });
+});
+
+describe("resortHotelName", () => {
+  it("is the most common hotel of guests staying at the resort, else the fallback", () => {
+    expect(resortHotelName([guest("1", "A", "B", null, null)], "Resort")).toBe("Fortune Beach Resort");
+    expect(resortHotelName([], "Resort")).toBe("Resort");
   });
 });
 
 describe("searchRooms", () => {
-  const room = (label: string, extra: Partial<RoomWithParties> = {}): RoomWithParties => ({
-    label, hotelName: null, floor: 0, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, entries: [], people: 0, ...extra,
+  const r = (label: string, extra: Partial<RoomWithGuests> = {}): RoomWithGuests => ({
+    ...room(label, { floor: 0 }),
+    guests: [],
+    adults: 0,
+    kids: 0,
+    unmet: [],
+    apart: [],
+    ...extra,
   });
   const list = [
-    room("1", { entries: [{ partyKey: "ram's family", partyName: "Ram's family", roomIndex: 0, occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true }], people: 4 }),
-    room("2", { roomNumber: "114" }),
-    room("12"),
+    r("1", { guests: [{ id: "1", name: "Ram Jagadeeswaran", partyName: "Ram's family", kid: false, needs: "" }, { id: "2", name: "Divya J", partyName: "Ram's family", kid: false, needs: "" }] }),
+    r("2", { roomNumber: "114" }),
+    r("12"),
   ];
-  const labels = (q: string, members = {}) => searchRooms(list, q, members).map((r) => r.label);
-  it("matches label, hotel number, party, occupants and guests' names; all words must match", () => {
+  const labels = (q: string) => searchRooms(list, q).map((x) => x.label);
+  it("matches label, hotel number, party and guests' names; all words must match", () => {
     expect(labels("")).toEqual(["1", "2", "12"]);
     expect(labels("room 2")).toEqual(["2"]);
     expect(labels("2")).toEqual(["2"]);
-    expect(labels("kids")).toEqual(["1"]);
     expect(labels("114")).toEqual(["2"]);
     expect(labels("divya")).toEqual(["1"]);
     expect(labels("RAM'S")).toEqual(["1"]);
-    expect(labels("jagadeeswaran", { "ram's family": ["Ram Jagadeeswaran"] })).toEqual(["1"]);
+    expect(labels("jagadeeswaran")).toEqual(["1"]);
     expect(labels("divya 114")).toEqual([]);
   });
 });

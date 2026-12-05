@@ -1,13 +1,10 @@
 /**
  * Room needs (pure; admin only). Guests have needs — a floor (ground: no stairs, or first: one flight up), separate
- * beds, and the other guests they share a room with — and room-list rooms have the matching capabilities (floor, bed
- * type, maximum occupancy). A party room's needs are its guests' needs (the party's only room, else each guest's own
- * room: ownRoomIndex); the admin room views show them and flag a room-list room that doesn't fit. "Rooms with" makes
- * the guests' rooms one room (linkPartyRooms), any number of them, even before a room is picked.
+ * beds, an extra bed, and the other guests they share a room with ("rooms with") — and room-list rooms have the
+ * matching capabilities (floor, bed type, extra bed, maximum occupancy). The admin room views (src/lib/rooms.ts) show each room's
+ * guests' needs and flag a room that doesn't fit them.
  */
-import { partyKey } from "./arrival";
-import { ownRoomIndex } from "./party-rooms";
-import type { BedType, FloorNeed, GuestRoomNeeds, PartyRoom } from "./types";
+import type { BedType, FloorNeed, GuestRoomNeeds } from "./types";
 
 /** A guest as the room-need helpers need them. */
 export interface NeedsGuest extends GuestRoomNeeds {
@@ -15,7 +12,6 @@ export interface NeedsGuest extends GuestRoomNeeds {
   firstName: string;
   lastName: string;
   partyName: string | null;
-  accommodation: { roomNumber: string | null };
   kid?: boolean;
 }
 
@@ -43,7 +39,7 @@ export function sharesWith(g: { id: string } & GuestRoomNeeds, guests: readonly 
 
 /** "first floor (one flight up), separate beds; rooms with Madhuri Popuri, Anu Rao" — "" when the guest needs nothing. */
 export function guestNeedsText(g: GuestRoomNeeds, nameOf: NameOf = () => undefined): string {
-  const needs = [g.floorNeed === "ground" ? "ground floor (no stairs)" : g.floorNeed === "first" ? "first floor (one flight up)" : null, g.separateBeds ? "separate beds" : null].filter(Boolean);
+  const needs = [g.floorNeed === "ground" ? "ground floor (no stairs)" : g.floorNeed === "first" ? "first floor (one flight up)" : null, g.separateBeds ? "separate beds" : null, g.needsExtraBed ? "extra bed" : null].filter(Boolean);
   const withNames = roomsWithNames(g, nameOf);
   return [needs.join(", "), withNames.length ? `rooms with ${withNames.join(", ")}` : null].filter(Boolean).join("; ");
 }
@@ -56,39 +52,19 @@ export function findGuestByName<G extends { firstName: string; lastName: string 
   return found.length === 1 ? found[0] : null;
 }
 
-/** Which of its party's rooms a guest is in: the party's only room, else their own room (ownRoomIndex); -1 = unknown. */
-export function roomOfGuest(rooms: Readonly<Record<string, readonly Pick<PartyRoom, "roomNumber" | "occupants">[]>>, g: NeedsGuest): { key: string; index: number } | null {
-  const key = partyKey(g.partyName);
-  const list = key ? rooms[key] : undefined;
-  if (!key || !list?.length) return null;
-  const index = list.length === 1 ? 0 : ownRoomIndex(list, g);
-  return index >= 0 ? { key, index } : null;
-}
-
-/** Per party room ("partyKey#index"), the guests in it who need something. */
-export function guestsByRoom(rooms: Readonly<Record<string, readonly Pick<PartyRoom, "roomNumber" | "occupants">[]>>, guests: readonly NeedsGuest[]): Map<string, NeedsGuest[]> {
-  const out = new Map<string, NeedsGuest[]>();
-  const nameOf = nameLookup(guests);
-  for (const g of guests) {
-    if (!guestNeedsText(g, nameOf)) continue;
-    const at = roomOfGuest(rooms, g);
-    if (!at) continue;
-    const id = `${at.key}#${at.index}`;
-    out.set(id, [...(out.get(id) ?? []), g]);
-  }
-  return out;
-}
-
-/** One line per guest: "Sahana Naresh: first floor (one flight up), separate beds; rooms with Madhuri Popuri". */
+/** One line per guest who needs something: "Sahana Naresh: first floor (one flight up), separate beds; rooms with Madhuri Popuri". */
 export function needsLines(guests: readonly NeedsGuest[], nameOf: NameOf = nameLookup(guests)): string[] {
-  return guests.map((g) => `${fullName(g)}: ${guestNeedsText(g, nameOf)}`);
+  return guests.flatMap((g) => {
+    const text = guestNeedsText(g, nameOf);
+    return text ? [`${fullName(g)}: ${text}`] : [];
+  });
 }
 
 /**
  * Needs a room-list room doesn't meet, one line each ("On floor 2 — Sahana Naresh needs the first floor", "King bed —
- * Sahana Naresh needs separate beds"). Unknown floor / bed type → nothing flagged.
+ * Sahana Naresh needs separate beds", "No extra bed — Ram S needs one"). Unknown floor / bed type → nothing flagged.
  */
-export function unmetNeeds(guests: readonly NeedsGuest[], room: { floor?: number | null; bedType?: BedType | null } | null | undefined): string[] {
+export function unmetNeeds(guests: readonly NeedsGuest[], room: { floor?: number | null; bedType?: BedType | null; extraBeds?: number | null } | null | undefined): string[] {
   if (!room) return [];
   const out: string[] = [];
   const at = room.floor === 0 ? "On the ground floor" : room.floor === 1 ? "On the first floor" : `On floor ${room.floor}`;
@@ -102,47 +78,33 @@ export function unmetNeeds(guests: readonly NeedsGuest[], room: { floor?: number
   }
   const twin = guests.filter((g) => g.separateBeds).map(fullName);
   if (twin.length && room.bedType === "king") out.push(`King bed — ${twin.join(", ")} ${twin.length === 1 ? "needs" : "need"} separate beds`);
+  const extra = guests.filter((g) => g.needsExtraBed).map(fullName);
+  if (extra.length && room.extraBeds != null && room.extraBeds < 1) out.push(`No extra bed — ${extra.join(", ")} ${extra.length === 1 ? "needs" : "need"} one`);
   return out;
 }
 
 /**
- * "Rooms with" groups of party rooms: each guest's room and the rooms of everyone they share with are one room, so a
- * chain (A with B, C with A) is one group of any size. Returns room ("partyKey#index") → group (the group's first room
- * id, sorted), only for rooms in a group of two or more. Guests whose room isn't known (roomOfGuest) are left out.
+ * "Rooms with" groups: a guest and everyone they share with (either side set it) are one group, so a chain (A with B,
+ * C with A) is one group of any size. Returns guest id → the group's guest ids (sorted), only for groups of two or more.
  */
-export function roomsWithGroups(rooms: Readonly<Record<string, readonly Pick<PartyRoom, "roomNumber" | "occupants">[]>>, guests: readonly NeedsGuest[]): Map<string, string> {
-  const parent = new Map<string, string>();
+export function roomsWithGroups(guests: readonly ({ id: string } & GuestRoomNeeds)[]): Map<string, string[]> {
+  const parent = new Map<string, string>(guests.map((g) => [g.id, g.id]));
   const find = (x: string): string => {
     let r = x;
     while (parent.get(r) !== r) r = parent.get(r)!;
     parent.set(x, r);
     return r;
   };
-  const union = (a: string, b: string) => {
-    const [ra, rb] = [find(a), find(b)].sort();
-    if (ra !== rb) parent.set(rb, ra);
-  };
-  const byId = new Map(guests.map((g) => [g.id, g]));
-  const roomId = (g: NeedsGuest) => {
-    const at = roomOfGuest(rooms, g);
-    if (!at) return null;
-    const id = `${at.key}#${at.index}`;
-    if (!parent.has(id)) parent.set(id, id);
-    return id;
-  };
-  for (const a of guests) {
-    for (const otherId of a.roomsWith ?? []) {
-      const b = byId.get(otherId);
-      if (!b || b.id === a.id) continue;
-      const ia = roomId(a);
-      const ib = roomId(b);
-      if (ia && ib) union(ia, ib);
+  for (const a of guests)
+    for (const b of a.roomsWith ?? []) {
+      if (!parent.has(b) || b === a.id) continue;
+      const [ra, rb] = [find(a.id), find(b)].sort();
+      if (ra !== rb) parent.set(rb, ra);
     }
-  }
-  const out = new Map<string, string>();
-  const size = new Map<string, number>();
-  for (const id of parent.keys()) size.set(find(id), (size.get(find(id)) ?? 0) + 1);
-  for (const id of parent.keys()) if ((size.get(find(id)) ?? 0) > 1) out.set(id, find(id));
+  const members = new Map<string, string[]>();
+  for (const id of parent.keys()) members.set(find(id), [...(members.get(find(id)) ?? []), id]);
+  const out = new Map<string, string[]>();
+  for (const ids of members.values()) if (ids.length > 1) for (const id of ids) out.set(id, [...ids].sort());
   return out;
 }
 

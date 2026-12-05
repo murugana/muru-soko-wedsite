@@ -133,11 +133,10 @@ const accommodationSchema = z
   .object({
     hotelName: optText,
     stayingOnProperty: z.boolean(),
-    roomNumber: optText,
-    roommates: optText,
+    /** The room-list room (its label); null = not roomed. */
+    room: z.string().trim().max(20).nullish().transform((v) => (v ? v : null)),
     checkIn: ymd,
     checkOut: ymd,
-    extraBed: z.boolean(),
     notes: optText,
   })
   .partial();
@@ -145,14 +144,7 @@ const accommodationSchema = z
 /** Party name: trimmed, inner spaces collapsed; blank → null. Missing → undefined (unchanged on PATCH). */
 const partyName = z.string().max(200, "Party name is too long").nullable().transform(normalizePartyName).optional();
 export const MAX_PARTY_SIZE = MAX_PARTY_PEOPLE;
-const partySize = z
-  .number({ message: "Number of people (partySize) must be a whole number" })
-  .int("Number of people must be a whole number")
-  .min(1, "Number of people must be at least 1")
-  .max(MAX_PARTY_SIZE, `Number of people must be at most ${MAX_PARTY_SIZE}`)
-  .nullable()
-  .optional();
-/** Adults / kids in the party (0–50 each); totals and consistency with partySize: resolvePartyCounts. */
+/** Adults / kids in the party (0–50 each); the rules: resolvePartyCounts. */
 const partyCount = (label: string, field: string) =>
   z
     .number({ message: `Number of ${label} (${field}) must be a whole number` })
@@ -174,7 +166,6 @@ export const guestCreateSchema = z.object({
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
   partyName,
-  partySize,
   partyAdults,
   partyKids,
   kid: z.boolean().optional(),
@@ -191,7 +182,6 @@ export const guestPatchSchema = z.object({
   /** @deprecated alias of `invitations`. */
   tags: invitationList.optional(),
   partyName,
-  partySize,
   partyAdults,
   partyKids,
   kid: z.boolean().optional(),
@@ -205,32 +195,41 @@ export const ARRIVAL_WINDOW = { from: "2026-01-01T00:00:00Z", to: "2027-12-31T23
 /** Arrival time within ARRIVAL_WINDOW (UTC ms) — false for typos like the wrong year. */
 export const inArrivalWindow = (ms: number) => ms >= Date.parse(ARRIVAL_WINDOW.from) && ms <= Date.parse(ARRIVAL_WINDOW.to);
 
-export type ArrivalBody =
+/** Who an arrival answer is for: guest ids in the saver's party (themself included or not), or "unanswered" = the
+ *  saver plus every member without an answer yet. Omitted = just the saver. */
+export type ArrivalApplyTo = string[] | "unanswered";
+
+export type ArrivalBody = (
   | { selfArranged: boolean }
   | { flightNumber: string; arrivalAt: string }
-  | { flightNumber: null; arrivalAt: null };
+  | { flightNumber: null; arrivalAt: null }
+) & { applyTo?: ArrivalApplyTo };
 
 /**
  * PUT /api/me/arrival: flight number + landing time (UTC ISO), both null to clear, or `{ selfArranged: true|false }`
- * ("We'll get there ourselves"; can't be combined with a flight).
+ * ("We'll get there ourselves"; can't be combined with a flight). `applyTo`: who in the party it is for.
  */
 export const arrivalSchema = z
   .object({
     flightNumber: z.string().max(40).nullish(),
     arrivalAt: z.string().trim().max(60).nullish(),
     selfArranged: z.boolean({ message: "selfArranged must be true or false" }).optional(),
+    applyTo: z
+      .union([z.literal("unanswered"), z.array(z.string().uuid("applyTo must list guest ids")).min(1, "Pick at least one person").max(100)])
+      .optional(),
   })
   .transform((v, ctx): ArrivalBody => {
     const flight = v.flightNumber ? normalizeFlightNumber(v.flightNumber) : "";
     const at = v.arrivalAt ?? "";
+    const applyTo = v.applyTo === undefined ? {} : { applyTo: Array.isArray(v.applyTo) ? [...new Set(v.applyTo)] : v.applyTo };
     if (v.selfArranged !== undefined) {
       if (flight || at) {
         ctx.addIssue({ code: "custom", path: ["selfArranged"], message: "Send either a flight or selfArranged, not both" });
         return z.NEVER;
       }
-      return { selfArranged: v.selfArranged };
+      return { selfArranged: v.selfArranged, ...applyTo };
     }
-    if (!flight && !at) return { flightNumber: null, arrivalAt: null };
+    if (!flight && !at) return { flightNumber: null, arrivalAt: null, ...applyTo };
     let ok = true;
     const issue = (path: string, message: string) => {
       ok = false;
@@ -243,7 +242,7 @@ export const arrivalSchema = z
     else if (Number.isNaN(ms)) issue("arrivalAt", "Must be an ISO date-time");
     else if (!inArrivalWindow(ms)) issue("arrivalAt", "Please check the arrival date");
     if (!ok) return z.NEVER;
-    return { flightNumber: flight, arrivalAt: new Date(ms).toISOString() };
+    return { flightNumber: flight, arrivalAt: new Date(ms).toISOString(), ...applyTo };
   });
 
 const optUrl = z
@@ -386,16 +385,13 @@ export const guestUpsertItemSchema = z
     tags: invitationList.nullable().transform((v) => v ?? []).optional(),
     hotelName: clearableText(200, "Hotel"),
     stayingOnProperty: clearableBool("stayingOnProperty"),
-    roomNumber: clearableText(100, "Room number"),
-    roommates: clearableText(2000, "Roommates"),
+    room: clearableText(20, "Room"),
     checkIn: clearableDate("Check-in"),
     checkOut: clearableDate("Check-out"),
     notes: clearableText(2000, "Notes"),
     partyName,
-    partySize,
     partyAdults,
     partyKids,
-    extraBed: clearableBool("extraBed"),
     arrivalFlight: z
       .string({ message: "arrivalFlight must be a flight number like EK 544, or null" })
       .max(40, "arrivalFlight is too long")
@@ -433,6 +429,7 @@ export const guestUpsertItemSchema = z
       .transform((v) => v as FloorNeed | null)
       .optional(),
     separateBeds: clearableBool("separateBeds"),
+    needsExtraBed: clearableBool("needsExtraBed"),
     roomsWith: z
       .union([z.string().max(2000, "roomsWith is too long"), z.array(z.string().max(200, "roomsWith: a name is too long")).max(20, "roomsWith: at most 20 guests")], {
         message: "roomsWith must be a list of guests (ids or full names), or null",
@@ -444,6 +441,10 @@ export const guestUpsertItemSchema = z
         for (const s of list.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean)) if (!out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
         return out;
       })
+      .optional(),
+    arrivalAlsoFor: z
+      .array(z.string().trim().min(1).max(200, "arrivalAlsoFor: a name is too long"), { message: "arrivalAlsoFor must be a list of guests (ids or full names)" })
+      .max(50, "arrivalAlsoFor: at most 50 guests")
       .optional(),
   })
   .strict()

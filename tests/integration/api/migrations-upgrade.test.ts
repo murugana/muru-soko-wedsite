@@ -390,14 +390,40 @@ describe("drizzle migrator on an existing database", () => {
     await migrate(db, { migrationsFolder: older });
     const count = async () => Number((await rows<{ n: number }>(client, "select count(*)::int as n from drizzle.__drizzle_migrations"))[0].n);
     expect(await count()).toBe(journal.entries.length - 1);
-    // 0019: "rooms with" names (as entered on production) become guest ids; a name matching no one is dropped.
-    await client.exec(`insert into guests (first_name, last_name, last_name_normalized, rooms_with) values
-      ('Sahana', 'Naresh', 'naresh', ' madhuri   POPURI '), ('Madhuri', 'Popuri', 'popuri', 'Sahana Naresh'), ('Lone', 'Guest', 'guest', 'Nobody Here')`);
+    // 0020 on data as production has it: party rooms, party sizes, one arrival answer per party.
+    await client.exec(`insert into rooms (label, extra_beds) values ('1', 0), ('7', 0)`);
+    await client.exec(`insert into guests (first_name, last_name, last_name_normalized, party_name, party_size, is_kid, extra_bed, arrival_flight, arrival_at, arrival_self_arranged) values
+      ('Ram', 'Jay', 'jay', 'Ram''s family', 4, false, false, 'EK 544', '2026-12-07T22:05:00Z', false),
+      ('Divya', 'Jay', 'jay', 'ram''s  FAMILY', null, false, false, null, null, false),
+      ('Tara', 'Jay', 'jay', 'Ram''s family', null, true, false, null, null, false),
+      ('Sahana', 'Naresh', 'naresh', 'Naresh', 2, false, true, null, null, true),
+      ('Lone', 'Guest', 'guest', null, null, false, false, null, null, false)`);
+    await client.exec(`insert into party_rooms (party_key, occupants, people, extra_bed, room_label) values
+      ('ram''s family', 'Ram Jay, Divya Jay & Tara Jay', 3, true, '7')`);
     await migrate(db, { migrationsFolder: dir });
     expect(await count()).toBe(journal.entries.length);
-    const g = await rows<{ first_name: string; id: string; rooms_with: string[] }>(client, "select first_name, id, rooms_with from guests order by first_name");
-    const id = (n: string) => g.find((x) => x.first_name === n)!.id;
-    expect(Object.fromEntries(g.map((x) => [x.first_name, x.rooms_with]))).toEqual({ Lone: [], Madhuri: [id("Sahana")], Sahana: [id("Madhuri")] });
+    const g = await rows<{ first_name: string; id: string; room_label: string | null; rooms_with: string[]; needs_extra_bed: boolean; party_adults: number | null; party_kids: number | null; arrival_flight: string | null; arrival_self_arranged: boolean; arrival_by: string | null }>(
+      client,
+      "select first_name, id, room_label, rooms_with, needs_extra_bed, party_adults, party_kids, arrival_flight, arrival_self_arranged, arrival_by from guests order by first_name",
+    );
+    const by = (n: string) => g.find((x) => x.first_name === n)!;
+    const id = (n: string) => by(n).id;
+    // Party room → the room-list room, "rooms with" each other, the extra bed as a need.
+    expect(by("Ram")).toMatchObject({ room_label: "7", rooms_with: [id("Divya"), id("Tara")].sort(), needs_extra_bed: true });
+    expect(by("Tara")).toMatchObject({ room_label: "7", needs_extra_bed: true });
+    expect(by("Lone")).toMatchObject({ room_label: null, rooms_with: [], needs_extra_bed: false, party_adults: null });
+    expect(by("Sahana")).toMatchObject({ room_label: null, needs_extra_bed: true, party_adults: 2, party_kids: 0 });
+    // Party size → adults / kids, the same for every member.
+    expect(["Ram", "Divya", "Tara"].map((n) => [by(n).party_adults, by(n).party_kids])).toEqual([[4, 0], [4, 0], [4, 0]]);
+    // The party's one arrival answer is copied to its members, given by Ram.
+    expect(["Ram", "Divya", "Tara"].map((n) => [by(n).arrival_flight, by(n).arrival_by])).toEqual([["EK 544", id("Ram")], ["EK 544", id("Ram")], ["EK 544", id("Ram")]]);
+    expect(by("Sahana")).toMatchObject({ arrival_self_arranged: true, arrival_by: id("Sahana") });
+    expect(by("Lone").arrival_by).toBeNull();
+    // Retired: party rooms and the per-guest room columns.
+    expect(await rows(client, "select 1 from information_schema.tables where table_name = 'party_rooms'")).toEqual([]);
+    const cols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'guests'")).map((c) => c.column_name);
+    for (const c of ["room_number", "roommates", "party_size", "extra_bed"]) expect(cols).not.toContain(c);
+    expect(await rows(client, "select key from data_versions where key = 'party_rooms'")).toEqual([]);
     fs.rmSync(older, { recursive: true, force: true });
   });
 });

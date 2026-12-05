@@ -1,16 +1,17 @@
 /**
  * The room list (table `rooms`): every room the couple has booked — rooms 1–40 at the wedding resort, other hotels
- * later — with floor, bed type, extra beds and the hotel's own room number once known. Party rooms point at a room
- * by its label (party_rooms.room_label). Reads go through the version-checked cache (policy `rooms`). Writes go
+ * later — with floor, bed type, extra beds, maximum occupancy and the hotel's own room number once known. Guests are
+ * placed in a room by its label (guests.room_label, through the guest upsert procedure). Reads go through the version-checked cache (policy `rooms`). Writes go
  * through ONE procedure, `setRooms()` (POST /api/admin/rooms): create / replace rooms by label and remove rooms;
  * dry run = preview with a per-room diff; all-or-nothing in one transaction.
  */
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { BED_TYPES, ROOM_FIELDS, type Room, type RoomChange, type RoomField, type RoomsResponse } from "@/lib/types";
+import { overCapacity } from "@/lib/room-needs";
 import { cached } from "./cache";
 import { getDb } from "./db";
-import { partyRooms, rooms, type RoomRow } from "./db/schema";
+import { guests, rooms, type RoomRow } from "./db/schema";
 
 export const MAX_ROOMS_PER_REQUEST = 200;
 
@@ -46,11 +47,6 @@ export function toRoomRecord(r: RoomRow): Room {
     roomNumber: r.roomNumber,
     notes: r.notes,
   };
-}
-
-/** Rooms by label (for linking party rooms). */
-export function inventoryByLabel(list: readonly Room[]): Record<string, Room> {
-  return Object.fromEntries(list.map((r) => [r.label, r]));
 }
 
 export async function listRoomsDb(): Promise<Room[]> {
@@ -124,7 +120,8 @@ function changesOf(from: Room, to: Room): Partial<Record<RoomField, { from: unkn
 
 /**
  * Create or replace each room in `rooms` (matched by label, ignoring case and spaces; omitted fields are empty,
- * extraBeds 0, maximum occupancy 2 adults + 2 kids) and delete each label in `remove` (party rooms assigned to it become unassigned — a warning). A label
+ * extraBeds 0, maximum occupancy 2 adults + 2 kids) and delete each label in `remove` (guests in it become not roomed —
+ * a warning). Lowering a room's maximum occupancy below the guests in it is an error. A label
  * may appear once per request. `dryRun` plans only; otherwise all-or-nothing: any error → nothing is written.
  */
 export async function setRooms(
@@ -174,9 +171,9 @@ export async function setRooms(
     const removeKeys = (input.remove ?? []).map(roomLabelKey);
     const assigned = removeKeys.length
       ? await tx
-          .select({ label: partyRooms.roomLabel, partyKey: partyRooms.partyKey })
-          .from(partyRooms)
-          .where(inArray(partyRooms.roomLabel, [...existing.values()].filter((r) => removeKeys.includes(roomLabelKey(r.label))).map((r) => r.label)))
+          .select({ label: guests.roomLabel, firstName: guests.firstName, lastName: guests.lastName })
+          .from(guests)
+          .where(inArray(guests.roomLabel, [...existing.values()].filter((r) => removeKeys.includes(roomLabelKey(r.label))).map((r) => r.label)))
       : [];
     (input.remove ?? []).forEach((label, i) => {
       const index = offset + i;
@@ -188,11 +185,30 @@ export async function setRooms(
       }
       seen.set(key, index);
       removals.push(before.label);
-      const parties = [...new Set(assigned.filter((a) => a.label === before.label).map((a) => a.partyKey))];
-      const warnings = parties.length ? { label: `Assigned to ${parties.join(", ")}: those party rooms become unassigned` } : undefined;
+      const who = assigned.filter((a) => a.label === before.label).map((a) => `${a.firstName} ${a.lastName}`);
+      const warnings = who.length ? { label: `${who.join(", ")} ${who.length === 1 ? "is" : "are"} in it: they become not roomed` } : undefined;
       results.push({ index, label: before.label, action: "remove", from: before, to: null, ...(warnings ? { warnings } : {}) });
     });
 
+    // Maximum occupancy can't go below the guests already in a room.
+    const changed = results.filter((r) => r.action === "update" && r.changes && ("maxAdults" in r.changes || "maxKids" in r.changes));
+    if (changed.length) {
+      const occupants = await tx
+        .select({ label: guests.roomLabel, kid: guests.kid })
+        .from(guests)
+        .where(inArray(guests.roomLabel, changed.map((r) => r.label!)));
+      for (const r of changed) {
+        const inRoom = occupants.filter((o) => o.label === r.label);
+        const kids = inRoom.filter((o) => o.kid).length;
+        const over = overCapacity(inRoom.length - kids, kids, r.to!);
+        if (over) {
+          r.action = "error";
+          r.errors = { maxAdults: `Room ${r.label} has more guests than that: ${over}` };
+          const i = upserts.findIndex((u) => u.label === r.label);
+          if (i >= 0) upserts.splice(i, 1);
+        }
+      }
+    }
     const errors = results.filter((r) => r.action === "error").length;
     const saved = !dryRun && errors === 0 && upserts.length + removals.length > 0;
     if (saved) {

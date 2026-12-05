@@ -15,8 +15,7 @@ import { utcIsoToZonedLocal } from "./time";
 import { GUEST_UPSERT_FIELDS, type GuestRecord, type GuestUpsertField, type GuestUpsertInput } from "./types";
 
 /** Table columns, in the spreadsheet header order (so rows copied from the sample sheet paste straight in). */
-/** The grid's columns: every upsert parameter except partySize (the party's size is adults + kids). */
-export const TABLE_FIELDS: readonly GuestUpsertField[] = GUEST_UPSERT_FIELDS.filter((f) => f !== "partySize");
+export const TABLE_FIELDS: readonly GuestUpsertField[] = GUEST_UPSERT_FIELDS;
 
 export type GuestCells = Record<GuestUpsertField, string>;
 
@@ -120,23 +119,20 @@ export function guestToRow(g: GuestRecord, timeZone: string, nameOf: (id: string
     invitations: g.invitations.join(", "),
     hotelName: a.hotelName ?? "",
     stayingOnProperty: yesNo(a.stayingOnProperty),
-    roomNumber: a.roomNumber ?? "",
-    roommates: a.roommates ?? "",
+    room: a.room ?? "",
     checkIn: a.checkIn ?? "",
     checkOut: a.checkOut ?? "",
     notes: a.notes ?? "",
     partyName: g.partyName ?? "",
-    partySize: g.partySize == null ? "" : String(g.partySize),
-    // A party known only by its size shows it as adults (kids 0), since the grid has no size column.
-    partyAdults: g.partyAdults != null ? String(g.partyAdults) : g.partySize != null ? String(g.partySize - (g.partyKids ?? 0)) : "",
-    partyKids: g.partyKids != null ? String(g.partyKids) : g.partySize != null ? "0" : "",
-    extraBed: yesNo(a.extraBed),
+    partyAdults: g.partyAdults != null ? String(g.partyAdults) : "",
+    partyKids: g.partyKids != null ? String(g.partyKids) : "",
     arrivalFlight: g.arrival?.flightNumber ?? "",
     arrivalAt: g.arrival ? utcIsoToZonedLocal(g.arrival.arrivalAt, timeZone) : "",
     arrivalSelfArranged: yesNo(g.arrivalSelfArranged),
     kid: yesNo(!!g.kid),
     floorNeed: g.floorNeed ?? "",
     separateBeds: yesNo(!!g.separateBeds),
+    needsExtraBed: yesNo(!!g.needsExtraBed),
     roomsWith: (g.roomsWith ?? []).map((id) => nameOf(id) ?? id).join(", "),
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };

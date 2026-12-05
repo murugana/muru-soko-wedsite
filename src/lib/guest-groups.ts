@@ -2,9 +2,9 @@
  * Admin Guests tab helpers (pure, unit tested): parties as groups, the party-name picker hint, notification-device
  * summary and the list filters. Everything is derived from the cached admin guest list — no extra queries.
  */
-import { arrivalLine, formatArrival, missingArrivalParties, normalizePartyName, partyArrivalFor, partyKey } from "./arrival";
+import { arrivalLine, missingArrivalParties, normalizePartyName, partyKey } from "./arrival";
 import { hasNoInvitation, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_NOTE } from "./invitations";
-import { partyCountsLabel } from "./party-counts";
+import { partyCountsLabel, partySizeOf } from "./party-counts";
 import type { GuestRecord } from "./types";
 
 /** An existing party for the picker: its spelling (the most common among members; ties → capitalised first) + size. */
@@ -69,8 +69,6 @@ export interface PartyGroup {
   declaredSplits: string[];
   /** A declared size differs from the number of members on the list (informative only). */
   sizeMismatch: boolean;
-  /** Members with an extra bed. */
-  extraBeds: number;
   arrival: { status: ArrivalStatus; text: string };
   /** Members with at least one device that has notifications on. */
   withDevices: number;
@@ -92,17 +90,22 @@ export function groupByParty(guests: readonly GuestRecord[], timeZone: string): 
     .map(([key, members]): PartyGroup => {
       const sorted = [...members].sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`));
       const k = partyKey(sorted[0].partyName);
-      const declaredSizes = [...new Set(sorted.map((m) => m.partySize).filter((n): n is number => n != null))].sort((a, b) => a - b);
-      // Party-level answer: whoever answered for the party (a flight wins over "own way").
-      const flights = sorted.filter((m) => m.arrival);
-      const by = partyArrivalFor(flights[0] ?? sorted.find((m) => m.arrivalSelfArranged) ?? sorted[0], guests).filledBy;
-      const who = by && sorted.length > 1 ? ` (${by.arrival ? "entered" : "set"} by ${by.firstName} ${by.lastName})` : "";
-      const status: ArrivalStatus = !by ? "missing" : by.arrival ? "flight" : "self";
-      const text = !by
-        ? "Arrival: not entered yet"
-        : by.arrival
-          ? `Arrival: ${formatArrival(by.arrival, timeZone)}${who}`
-          : `Arrival: making their own way${who}`;
+      const declaredSizes = [...new Set(sorted.map((m) => partySizeOf(m)).filter((n): n is number => n != null))].sort((a, b) => a - b);
+      // Arrival answers are per person: one line when every member has the same answer, else who is still missing.
+      const lines = sorted.map((m) => arrivalLine(m, guests, timeZone));
+      const missing = sorted.filter((_, i) => lines[i].status === "missing");
+      const answers = new Set(sorted.map((m) => (m.arrival ? `${m.arrival.flightNumber}|${m.arrival.arrivalAt}` : m.arrivalSelfArranged ? "self" : "")));
+      const status: ArrivalStatus = missing.length ? "missing" : lines[0].status;
+      const text =
+        answers.size === 1
+          ? sorted.length > 1
+            ? lines[0].text.replace(/ \((entered|set) by [^)]*\)$/, "")
+            : lines[0].text
+          : missing.length === sorted.length
+            ? "Arrival: not entered yet"
+            : missing.length
+              ? `Arrival: ${sorted.length - missing.length} of ${sorted.length} entered — missing ${missing.map((m) => m.firstName).join(", ")}`
+              : `Arrival: ${sorted.length} different answers`;
       return {
         key,
         partyName: k ? (options.get(k) ?? normalizePartyName(sorted[0].partyName)) : null,
@@ -110,7 +113,6 @@ export function groupByParty(guests: readonly GuestRecord[], timeZone: string): 
         declaredSizes,
         declaredSplits: [...new Set(sorted.map((m) => partyCountsLabel(m.partyAdults, m.partyKids)).filter((s): s is string => !!s))],
         sizeMismatch: declaredSizes.some((n) => n !== sorted.length),
-        extraBeds: sorted.filter((m) => m.accommodation.extraBed).length,
         arrival: { status, text },
         withDevices: sorted.filter((m) => m.pushSubscriptions > 0).length,
       };
