@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
-import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
+import { EMPTY_ROOM_FORM, formToRooms, ownRoomIndex, roomKids, roomSummary, roomToForm, shareText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
 import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
+import { guestNeedsText, needsLines } from "@/lib/room-needs";
 import { useReadOnly } from "./ReadOnly";
 
 /** POST the party rooms procedure for one party. `data` is the procedure's response (also on 400). */
@@ -65,6 +66,11 @@ export function PartyRooms({
           {rooms.map((r, i) => (
             <li key={i} data-testid="party-room-line">
               {roomSummary(r, roomKids(rooms, i, members))}
+              {needsLines(members.filter((m) => guestNeedsText(m) && (rooms.length === 1 || ownRoomIndex(rooms, m) === i))).map((n) => (
+                <span key={n} className="block text-ink" data-testid="party-room-needs">
+                  Needs · {n}
+                </span>
+              ))}
               {shares[i]?.length ? (
                 <span className="text-ink-soft" data-testid="party-room-shared">
                   {" "}
@@ -200,7 +206,7 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
               {input(i, "checkOut", "Check-out (if different)", { type: "date" })}
             </div>
             {input(i, "notes", "Notes")}
-            {(["room", "roomNumber", "extraBed"] as const).map((f) =>
+            {(["room", "roomNumber", "extraBed", "needs"] as const).map((f) =>
               result?.warnings?.[`rooms.${i}.${f}`] ? (
                 <p key={f} className="text-ink-soft italic" data-testid="party-room-warning">
                   {result.warnings[`rooms.${i}.${f}`]}
@@ -288,6 +294,7 @@ export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomLi
               {l.entries.map((e) => (
                 <li key={`${e.partyKey}|${e.roomIndex}`} data-testid="room-list-entry">
                   {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "extra bed" : null].filter(Boolean).join(" · ")}
+                  <RoomNeeds entry={e} />
                 </li>
               ))}
             </ul>
@@ -311,6 +318,26 @@ export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomLi
         </ul>
       </section>
     ) : null}
+    </>
+  );
+}
+
+/** The needs of a room's guests ("Sahana Naresh: first floor (one flight up), separate beds") and, flagged, what the
+ *  assigned room-list room doesn't meet ("⚠ On floor 2 — Sahana Naresh needs the first floor"). Admin only. */
+export function RoomNeeds({ entry }: { entry: { needs?: string[]; unmet?: string[] } }) {
+  if (!entry.needs?.length && !entry.unmet?.length) return null;
+  return (
+    <>
+      {(entry.needs ?? []).map((n) => (
+        <span key={n} className="block text-ink" data-testid="room-needs">
+          Needs · {n}
+        </span>
+      ))}
+      {(entry.unmet ?? []).map((u) => (
+        <span key={u} className="block text-rose" data-testid="room-needs-unmet">
+          ⚠ {u}
+        </span>
+      ))}
     </>
   );
 }

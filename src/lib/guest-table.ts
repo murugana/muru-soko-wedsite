@@ -54,7 +54,7 @@ export function normalizeCell(field: GuestUpsertField, raw: string): string {
     const l = v.toLowerCase();
     return TRUE.has(l) ? "yes" : FALSE.has(l) ? "no" : v;
   }
-  if (field === "role") return v.toLowerCase();
+  if (field === "role" || field === "floorNeed") return v.toLowerCase();
   if (field === "invitations" && v !== "-") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean).join(", ");
   if (field === "arrivalAt") {
     // "2026-12-08 03:35" (the spreadsheet / API form) → the datetime-local form; seconds dropped.
@@ -127,6 +127,9 @@ export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
     arrivalAt: g.arrival ? utcIsoToZonedLocal(g.arrival.arrivalAt, timeZone) : "",
     arrivalSelfArranged: yesNo(g.arrivalSelfArranged),
     kid: yesNo(!!g.kid),
+    floorNeed: g.floorNeed ?? "",
+    separateBeds: yesNo(!!g.separateBeds),
+    roomsWith: g.roomsWith ?? "",
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };
 }

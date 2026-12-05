@@ -94,7 +94,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged  kid
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged  kid  floorNeed  separateBeds  roomsWith
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,

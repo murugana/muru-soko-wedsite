@@ -5,12 +5,13 @@
  * `setPartyRooms()` (POST /api/admin/parties/rooms): each party's whole list is replaced; dry run = preview with a
  * per-room diff; all-or-nothing in one transaction.
  */
-import { asc, eq, isNotNull } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
 import { getSite } from "@/lib/content";
 import { diffRooms, linkPartyRooms, MAX_ROOMS_PER_PARTY, partyInfoFrom, roomNumberKey, shareText, toRoom } from "@/lib/party-rooms";
 import type { PartyRoom, PartyRoomsResponse, PartyRoomsResult, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
+import type { NeedsGuest } from "@/lib/room-needs";
 import { cached } from "./cache";
 import { inventoryByLabel, listRoomsDb, roomLabelKey, toRoomRecord } from "./rooms";
 import { getDb } from "./db";
@@ -137,14 +138,40 @@ export type RoomLinks = { list: RoomListEntry[]; shares: RoomShares };
  * Rooms linked across parties (`linkPartyRooms`): the admin Room list and, per party, who from other parties shares
  * each room. Two queries (every room + party names / hotels from guests), no per-party queries.
  */
+/** Guest columns the room links need: party, hotel, own room number and room needs. */
+const NEEDS_COLUMNS = {
+  id: guests.id,
+  firstName: guests.firstName,
+  lastName: guests.lastName,
+  partyName: guests.partyName,
+  hotelName: guests.hotelName,
+  roomNumber: guests.roomNumber,
+  floorNeed: guests.floorNeed,
+  separateBeds: guests.separateBeds,
+  roomsWith: guests.roomsWith,
+};
+type NeedsRow = { id: string; firstName: string; lastName: string; partyName: string | null; roomNumber: string | null; floorNeed: string | null; separateBeds: boolean; roomsWith: string | null };
+const toNeedsGuest = (m: NeedsRow): NeedsGuest => ({
+  id: m.id,
+  firstName: m.firstName,
+  lastName: m.lastName,
+  partyName: m.partyName,
+  accommodation: { roomNumber: m.roomNumber },
+  floorNeed: m.floorNeed === "ground" || m.floorNeed === "first" ? m.floorNeed : null,
+  separateBeds: m.separateBeds,
+  roomsWith: m.roomsWith,
+});
+
 export async function loadRoomLinksDb(): Promise<RoomLinks> {
   const db = await getDb();
-  const [rooms, members, resort] = await Promise.all([
-    listPartyRoomsDb(),
-    db.select({ partyName: guests.partyName, hotelName: guests.hotelName }).from(guests).where(isNotNull(guests.partyName)),
-    resortNames(),
-  ]);
-  return linkPartyRooms(rooms, partyInfoFrom(members), resort, inventoryByLabel(await listRoomsDb()));
+  const [rooms, members, resort] = await Promise.all([listPartyRoomsDb(), db.select(NEEDS_COLUMNS).from(guests), resortNames()]);
+  return linkPartyRooms(
+    rooms,
+    partyInfoFrom(members.filter((m) => m.partyName)),
+    resort,
+    inventoryByLabel(await listRoomsDb()),
+    members.map(toNeedsGuest),
+  );
 }
 
 /** Cached room links (policy `roomLinks`: party_rooms + guests stamps, since party names and hotels come from guests). */
@@ -174,10 +201,7 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
   const dryRun = !!opts.dryRun;
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const members = await tx
-      .select({ id: guests.id, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName, hotelName: guests.hotelName })
-      .from(guests)
-      .orderBy(asc(guests.lastName), asc(guests.firstName));
+    const members = await tx.select(NEEDS_COLUMNS).from(guests).orderBy(asc(guests.lastName), asc(guests.firstName));
     const parties = new Map<string, { spellings: Map<string, number>; members: { id: string; firstName: string; lastName: string }[] }>();
     for (const m of members) {
       const name = normalizePartyName(m.partyName);
@@ -231,7 +255,8 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
     // Shared rooms, as they will be after this request: room numbers also used by another party (a note, not an error).
     const after: Record<string, PartyRoom[]> = Object.fromEntries(existing);
     for (const p of plans) if (p.key && p.rooms) after[p.key] = p.rooms;
-    const { shares } = linkPartyRooms(after, partyInfoFrom(members), await resortNames(), inventoryByLabel(inventory));
+    const linked = linkPartyRooms(after, partyInfoFrom(members), await resortNames(), inventoryByLabel(inventory), members.map(toNeedsGuest));
+    const { shares } = linked;
     for (const p of plans) {
       if (p.result.action === "error" || !p.result.party) continue;
       const key = p.result.party.key;
@@ -252,6 +277,9 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
         if (inv && r.extraBed && inv.extraBeds === 0) {
           warnings[`rooms.${i}.extraBed`] = `Needs an extra bed, but room ${inv.label} has none in the room list.`;
         }
+        // The guests in this room need something the picked room-list room doesn't have.
+        const entry = linked.list.flatMap((l) => l.entries).find((e) => e.partyKey === key && e.roomIndex === i);
+        if (inv && entry?.unmet?.length) warnings[`rooms.${i}.needs`] = `Room ${inv.label}: ${entry.unmet.join("; ")}.`;
       });
       if (Object.keys(warnings).length) p.result.warnings = warnings;
     }

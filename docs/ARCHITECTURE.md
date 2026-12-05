@@ -150,7 +150,10 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
   `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `partyAdults`, `partyKids` (0–50 each),
   `extraBed`, `arrivalFlight`, `arrivalAt`,
-  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), and optional `id`.
+  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), the room needs
+  `floorNeed` (`first` = one flight up / `ground` = no stairs / null = any), `separateBeds` (yes/no) and `roomsWith`
+  (another guest's first + last name: exactly one guest on the list or in the same request, not themselves; stored in
+  their canonical spelling — drizzle/0018), and optional `id`. See [Room needs](#room-needs).
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
   `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
@@ -306,7 +309,8 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
 - **Assigning**: a party room's `room` (party rooms procedure, the editor's "Room in the room list", or the Rooms
   tab's Assign / Unassign) is a room-list label; an unknown label is an error. Warnings: another party is assigned the
   same room (`rooms.<i>.room`, a shared room — linked by label even without a hotel number), and a party room that
-  needs an extra bed in a room with none (`rooms.<i>.extraBed`).
+  needs an extra bed in a room with none (`rooms.<i>.extraBed`), and a room-list room that doesn't fit its guests'
+  room needs (`rooms.<i>.needs`, below).
 - **Guests** (`effectiveRoom()` in `src/lib/rooms.ts`): an assigned party room shows the room's **hotel** number (or
   "Room to be assigned"), its floor with accessibility ("Ground floor — no stairs" / "First floor — reached by
   stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
@@ -315,6 +319,19 @@ all-or-nothing. Removing a room that party rooms are assigned to warns; those pa
   assigned / free counts, a filter, a search (`searchRooms()` in `src/lib/rooms.ts`: "7" / "room 7" finds that room by
   label or hotel number; other text matches every word against hotel, notes, party names, occupants and the party's
   guests' names), each room's party rooms, and edit / remove / add.
+
+### Room needs
+
+Room needs belong to **guests** (admin only, never shown to guests): `floorNeed` (`first`: one flight up, or `ground`:
+no stairs), `separateBeds`, and `roomsWith` (another guest). Room-list rooms have the matching capabilities (`floor`,
+`bedType`). Pure helpers in `src/lib/room-needs.ts`; `linkPartyRooms(…, guests)` attaches them:
+
+- A party room's needs are its guests' needs: the party's only room, else each guest's own room (`ownRoomIndex`).
+  Room list entries carry `needs` ("Sahana Naresh: first floor (one flight up), separate beds; rooms with …") and
+  `unmet` when the picked room-list room doesn't fit ("On the ground floor — X needs the first floor", "King bed — X
+  needs separate beds"); unknown floor / bed type flags nothing. Saving party rooms warns the same (`rooms.<i>.needs`).
+- **Rooms with**: guest A rooms with B → A's room and B's room are one room (Room list line, "Shared with" for both
+  parties' guests), even before a room is picked: an entry with no room of its own follows its partner's room.
 
 ### Notification history
 

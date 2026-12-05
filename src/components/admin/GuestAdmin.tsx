@@ -267,6 +267,32 @@ export function GuestForm({
         <input type="checkbox" name="kid" checked={v.kid} onChange={(e) => set("kid", e.target.checked)} />
         Kid (counted as a child in rooms and the party)
       </label>
+      <fieldset className="grid gap-3 border border-[var(--line-soft)] p-3" data-testid="guest-room-needs-form">
+        <legend className="px-1">Room needs</legend>
+        <p className="text-sm text-ink-soft">Only admins see these. The room views flag a room that doesn&rsquo;t fit.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="field">
+            <span>Floor</span>
+            <select className="input" name="floorNeed" value={v.floorNeed} onChange={(e) => set("floorNeed", e.target.value)}>
+              <option value="">Any floor</option>
+              <option value="first">First floor (one flight up)</option>
+              <option value="ground">Ground floor (no stairs)</option>
+            </select>
+          </label>
+          {text("roomsWith", "Rooms with (another guest)", { list: "guest-full-names", autoComplete: "off", placeholder: "First and last name" })}
+        </div>
+        <datalist id="guest-full-names">
+          {guests
+            .filter((g) => g.id !== guest?.id)
+            .map((g) => (
+              <option key={g.id} value={`${g.firstName} ${g.lastName}`} />
+            ))}
+        </datalist>
+        <label className="check">
+          <input type="checkbox" name="separateBeds" checked={v.separateBeds} onChange={(e) => set("separateBeds", e.target.checked)} />
+          Separate beds
+        </label>
+      </fieldset>
       <ArrivalFields value={arr} onChange={setArr} errors={errors} covered={guest && arrOriginal?.mode === "none" ? arrivalLine(guest, guests, timeZone) : null} />
       {editing ? <p className="text-sm text-ink-soft">Changing the last name or phone ending signs this guest out on their devices.</p> : null}
       {msg ? (

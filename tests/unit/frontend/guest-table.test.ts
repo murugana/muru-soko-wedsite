@@ -156,9 +156,9 @@ describe("pasteIntoRows", () => {
   });
 
   it("columns past the last one are counted and left out; quoted cells are unquoted", () => {
-    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
+    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}first${T}yes${T}Anu Rao${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
     expect(res.droppedColumns).toBe(2);
-    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes" });
+    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes", floorNeed: "first", separateBeds: "yes", roomsWith: "Anu Rao" });
   });
 
   it("pasting into a loaded guest's row keeps its id (so it becomes an update)", () => {

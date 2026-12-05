@@ -10,6 +10,7 @@ import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INV
 import type { GuestRecord, PartyRoom, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { ArrivalReminder, type ReminderDefaults } from "./ArrivalReminder";
 import { partiesWithoutRooms } from "@/lib/party-rooms";
+import { guestNeedsText } from "@/lib/room-needs";
 import { PartyRooms, RoomList } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
 
@@ -169,6 +170,11 @@ export function GuestList({
                       {party ? `Party: ${party}` : ""}
                       {party && g.accommodation.extraBed ? " · " : ""}
                       {g.accommodation.extraBed ? "Extra bed" : ""}
+                    </p>
+                  ) : null}
+                  {guestNeedsText(g) ? (
+                    <p className="text-sm" data-testid="guest-room-needs">
+                      Room needs: {guestNeedsText(g)}
                     </p>
                   ) : null}
                   <p

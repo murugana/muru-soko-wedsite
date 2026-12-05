@@ -117,6 +117,9 @@ describe("buildGuestPayload", () => {
       partyAdults: null,
       partyKids: null,
       kid: false,
+      floorNeed: null,
+      separateBeds: false,
+      roomsWith: null,
       accommodation: {
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,

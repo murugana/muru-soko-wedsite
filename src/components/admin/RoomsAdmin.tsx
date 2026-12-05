@@ -7,7 +7,7 @@ import { peopleLabel } from "@/lib/arrival";
 import { roomToInput } from "@/lib/party-rooms";
 import { roomCounts, searchRooms } from "@/lib/rooms";
 import type { BedType, PartyRoom, RoomInput, RoomsResponse, RoomWithParties } from "@/lib/types";
-import { callPartyRooms } from "./PartyRooms";
+import { callPartyRooms, RoomNeeds } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
 
 /** A party as the Rooms tab needs it: name and its rooms (same order as the procedure). */
@@ -218,7 +218,10 @@ function RoomRow({
             const party = parties.find((p) => p.key === e.partyKey);
             return (
               <li key={`${e.partyKey}|${e.roomIndex}`} className="flex flex-wrap items-center gap-2" data-testid="room-entry">
-                <span>{[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}</span>
+                <span>
+                  {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}
+                  <RoomNeeds entry={e} />
+                </span>
                 {party && !readOnly ? (
                   <button
                     type="button"

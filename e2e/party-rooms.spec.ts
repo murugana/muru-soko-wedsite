@@ -312,4 +312,56 @@ test.describe("party rooms", () => {
     await expect(rows).toContainText(`Ganesh ${ganesh.lastName}, Asha ${ganesh.lastName}a`);
     await expect(page.getByTestId("parties-without-rooms")).not.toContainText("Nostay");
   });
+
+  test("room needs: entered on the guest; the Room list shows them, joins rooms-with partners and flags a room that doesn't fit", async ({ page, makeGuest, admin }) => {
+    const id = uid();
+    const nPar = `Naresh ${id}`;
+    const pPar = `Popuri ${id}`;
+    const sahana = await makeGuest({ firstName: "Sahana", partyName: nPar, partySize: 1 });
+    const madhuri = await makeGuest({ firstName: "Madhuri", partyName: pPar, partySize: 1 });
+    const rooms = { parties: [{ partyName: nPar, rooms: [{ occupants: "Sahana", people: 1 }] }, { partyName: pPar, rooms: [{ occupants: "Madhuri", people: 1 }] }] };
+    expect((await admin.post("/api/admin/parties/rooms", { data: rooms })).status()).toBe(200);
+
+    // The admin enters Sahana's needs in her guest form.
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#guests");
+    await page.getByPlaceholder("Search guests").fill(sahana.lastName);
+    const name = `Sahana ${sahana.lastName}`;
+    await page.getByRole("button", { name: `Edit ${name}` }).click();
+    const form = page.getByRole("form", { name: `Edit ${name}` });
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    const needs = form.getByTestId("guest-room-needs-form");
+    await needs.getByLabel("Floor").selectOption("first");
+    await needs.getByLabel("Rooms with (another guest)").fill(`madhuri ${madhuri.lastName.toLowerCase()}`);
+    await needs.getByLabel("Separate beds").check();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form.getByRole("status")).toHaveText(`Saved ${name}.`);
+    const text = `first floor (one flight up), separate beds; rooms with Madhuri ${madhuri.lastName}`;
+    await expect(page.locator("li", { hasText: name }).getByTestId("guest-room-needs")).toHaveText(`Room needs: ${text}`);
+
+    // Room list: both parties' rooms are one room (not assigned yet), with Sahana's needs.
+    await page.getByRole("button", { name: "Room list" }).click();
+    await page.getByPlaceholder("Search guests").fill(id);
+    const row = page.getByTestId("room-list-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute("data-shared", "true");
+    await expect(row.getByTestId("room-needs")).toHaveText(`Needs · Sahana ${sahana.lastName}: ${text}`);
+    await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
+
+    // A ground-floor king room doesn't fit: flagged (and Madhuri's room follows Sahana's).
+    const label = `N${id}`;
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0, bedType: "king", roomNumber: `G-${id}` }] } })).status()).toBe(200);
+    const put = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: nPar, rooms: [{ occupants: "Sahana", people: 1, room: label }] }] } });
+    expect((await put.json()).results[0].warnings).toMatchObject({ "rooms.0.needs": expect.stringContaining("needs separate beds") });
+    await page.reload();
+    await page.getByRole("button", { name: "Room list" }).click();
+    await page.getByPlaceholder("Search guests").fill(id);
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(`Room G-${id}`);
+    await expect(row.getByTestId("room-needs-unmet")).toHaveText([
+      `⚠ On the ground floor — Sahana ${sahana.lastName} needs the first floor`,
+      `⚠ King bed — Sahana ${sahana.lastName} needs separate beds`,
+    ]);
+    expect((await admin.post("/api/admin/rooms", { data: { remove: [label] } })).status()).toBe(200);
+  });
 });

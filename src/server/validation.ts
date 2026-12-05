@@ -1,4 +1,5 @@
 /** zod schemas for API input. */
+import { FLOOR_NEEDS, type FloorNeed } from "@/lib/types";
 import { z } from "zod";
 import { EVENT_CATEGORIES } from "@/lib/types";
 import { isValidFlightNumber, normalizeFlightNumber, normalizePartyName, parseArrivalAt } from "@/lib/arrival";
@@ -422,6 +423,22 @@ export const guestUpsertItemSchema = z
       .optional(),
     arrivalSelfArranged: clearableBool("arrivalSelfArranged"),
     kid: clearableBool("kid"),
+    floorNeed: z
+      .string({ message: `floorNeed must be one of: ${FLOOR_NEEDS.join(", ")} (or null)` })
+      .trim()
+      .toLowerCase()
+      .nullable()
+      .transform((v) => (v ? v : null))
+      .refine((v) => v === null || (FLOOR_NEEDS as readonly string[]).includes(v), `floorNeed must be one of: ${FLOOR_NEEDS.join(", ")} (or null)`)
+      .transform((v) => v as FloorNeed | null)
+      .optional(),
+    separateBeds: clearableBool("separateBeds"),
+    roomsWith: z
+      .string({ message: "roomsWith must be another guest's full name, or null" })
+      .max(200, "roomsWith is too long")
+      .nullable()
+      .transform((v) => (v && v.trim() ? v.trim().replace(/\s+/g, " ") : null))
+      .optional(),
   })
   .strict()
   .superRefine((g, ctx) => {

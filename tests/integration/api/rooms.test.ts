@@ -133,4 +133,32 @@ describe("room list", () => {
     expect((await listRooms()).map((r) => r.label)).toEqual(["1", "2"]);
     expect((await getPartyRooms("The Iyers"))[0]).toMatchObject({ occupants: "Asha", room: null });
   });
+
+  it("guests' room needs: a picked room that doesn't fit warns; the room list shows needs and flags; rooms-with joins rooms", async () => {
+    await rooms({ rooms: [{ label: "1", floor: 0, bedType: "king" }, { label: "2", floor: 1, bedType: "twin" }] });
+    const needs = await upsert(
+      req("POST", "/x", {
+        cookie: admin,
+        body: { guests: [{ firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", floorNeed: "first", separateBeds: true, roomsWith: "Ram Jay" }] },
+      }),
+    );
+    expect(needs.status, await needs.clone().text()).toBe(200);
+
+    const bad = (await (await partyRooms({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", room: "1" }] }] })).json()) as PartyRoomsResponse;
+    expect(bad.results[0].warnings).toEqual({
+      "rooms.0.needs": "Room 1: On the ground floor — Asha Iyer needs the first floor; King bed — Asha Iyer needs separate beds.",
+    });
+    const good = (await (await partyRooms({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", room: "2" }] }] })).json()) as PartyRoomsResponse;
+    expect(good.results[0].warnings).toBeUndefined();
+
+    // Ram's family has one room with no room picked: rooms-with puts it in Asha's room.
+    await partyRooms({ parties: [{ partyName: "Ram's family", rooms: [{ occupants: "Ram" }] }] });
+    const list = ((await (await getRoomList(req("GET", "/x", { cookie: admin }))).json()) as { rooms: RoomWithParties[] }).rooms;
+    const two = list.find((r) => r.label === "2")!;
+    expect(two.entries.map((e) => [e.partyName, e.needs, e.unmet])).toEqual([
+      ["Ram's family", [], []],
+      ["The Iyers", ["Asha Iyer: first floor (one flight up), separate beds; rooms with Ram Jay"], []],
+    ]);
+    expect((await getRoomShares("Ram's family"))[0]).toEqual([expect.objectContaining({ partyName: "The Iyers" })]);
+  });
 });

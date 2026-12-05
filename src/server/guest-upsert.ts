@@ -26,6 +26,7 @@
  *   set partySize = adults + kids; a partySize that doesn't add up is an error; partySize alone clears a split that no
  *   longer matches it.
  */
+import { findGuestByName, fullName } from "@/lib/room-needs";
 import { eq } from "drizzle-orm";
 import type { ZodError } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
@@ -83,6 +84,9 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   arrivalAt: "arrivalAt",
   arrivalSelfArranged: "arrivalSelfArranged",
   kid: "kid",
+  floorNeed: "floorNeed",
+  separateBeds: "separateBeds",
+  roomsWith: "roomsWith",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   invitations: [],
@@ -91,6 +95,7 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   role: "guest",
   arrivalSelfArranged: false,
   kid: false,
+  separateBeds: false,
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
 /** Resolved together by resolvePartyCounts (partySize = partyAdults + partyKids). */
@@ -218,6 +223,11 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     /** Existing members of a party (excluding `selfId`), as stored before this request. */
     const membersOf = (k: string, selfId?: string) => allGuests.filter((g) => g.id !== selfId && partyKey(g.partyName) === k).length;
 
+    // Guests this request adds or renames, by row, so "rooms with" can name someone added in the same request.
+    const requestNames = input.flatMap((raw, index) => {
+      const p = guestUpsertItemSchema.safeParse(raw);
+      return p.success && p.data.firstName && p.data.lastName ? [{ index, firstName: p.data.firstName, lastName: p.data.lastName }] : [];
+    });
     const plans: Plan[] = input.map((raw, index): Plan => {
       const fail = (errors: Record<string, string>, code: UpsertErrorCode, login: GuestUpsertResult["login"] = null): Plan => ({
         result: { index, action: "error", login, errors },
@@ -301,6 +311,18 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         desired.partyName = untouchedSpelling.get(k) ?? firstSpelling.get(k) ?? desired.partyName;
         const members = membersOf(k, existing?.id);
         party = { name: desired.partyName as string, status: members > 0 ? "existing" : "new", members };
+      }
+      if (typeof desired.roomsWith === "string") {
+        // Another guest, by full name: on the list (or added by this request), exactly one, not themselves.
+        const self = existing ? fullName(existing) : fullName({ firstName: item.firstName ?? "", lastName });
+        const other = findGuestByName([...allGuests, ...requestNames.filter((n) => n.index !== index)], desired.roomsWith);
+        if (!other) {
+          const any = [...allGuests, ...requestNames].some((g) => fullName(g).toLowerCase() === (desired.roomsWith as string).trim().replace(/\s+/g, " ").toLowerCase());
+          return fail({ roomsWith: any ? `More than one guest is called "${desired.roomsWith}" — or that's this guest` : `No guest called "${desired.roomsWith}" — use their first and last name` }, "invalid", login);
+        }
+        if (fullName(other).toLowerCase() === self.toLowerCase() && (!existing || ("id" in other && other.id === existing.id)))
+          return fail({ roomsWith: "A guest can't room with themselves" }, "invalid", login);
+        desired.roomsWith = fullName(other);
       }
       if (typeof desired.hotelName === "string") {
         const canonical = hotelByLower.get(desired.hotelName.toLowerCase());
