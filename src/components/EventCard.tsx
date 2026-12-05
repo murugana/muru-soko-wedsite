@@ -65,10 +65,10 @@ export function EventCard({
           <dt className="sr-only">Venue</dt>
           <MapPinIcon className="mt-1 h-4 w-4 shrink-0 text-gold" />
           <dd className="min-w-0">
-            <span className="text-ink">{event.venueName}</span>
+            <span className="block text-ink">{event.venueName}</span>
             {event.venueAddress ? <span className="block text-sm text-ink-soft">{event.venueAddress}</span> : null}
             {event.mapUrl ? (
-              <a href={event.mapUrl} target="_blank" rel="noopener noreferrer" className="link text-sm">
+              <a href={event.mapUrl} target="_blank" rel="noopener noreferrer" className="link mt-0.5 inline-block text-sm" data-testid="event-map-link">
                 {uiJson.openInMaps}
               </a>
             ) : null}
