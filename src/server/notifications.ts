@@ -8,7 +8,7 @@ import { getDb } from "./db";
 import { notifications } from "./db/schema";
 import { HttpError } from "./http";
 import { toNotification } from "./mappers";
-import { guestIdsForEvent, guestIdsForInvitations, sendToGuests, type SendResult } from "./push";
+import { guestIdsForEvent, guestIdsForInvitations, mapWithConcurrency, sendToGuests, sendToSubscriptions, type PushTarget, type SendResult } from "./push";
 import { notificationAudienceMatches } from "./audience";
 import { INVITATION_KEYS, NO_INVITATION, normalizeInvitations, unknownInvitationMessage } from "@/lib/invitations";
 
@@ -250,4 +250,23 @@ export async function sendArrivalReminder(input: { title: string; body: string; 
     recipients: result.guests,
   });
   return { ...base, notification };
+}
+
+/** At most this many of the latest notifications go out as a guest's backlog. */
+export const PUSH_BACKLOG_MAX = 20;
+
+/**
+ * A guest's backlog: what is in their inbox so far (the latest PUSH_BACKLOG_MAX, oldest first), pushed to the device
+ * they just turned notifications on with. Called once per guest (claimPushBacklog), so guests who had no device when
+ * something was sent still get it. Returns how many were delivered.
+ */
+export async function sendPushBacklog(guest: GuestProfile, device: PushTarget): Promise<number> {
+  const backlog = (await listNotificationsForGuest(guest, PUSH_BACKLOG_MAX)).reverse();
+  const sub = { id: "", guestId: guest.id, endpoint: device.endpoint, p256dh: device.keys.p256dh, auth: device.keys.auth, userAgent: null, createdAt: new Date() };
+  const results = await mapWithConcurrency(backlog, 4, (n) => {
+    const payload: PushPayload = { title: n.title, body: n.body, tag: `notification-${n.id}` };
+    if (n.url) payload.url = n.url;
+    return sendToSubscriptions([sub], payload);
+  });
+  return results.reduce((sum, r) => sum + r.sent, 0);
 }

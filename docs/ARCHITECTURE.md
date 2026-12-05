@@ -82,7 +82,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `GET /api/notifications` | guest | `?limit=` (≤200, default 50) → `{ notifications: BroadcastNotification[] }` (the latest only; kept for compatibility) |
 | `GET /api/me/notifications` | guest | `?before=<cursor>&limit=1–100` (default 30) → `NotificationPage` `{ notifications: BroadcastNotification[], nextCursor: string \| null }` — the guest's whole inbox, newest first, page by page (see **Notification history**); `400` (`issues.before` / `issues.limit`). Never takes a bearer token |
 | `GET /api/push/vapid-public-key` | — | → `{ key: string \| null }` |
-| `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201` |
+| `POST /api/push/subscribe` | guest | `{ subscription: PushSubscriptionJSON }` → `201`. The first time a guest subscribes (`guests.push_backlog_sent_at` null, claimed atomically by `claimPushBacklog`), the latest 20 notifications in their inbox are pushed to that device, oldest first, after the response (`sendPushBacklog`) — so what was sent while they had no device still reaches them. Once per guest; guests who already had a device when drizzle/0017 ran are marked done |
 | `DELETE /api/push/subscribe` | guest | `{ endpoint }` → `204` |
 | `GET /api/admin/events` | admin | → `{ events }` (all) |
 | `POST /api/admin/events` | admin | `EventInput & { notify?: boolean }` → `201 { event }`; `400` (`issues.audience`) when `audience` is missing / empty ("Choose at least one invitation"), or holds a key that isn't an invitation (a leftover `all` = every invitation) |

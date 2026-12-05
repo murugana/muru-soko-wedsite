@@ -2,7 +2,7 @@
  * Web Push sending (VAPID). The actual sender is injectable (setPushSender) so tests can mock it.
  * Without VAPID keys sending is a logged no-op (notifications are still recorded by callers).
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { canSeeEvent, inNotificationAudience } from "@/lib/invitations";
 import type { PushPayload } from "@/lib/types";
 import { getDb } from "./db";
@@ -165,6 +165,20 @@ export async function saveSubscription(
       target: pushSubscriptions.endpoint,
       set: { guestId, p256dh: sub.keys.p256dh, auth: sub.keys.auth, userAgent },
     });
+}
+
+/**
+ * Claims a guest's one-time notification backlog: true exactly once per guest (the first device they turn
+ * notifications on with), false ever after — atomic, so two devices registering at once can't both get it.
+ */
+export async function claimPushBacklog(guestId: string): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db
+    .update(guests)
+    .set({ pushBacklogSentAt: new Date() })
+    .where(and(eq(guests.id, guestId), isNull(guests.pushBacklogSentAt)))
+    .returning({ id: guests.id });
+  return rows.length > 0;
 }
 
 export async function deleteSubscription(guestId: string, endpoint: string): Promise<void> {
