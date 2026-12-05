@@ -2,7 +2,7 @@
  * Party rooms (several rooms per party) — pure helpers shared by the server procedure, the guest /accommodation page
  * and the admin "By party" editor. No DB access.
  */
-import { peopleLabel } from "./arrival";
+import { partyKey, peopleLabel } from "./arrival";
 import { partyCountsLabel, type PartyCountsCopy } from "./party-counts";
 import {
   PARTY_ROOM_FIELDS,
@@ -338,4 +338,55 @@ export function formToRooms(rows: readonly RoomFormValues[]): { rooms: PartyRoom
   });
   if (rows.length > MAX_ROOMS_PER_PARTY) errors.rooms = `At most ${MAX_ROOMS_PER_PARTY} rooms per party`;
   return Object.keys(errors).length ? { rooms: null, errors } : { rooms, errors };
+}
+
+/** A party (or a guest without a party) staying somewhere that has no party rooms entered yet (admin Room list). */
+export interface PartyWithoutRooms {
+  key: string;
+  /** The party name, else the guest's full name. */
+  name: string;
+  /** Where they stay (the first member's hotel; "At the resort" when only "staying at the resort" is ticked). */
+  hotel: string;
+  /** Party size when set, else the members on the list. */
+  people: number;
+  /** Members on the list, with their own room number when they have one. */
+  members: string[];
+}
+
+/**
+ * Parties with a stay (any member has a hotel, "staying at the resort" or a room number) but no party rooms yet —
+ * so the Room list shows everyone still to be roomed, not just the parties whose rooms were entered. Guests with no
+ * stay (not everyone stays at a hotel) are left out. Sorted by hotel, then name.
+ */
+export function partiesWithoutRooms(
+  guests: readonly {
+    id: string;
+    firstName: string;
+    lastName: string;
+    partyName: string | null;
+    partySize: number | null;
+    accommodation: { hotelName: string | null; stayingOnProperty: boolean; roomNumber: string | null };
+  }[],
+  partyRooms: Readonly<Record<string, readonly unknown[]>>,
+): PartyWithoutRooms[] {
+  const groups = new Map<string, (typeof guests)[number][]>();
+  for (const g of guests) {
+    const key = partyKey(g.partyName) ?? `guest:${g.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), g]);
+  }
+  const out: PartyWithoutRooms[] = [];
+  for (const [key, members] of groups) {
+    if (partyRooms[key]?.length) continue;
+    const staying = members.filter((m) => m.accommodation.hotelName?.trim() || m.accommodation.stayingOnProperty || m.accommodation.roomNumber?.trim());
+    if (!staying.length) continue;
+    const first = staying[0].accommodation;
+    out.push({
+      key,
+      name: members[0].partyName?.trim() || `${members[0].firstName} ${members[0].lastName}`.trim(),
+      hotel: first.hotelName?.trim() || "At the resort",
+      people: Math.max(members[0].partySize ?? 0, members.length),
+      members: members.map((m) => `${m.firstName} ${m.lastName}`.trim() + (m.accommodation.roomNumber?.trim() ? ` (room ${m.accommodation.roomNumber.trim()})` : "")),
+    });
+  }
+  return out.sort((a, b) => a.hotel.localeCompare(b.hotel) || a.name.localeCompare(b.name));
 }

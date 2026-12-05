@@ -290,4 +290,26 @@ test.describe("party rooms", () => {
     await expect(page).toHaveURL(/\/accommodation$/);
     await expect(page.getByTestId("accommodation-details")).toContainText(`44-${id}`);
   });
+
+  test("Room list: parties staying at a hotel with no rooms entered yet are listed; guests with no stay aren't", async ({ page, makeGuest, admin }) => {
+    const id = uid();
+    const roomed = `Roomed party ${id}`;
+    const pending = `Pending party ${id}`;
+    await makeGuest({ firstName: "Rita", partyName: roomed, partySize: 2 });
+    const ganesh = await makeGuest({ firstName: "Ganesh", partyName: pending, partySize: 3 });
+    await makeGuest({ firstName: "Asha", partyName: pending, lastName: ganesh.lastName + "a" });
+    await makeGuest({ firstName: "Outside", lastName: `Nostay${id}`, hotelName: null, stayingOnProperty: false });
+    expect((await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: roomed, rooms: [{ occupants: "Rita", people: 2 }] }] } })).status()).toBe(200);
+
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#guests");
+    await page.getByRole("button", { name: "Room list" }).click();
+    await page.getByPlaceholder("Search guests").fill(id);
+    await expect(page.getByTestId("room-list-row")).toHaveCount(1); // the roomed party's room, to be assigned
+    const rows = page.getByTestId("party-without-rooms");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(`${pending} · Fortune Beach Resort, ECR Chennai · 3 people`);
+    await expect(rows).toContainText(`Ganesh ${ganesh.lastName}, Asha ${ganesh.lastName}a`);
+    await expect(page.getByTestId("parties-without-rooms")).not.toContainText("Nostay");
+  });
 });

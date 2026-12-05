@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
-import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, type RoomFormValues } from "@/lib/party-rooms";
+import { EMPTY_ROOM_FORM, formToRooms, roomKids, roomSummary, roomToForm, shareText, type PartyWithoutRooms, type RoomFormValues } from "@/lib/party-rooms";
 import type { GuestRecord, PartyRoom, PartyRoomInput, PartyRoomsResponse, RoomListEntry, RoomShare } from "@/lib/types";
 import { useReadOnly } from "./ReadOnly";
 
@@ -258,12 +258,14 @@ export function PartyRoomsEditor({ partyName, rooms, onClose }: { partyName: str
  * in it — to finalise the room list. Rooms without a number come last, one line per entry. `query` (the guest search)
  * narrows it to lines whose room number, party or "who's in it" contain the text.
  */
-export function RoomList({ list, query = "" }: { list: RoomListEntry[]; query?: string }) {
+export function RoomList({ list, query = "", withoutRooms = [] }: { list: RoomListEntry[]; query?: string; withoutRooms?: PartyWithoutRooms[] }) {
   const q = query.trim().toLowerCase();
   const shown = q
     ? list.filter((l) => [l.roomNumber, l.hotelName, ...l.entries.flatMap((e) => [e.partyName, e.occupants])].some((t) => t && t.toLowerCase().includes(q)))
     : list;
+  const pending = q ? withoutRooms.filter((p) => [p.name, p.hotel, ...p.members].some((t) => t.toLowerCase().includes(q))) : withoutRooms;
   return (
+    <>
     <ul className="card divide-y divide-[var(--line-soft)] text-sm" aria-label="Room list">
       {shown.length === 0 ? <li className="p-5 text-ink-soft italic">{q ? "No rooms match." : "No party rooms yet."}</li> : null}
       {shown.map((l) => {
@@ -293,5 +295,22 @@ export function RoomList({ list, query = "" }: { list: RoomListEntry[]; query?: 
         );
       })}
     </ul>
+    {pending.length ? (
+      <section className="mt-6" aria-labelledby="no-rooms-title" data-testid="parties-without-rooms">
+        <h3 id="no-rooms-title" className="label">
+          No rooms entered yet · {pending.length} {pending.length === 1 ? "party" : "parties"}
+        </h3>
+        <p className="mt-1 text-sm text-ink-soft">Staying at a hotel, but no rooms entered in “By party” yet.</p>
+        <ul className="card mt-2 divide-y divide-[var(--line-soft)] text-sm" aria-label="Parties without rooms">
+          {pending.map((p) => (
+            <li key={p.key} className="grid gap-1 p-4" data-testid="party-without-rooms">
+              <p className="text-base">{[p.name, p.hotel, peopleLabel(p.people)].join(" · ")}</p>
+              <p className="text-ink-soft">{p.members.join(", ")}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null}
+    </>
   );
 }
