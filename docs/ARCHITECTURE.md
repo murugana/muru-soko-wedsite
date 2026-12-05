@@ -219,15 +219,6 @@ staying at the resort, no room — `hasStay()`) gets no check-in / check-out wha
 says "You don't have any accommodation registered with us." (`ui.json` → `accommodation.noStay`). New guests in the
 admin form start with "Staying at the resort" unticked.
 
-**Room needs and "rooms with"** (drizzle/0018, admin only — guests never see the needs): each party room can need
-the ground floor or the first floor (`floorNeed` "ground" / "first") and separate beds (`separateBeds`), and can
-room with another party (`roomsWith`, that party's name, checked against the guest list and stored as its members
-spell it). Two parties' rooms naming each other — or one naming a party that has a single room — are the same room
-(`roomsWithPairs`), even before a room number or room-list room is picked: one "Room to be assigned" line in the
-Room list, "Shared" in By party, and each side's guests see "Sharing with …" like any shared room. When the room is
-assigned to a room-list room, needs it doesn't meet (`unmetNeeds`: floor, a king bed for separate beds) are flagged
-in the Room list and the Rooms tab and noted in the procedure's preview (`warnings["rooms.<i>.needs"]`).
-
 One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
 session or API token), used by the admin "By party" editor and scripts alike:
 

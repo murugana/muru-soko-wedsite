@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { peopleLabel } from "@/lib/arrival";
-import { EMPTY_ROOM, roomToInput } from "@/lib/party-rooms";
+import { roomToInput } from "@/lib/party-rooms";
 import { roomCounts, searchRooms } from "@/lib/rooms";
 import type { BedType, PartyRoom, RoomInput, RoomsResponse, RoomWithParties } from "@/lib/types";
-import { callPartyRooms, RoomNeeds } from "./PartyRooms";
+import { callPartyRooms } from "./PartyRooms";
 import { useReadOnly } from "./ReadOnly";
 
 /** A party as the Rooms tab needs it: name and its rooms (same order as the procedure). */
@@ -165,7 +165,7 @@ function RoomRow({
     setMsg(null);
     try {
       const next = party.rooms.map((r, i) => (i === index ? { ...r, room: label } : r));
-      if (index < 0) next.push({ ...EMPTY_ROOM, room: label });
+      if (index < 0) next.push({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: label });
       const { data, message } = await callPartyRooms(party.name, next.map(roomToInput), false);
       const res = data?.results[0];
       if (!res || res.action === "error") return setMsg({ kind: "error", text: message ?? Object.values(res?.errors ?? {})[0] ?? "Could not save." });
@@ -218,10 +218,7 @@ function RoomRow({
             const party = parties.find((p) => p.key === e.partyKey);
             return (
               <li key={`${e.partyKey}|${e.roomIndex}`} className="flex flex-wrap items-center gap-2" data-testid="room-entry">
-                <span>
-                  {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}
-                  <RoomNeeds entry={e} />
-                </span>
+                <span>{[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}</span>
                 {party && !readOnly ? (
                   <button
                     type="button"

@@ -9,8 +9,8 @@ import { asc, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
 import { getSite } from "@/lib/content";
-import { diffRooms, linkPartyRooms, MAX_ROOMS_PER_PARTY, partyInfoFrom, roomNumberKey, roomsWithPairs, shareText, toRoom, unmetNeeds } from "@/lib/party-rooms";
-import { FLOOR_NEEDS, type PartyRoom, type PartyRoomsResponse, type PartyRoomsResult, type RoomListEntry, type RoomShare, type RoomShares } from "@/lib/types";
+import { diffRooms, linkPartyRooms, MAX_ROOMS_PER_PARTY, partyInfoFrom, roomNumberKey, shareText, toRoom } from "@/lib/party-rooms";
+import type { PartyRoom, PartyRoomsResponse, PartyRoomsResult, RoomListEntry, RoomShare, RoomShares } from "@/lib/types";
 import { cached } from "./cache";
 import { inventoryByLabel, listRoomsDb, roomLabelKey, toRoomRecord } from "./rooms";
 import { getDb } from "./db";
@@ -45,9 +45,6 @@ export const partyRoomSchema = z
     checkOut: roomDate("Check-out"),
     notes: roomText(500, "Notes"),
     room: roomText(20, "Room"),
-    floorNeed: z.enum(FLOOR_NEEDS, { message: `floorNeed must be one of: ${FLOOR_NEEDS.join(", ")} (or null)` }).nullish(),
-    separateBeds: z.boolean({ message: "separateBeds must be true or false" }).nullish(),
-    roomsWith: roomText(200, "Rooms with"),
   })
   .strict()
   .refine((r) => !r.checkIn || !r.checkOut || r.checkOut >= r.checkIn, { message: "Check-out must be on or after check-in", path: ["checkOut"] });
@@ -98,9 +95,6 @@ export function toPartyRoom(r: PartyRoomRow): PartyRoom {
     checkOut: r.checkOut,
     notes: r.notes,
     room: r.roomLabel,
-    floorNeed: r.floorNeed === "ground" || r.floorNeed === "first" ? r.floorNeed : null,
-    separateBeds: r.separateBeds,
-    roomsWith: r.roomsWith,
   };
 }
 
@@ -223,13 +217,6 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
       const rooms = p.data.rooms.map(toRoom);
       const roomErrors: Record<string, string> = {};
       rooms.forEach((r, i) => {
-        if (r.roomsWith) {
-          const otherKey = partyKey(r.roomsWith)!;
-          const other = parties.get(otherKey);
-          if (otherKey === key) roomErrors[`rooms.${i}.roomsWith`] = "A room can't room with its own party — name another party";
-          else if (!other) roomErrors[`rooms.${i}.roomsWith`] = `No guest is in a party called "${normalizePartyName(r.roomsWith)}" — check the spelling`;
-          else r.roomsWith = spelling(other.spellings);
-        }
         if (!r.room) return;
         const found = byLabel.get(roomLabelKey(r.room));
         if (found) r.room = found.label;
@@ -245,7 +232,6 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
     const after: Record<string, PartyRoom[]> = Object.fromEntries(existing);
     for (const p of plans) if (p.key && p.rooms) after[p.key] = p.rooms;
     const { shares } = linkPartyRooms(after, partyInfoFrom(members), await resortNames(), inventoryByLabel(inventory));
-    const pairs = roomsWithPairs(after);
     for (const p of plans) {
       if (p.result.action === "error" || !p.result.party) continue;
       const key = p.result.party.key;
@@ -265,14 +251,6 @@ export async function setPartyRooms(input: readonly unknown[], opts: { dryRun?: 
         const inv = r.room ? byLabel.get(roomLabelKey(r.room)) : undefined;
         if (inv && r.extraBed && inv.extraBeds === 0) {
           warnings[`rooms.${i}.extraBed`] = `Needs an extra bed, but room ${inv.label} has none in the room list.`;
-        }
-        const unmet = unmetNeeds(r, inv);
-        if (inv && unmet.length) warnings[`rooms.${i}.needs`] = `Room ${inv.label} doesn't meet this room's needs: ${unmet.join("; ")}.`;
-        if (r.roomsWith && !pairs.has(`${key}#${i}`)) {
-          const theirs = after[partyKey(r.roomsWith)!] ?? [];
-          warnings[`rooms.${i}.roomsWith`] = theirs.length
-            ? `${r.roomsWith} has ${theirs.length} rooms: set "Rooms with" on theirs too, so it's clear which room is shared.`
-            : `${r.roomsWith} has no rooms entered yet: once they have one room, both will show as sharing it.`;
         }
       });
       if (Object.keys(warnings).length) p.result.warnings = warnings;

@@ -12,11 +12,8 @@ import {
   type PartyRoomInput,
   type Room,
   type RoomListEntry,
-  type RoomListEntryParty,
   type RoomShare,
   type RoomShares,
-  FLOOR_NEEDS,
-  type FloorNeed,
 } from "./types";
 
 export const MAX_ROOMS_PER_PARTY = 20;
@@ -31,9 +28,6 @@ export const EMPTY_ROOM: PartyRoom = {
   checkOut: null,
   notes: null,
   room: null,
-  floorNeed: null,
-  separateBeds: false,
-  roomsWith: null,
 };
 
 const text = (v: unknown): string | null => {
@@ -54,53 +48,7 @@ export function toRoom(input: PartyRoomInput): PartyRoom {
     checkOut: text(input.checkOut),
     notes: text(input.notes),
     room: text(input.room),
-    floorNeed: (FLOOR_NEEDS as readonly string[]).includes(input.floorNeed ?? "") ? (input.floorNeed as FloorNeed) : null,
-    separateBeds: !!input.separateBeds,
-    roomsWith: text(input.roomsWith),
   };
-}
-
-/** "needs first floor (one flight up) · separate beds · rooms with Madhuri Popuri" — a room's requirements; "" = none. */
-export function roomNeedsText(r: Pick<PartyRoom, "floorNeed" | "separateBeds" | "roomsWith">): string {
-  const needs = [r.floorNeed === "ground" ? "ground floor (no stairs)" : r.floorNeed === "first" ? "first floor (one flight up)" : null, r.separateBeds ? "separate beds" : null].filter(Boolean);
-  return [needs.length ? `needs ${needs.join(" + ")}` : null, r.roomsWith ? `rooms with ${r.roomsWith}` : null].filter(Boolean).join(" · ");
-}
-
-/**
- * Requirements a room-list room doesn't meet: floor ("on floor 2, needs first floor") and beds ("king bed, needs
- * separate beds"). Unknown floor / bed type → nothing flagged.
- */
-export function unmetNeeds(r: Pick<PartyRoom, "floorNeed" | "separateBeds">, room: Partial<Pick<Room, "floor" | "bedType">> | null | undefined): string[] {
-  if (!room) return [];
-  const out: string[] = [];
-  const want = r.floorNeed === "ground" ? 0 : r.floorNeed === "first" ? 1 : null;
-  if (want != null && room.floor != null && room.floor !== want) {
-    const at = room.floor === 0 ? "on the ground floor" : room.floor === 1 ? "on the first floor" : `on floor ${room.floor}`;
-    out.push(`${at}, needs ${want === 0 ? "the ground floor" : "the first floor"}`);
-  }
-  if (r.separateBeds && room.bedType === "king") out.push("king bed, needs separate beds");
-  return out;
-}
-
-/**
- * "Rooms with" links: for each party room naming another party (`roomsWith`), the other party's room it shares —
- * the one naming this party back, else that party's only room. Keys and values are "partyKey#index".
- */
-export function roomsWithPairs(rooms: Readonly<Record<string, readonly Pick<PartyRoom, "roomsWith">[]>>): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const [key, list] of Object.entries(rooms)) {
-    list.forEach((r, i) => {
-      const other = partyKey(r.roomsWith);
-      if (!other || other === key) return;
-      const theirs = rooms[other] ?? [];
-      let j = theirs.findIndex((t) => partyKey(t.roomsWith) === key);
-      if (j < 0 && theirs.length === 1) j = 0;
-      if (j < 0) return;
-      out.set(`${key}#${i}`, `${other}#${j}`);
-      if (!out.has(`${other}#${j}`)) out.set(`${other}#${j}`, `${key}#${i}`);
-    });
-  }
-  return out;
 }
 
 /** A room as the procedure's input: only the filled-in fields (what the admin editor sends). */
@@ -189,7 +137,6 @@ export function roomSummary(room: PartyRoom, kids = 0): string {
     room.extraBed ? "extra bed" : null,
     room.hotelName,
     room.checkIn || room.checkOut ? `${room.checkIn ?? "…"} – ${room.checkOut ?? "…"}` : null,
-    roomNeedsText(room) || null,
     room.notes,
   ]
     .filter(Boolean)
@@ -283,56 +230,29 @@ export function linkPartyRooms(
   rooms: Readonly<Record<string, readonly PartyRoom[]>>,
   parties: Readonly<Record<string, PartyInfo>>,
   resortNames: readonly string[] = [],
-  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName"> & Partial<Pick<Room, "floor" | "bedType">>>> = {},
+  inventory: Readonly<Record<string, Pick<Room, "roomNumber" | "hotelName">>> = {},
 ): { list: RoomListEntry[]; shares: RoomShares } {
   const assigned = new Map<string, RoomListEntry & { hotel: string }>();
   const unassigned: RoomListEntry[] = [];
   const shares: RoomShares = {};
-  // Where each entry is on its own: its room-list room / hotel number, or null (not assigned yet).
-  const placeOf = (key: string, i: number) => {
-    const r = rooms[key]?.[i];
-    const info = parties[key];
-    if (!r || !info) return null;
-    const inv = r.room ? inventory[r.room] : undefined;
-    const hotelName = inv ? inv.hotelName : (r.hotelName ?? info.hotelName);
-    const hotel = hotelKey(hotelName, resortNames);
-    const roomNumber = inv ? inv.roomNumber : r.roomNumber;
-    const number = roomNumberKey(roomNumber);
-    // Same room-list room → same room; a room-list room's hotel number also links to unlisted entries with that number.
-    const id = inv || number ? (number ? `${hotel}\u0000${number}` : `#${r.room}`) : null;
-    return { inv, hotelName, hotel, roomNumber, id, label: inv ? r.room : null };
-  };
-  // "Rooms with": an entry not placed itself goes where its partner is (or both on one "to be assigned" line).
-  const pairs = roomsWithPairs(rooms);
   for (const key of Object.keys(rooms).sort()) {
     const info = parties[key];
     if (!info) continue;
     shares[key] = rooms[key].map(() => []);
     rooms[key].forEach((r, roomIndex) => {
-      const own = placeOf(key, roomIndex)!;
-      const partner = pairs.get(`${key}#${roomIndex}`);
-      const [pk, pi] = partner ? [partner.split("#")[0], Number(partner.split("#")[1])] : [null, -1];
-      const theirs = pk && parties[pk] ? placeOf(pk, pi) : null;
-      const place = own.id ? own : theirs?.id ? theirs : own;
-      const id = place.id ?? (theirs ? `~pair\u0000${[`${key}#${roomIndex}`, partner].sort().join("\u0000")}` : null);
-      const inv = place.inv;
-      const shownHotel = place.hotel ? place.hotelName : null;
-      const entry: RoomListEntryParty = {
-        partyKey: key,
-        partyName: info.name,
-        roomIndex,
-        occupants: r.occupants,
-        people: r.people,
-        extraBed: r.extraBed,
-        floorNeed: r.floorNeed ?? null,
-        separateBeds: !!r.separateBeds,
-        roomsWith: r.roomsWith ?? null,
-        unmet: unmetNeeds(r, inv),
-      };
-      if (!id) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
+      const inv = r.room ? inventory[r.room] : undefined;
+      const hotelName = inv ? inv.hotelName : (r.hotelName ?? info.hotelName);
+      const hotel = hotelKey(hotelName, resortNames);
+      const entry = { partyKey: key, partyName: info.name, roomIndex, occupants: r.occupants, people: r.people, extraBed: r.extraBed };
+      const roomNumber = inv ? inv.roomNumber : r.roomNumber;
+      const number = roomNumberKey(roomNumber);
+      const shownHotel = hotel ? hotelName : null;
+      if (!inv && !number) return void unassigned.push({ roomNumber: null, hotelName: shownHotel, entries: [entry], people: r.people ?? 0 });
+      // Same room-list room → same room; a room-list room's hotel number also links to unlisted entries with that number.
+      const id = number ? `${hotel}\u0000${number}` : `#${r.room}`;
       let line = assigned.get(id);
-      if (!line) assigned.set(id, (line = { room: place.label, roomNumber: place.roomNumber, hotelName: shownHotel, hotel: place.hotel, entries: [], people: 0 }));
-      if (place.label && !line.room) line.room = place.label;
+      if (!line) assigned.set(id, (line = { room: inv ? r.room : null, roomNumber, hotelName: shownHotel, hotel, entries: [], people: 0 }));
+      if (inv && !line.room) line.room = r.room;
       line.entries.push(entry);
       line.people += r.people ?? 0;
     });
@@ -352,9 +272,7 @@ export function linkPartyRooms(
     .map(({ hotel: _hotel, ...line }) => line);
   for (const line of list) {
     for (const e of line.entries) {
-      shares[e.partyKey][e.roomIndex] = line.entries
-        .filter((o) => o.partyKey !== e.partyKey)
-        .map((o) => ({ partyKey: o.partyKey, partyName: o.partyName, roomIndex: o.roomIndex, occupants: o.occupants, people: o.people }));
+      shares[e.partyKey][e.roomIndex] = line.entries.filter((o) => o.partyKey !== e.partyKey).map(({ extraBed: _bed, ...o }) => o);
     }
   }
   unassigned.sort((a, b) => byRoomNumber.compare(a.entries[0].partyName, b.entries[0].partyName) || a.entries[0].roomIndex - b.entries[0].roomIndex);
@@ -369,7 +287,7 @@ export function shareText(shares: readonly Pick<RoomShare, "occupants" | "partyN
 // ---------------------------------------------------------------------------------------------
 // Admin editor form (one row of text inputs per room)
 
-export type RoomFormValues = { [K in PartyRoomField]: K extends "extraBed" | "separateBeds" ? boolean : string };
+export type RoomFormValues = { [K in PartyRoomField]: K extends "extraBed" ? boolean : string };
 
 export const EMPTY_ROOM_FORM: RoomFormValues = {
   roomNumber: "",
@@ -381,9 +299,6 @@ export const EMPTY_ROOM_FORM: RoomFormValues = {
   checkOut: "",
   notes: "",
   room: "",
-  floorNeed: "",
-  separateBeds: false,
-  roomsWith: "",
 };
 
 export function roomToForm(r: PartyRoom): RoomFormValues {
@@ -397,9 +312,6 @@ export function roomToForm(r: PartyRoom): RoomFormValues {
     checkOut: r.checkOut ?? "",
     notes: r.notes ?? "",
     room: r.room ?? "",
-    floorNeed: r.floorNeed ?? "",
-    separateBeds: r.separateBeds,
-    roomsWith: r.roomsWith ?? "",
   };
 }
 
@@ -411,12 +323,10 @@ export function formToRooms(rows: readonly RoomFormValues[]): { rooms: PartyRoom
   const errors: Record<string, string> = {};
   const rooms = rows.map((v, i) => {
     const out: PartyRoomInput = {};
-    for (const f of ["roomNumber", "occupants", "hotelName", "checkIn", "checkOut", "notes", "room", "roomsWith"] as const) {
+    for (const f of ["roomNumber", "occupants", "hotelName", "checkIn", "checkOut", "notes", "room"] as const) {
       const s = v[f].trim();
       if (s) out[f] = s;
     }
-    if ((FLOOR_NEEDS as readonly string[]).includes(v.floorNeed)) out.floorNeed = v.floorNeed as FloorNeed;
-    if (v.separateBeds) out.separateBeds = true;
     const people = v.people.trim();
     if (people) {
       const n = Number(people);

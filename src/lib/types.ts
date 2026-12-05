@@ -327,24 +327,10 @@ export interface PartyRoom {
    * that room's hotel number, floor and extra beds instead of `roomNumber` / `extraBed` / `hotelName`.
    */
   room: string | null;
-  /** Requirement (admin only): the room must be on this floor — "ground" (no stairs) or "first" (one flight up). */
-  floorNeed: FloorNeed | null;
-  /** Requirement (admin only): separate (twin) beds, not one king bed. */
-  separateBeds: boolean;
-  /**
-   * Rooms with another party (its name, as spelled by its members): this room and that party's room are the same
-   * room, even before a room number or room-list room is picked. Their room is the one that names this party back,
-   * else their only room.
-   */
-  roomsWith: string | null;
 }
 
-/** Floor requirements of a party room: "ground" = ground floor (no stairs), "first" = first floor (one flight up). */
-export const FLOOR_NEEDS = ["ground", "first"] as const;
-export type FloorNeed = (typeof FLOOR_NEEDS)[number];
-
 /** The fields of a room, in the order of the procedure / admin editor. */
-export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes", "room", "floorNeed", "separateBeds", "roomsWith"] as const;
+export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes", "room"] as const;
 export type PartyRoomField = (typeof PARTY_ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/parties/rooms: omitted fields are empty (`extraBed` false) — the list is replaced. */
@@ -406,16 +392,6 @@ export interface RoomShare {
   people: number | null;
 }
 
-/** One party's entry in a Room list line, with its requirements and what the picked room-list room doesn't meet. */
-export interface RoomListEntryParty extends RoomShare {
-  extraBed: boolean;
-  floorNeed: FloorNeed | null;
-  separateBeds: boolean;
-  roomsWith: string | null;
-  /** Requirements the room-list room it is in doesn't meet ("on floor 2, needs first floor"); empty = fine / not known. */
-  unmet: string[];
-}
-
 /** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
 export interface RoomListEntry {
   /** The room-list room (label) when the entries are assigned to one. */
@@ -424,7 +400,7 @@ export interface RoomListEntry {
   roomNumber: string | null;
   /** The room's hotel (the entry's own, else its party's); null = the wedding resort. */
   hotelName: string | null;
-  entries: RoomListEntryParty[];
+  entries: (RoomShare & { extraBed: boolean })[];
   /** People across the entries (entries without a count add nothing). */
   people: number;
 }
@@ -481,7 +457,7 @@ export interface RoomsResponse {
 
 /** A room-list room with the party rooms assigned to it (admin Rooms tab). */
 export interface RoomWithParties extends Room {
-  entries: RoomListEntryParty[];
+  entries: (RoomShare & { extraBed: boolean })[];
   /** People across the entries. */
   people: number;
 }

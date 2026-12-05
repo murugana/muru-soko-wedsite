@@ -32,7 +32,7 @@ vi.mock("@/server/party-rooms", () => ({
   getRoomShares: async () => state.shares,
 }));
 
-const room = (over: Partial<PartyRoom>): PartyRoom => ({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null, floorNeed: null, separateBeds: false, roomsWith: null, ...over });
+const room = (over: Partial<PartyRoom>): PartyRoom => ({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: null, ...over });
 const share = (over: Partial<RoomShare>): RoomShare => ({ partyKey: "the karthiks", partyName: "The Karthiks", roomIndex: 0, occupants: null, people: null, ...over });
 
 async function renderPage() {

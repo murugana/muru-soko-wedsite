@@ -10,9 +10,6 @@ const guest = (id: string, firstName: string, a: Partial<StayGuest["accommodatio
   accommodation: { hotelName: RESORT, stayingOnProperty: true, roomNumber: null, checkIn: "2026-12-08", checkOut: "2026-12-11", ...a },
 });
 const room = (r: Partial<PartyRoom>): PartyRoom => ({
-  floorNeed: null,
-  separateBeds: false,
-  roomsWith: null,
   roomNumber: null,
   occupants: null,
   people: null,

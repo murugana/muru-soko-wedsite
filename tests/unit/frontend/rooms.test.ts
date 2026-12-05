@@ -44,7 +44,7 @@ describe("searchRooms", () => {
     label, hotelName: null, floor: 0, bedType: null, extraBeds: 0, roomNumber: null, notes: null, entries: [], people: 0, ...extra,
   });
   const list = [
-    room("1", { entries: [{ partyKey: "ram's family", partyName: "Ram's family", roomIndex: 0, occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true, floorNeed: null, separateBeds: false, roomsWith: null, unmet: [] }], people: 4 }),
+    room("1", { entries: [{ partyKey: "ram's family", partyName: "Ram's family", roomIndex: 0, occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true }], people: 4 }),
     room("2", { roomNumber: "114" }),
     room("12"),
   ];

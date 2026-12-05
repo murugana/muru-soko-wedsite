@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  roomNeedsText,
-  roomsWithPairs,
-  unmetNeeds,
   partiesWithoutRooms,
   diffRooms,
   EMPTY_ROOM,
@@ -219,63 +216,5 @@ describe("parties without rooms (admin Room list)", () => {
       { key: "gautam rao", name: "Gautam Rao", hotel: "Resort", people: 3, members: ["Gautam Rao", "Arathi Rao (room 12)"] },
       { key: "ana p", name: "Ana P", hotel: "The Palomar", people: 1, members: ["Ana Palomar"] },
     ]);
-  });
-});
-
-describe("room needs and 'rooms with'", () => {
-  const parties = {
-    "sahana naresh": { name: "Sahana Naresh", hotelName: null },
-    "madhuri popuri": { name: "Madhuri Popuri", hotelName: null },
-    "the iyers": { name: "The Iyers", hotelName: null },
-  };
-  const inv = { "7": { roomNumber: null, hotelName: null, floor: 2, bedType: "king" as const }, "3": { roomNumber: null, hotelName: null, floor: 1, bedType: "twin" as const } };
-
-  it("describes needs and flags what a room-list room doesn't meet", () => {
-    expect(roomNeedsText({ floorNeed: "first", separateBeds: true, roomsWith: "Madhuri Popuri" })).toBe("needs first floor (one flight up) + separate beds · rooms with Madhuri Popuri");
-    expect(roomNeedsText({ floorNeed: null, separateBeds: false, roomsWith: null })).toBe("");
-    expect(unmetNeeds({ floorNeed: "first", separateBeds: true }, inv["7"])).toEqual(["on floor 2, needs the first floor", "king bed, needs separate beds"]);
-    expect(unmetNeeds({ floorNeed: "ground", separateBeds: false }, { floor: 1, bedType: null })).toEqual(["on the first floor, needs the ground floor"]);
-    expect(unmetNeeds({ floorNeed: "first", separateBeds: true }, inv["3"])).toEqual([]);
-    expect(unmetNeeds({ floorNeed: "first", separateBeds: true }, { floor: null, bedType: null })).toEqual([]); // unknown → not flagged
-    expect(roomSummary(room({ occupants: "Sahana", floorNeed: "first", separateBeds: true }))).toBe("Room to be assigned · Sahana · needs first floor (one flight up) + separate beds");
-  });
-
-  it("'rooms with' puts both parties' rooms on one line before any room is picked; either side naming the other is enough", () => {
-    const { list, shares } = linkPartyRooms(
-      { "sahana naresh": [room({ occupants: "Sahana", people: 1, roomsWith: "Madhuri Popuri", separateBeds: true })], "madhuri popuri": [room({ occupants: "Madhuri", people: 1 })] },
-      parties,
-    );
-    expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ roomNumber: null, room: null, people: 2 });
-    expect(list[0].entries.map((e) => e.partyName)).toEqual(["Madhuri Popuri", "Sahana Naresh"]);
-    expect(shares["sahana naresh"][0].map((s) => s.partyName)).toEqual(["Madhuri Popuri"]);
-    expect(shares["madhuri popuri"][0].map((s) => s.partyName)).toEqual(["Sahana Naresh"]);
-  });
-
-  it("a partner without a room joins the room the other side picked; unmet needs are flagged on that line", () => {
-    const { list } = linkPartyRooms(
-      {
-        "sahana naresh": [room({ occupants: "Sahana", roomsWith: "madhuri  popuri", room: "7", floorNeed: "first" })],
-        "madhuri popuri": [room({ occupants: "Madhuri", roomsWith: "Sahana Naresh" })],
-      },
-      parties,
-      [],
-      inv,
-    );
-    expect(list).toHaveLength(1);
-    expect(list[0].room).toBe("7");
-    const sahana = list[0].entries.find((e) => e.partyKey === "sahana naresh")!;
-    expect(sahana.unmet).toEqual(["on floor 2, needs the first floor"]);
-  });
-
-  it("roomsWithPairs: the room naming this party back wins over a party's several rooms; no link when unclear", () => {
-    const pairs = roomsWithPairs({
-      "sahana naresh": [room({ roomsWith: "The Iyers" })],
-      "the iyers": [room({}), room({ roomsWith: "Sahana Naresh" })],
-      "madhuri popuri": [room({ roomsWith: "The Iyers" })], // the Iyers have 2 rooms, neither naming Madhuri
-    });
-    expect(pairs.get("sahana naresh#0")).toBe("the iyers#1");
-    expect(pairs.get("the iyers#1")).toBe("sahana naresh#0");
-    expect(pairs.has("madhuri popuri#0")).toBe(false);
   });
 });

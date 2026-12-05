@@ -161,11 +161,6 @@ export const partyRooms = pgTable(
     notes: text("notes"),
     /** The room-list room this party room is in (rooms.label); null = not assigned yet. */
     roomLabel: text("room_label").references(() => rooms.label, { onDelete: "set null", onUpdate: "cascade" }),
-    /** Requirements (drizzle/0018, admin only): "ground" / "first" floor; separate (twin) beds. */
-    floorNeed: text("floor_need"),
-    separateBeds: boolean("separate_beds").notNull().default(false),
-    /** Rooms with another party (its name): the same room as that party's room (linkPartyRooms / roomsWithPairs). */
-    roomsWith: text("rooms_with"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
