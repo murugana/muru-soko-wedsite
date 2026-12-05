@@ -36,7 +36,7 @@ How it works (`playwright.config.ts`, `e2e/start-server.mjs`):
   failed logins and the rate-limit test never lock out other tests. Tests that need particular guest data create a
   uniquely named guest via the guest upsert procedure (`makeGuest` / `upsertGuests`; no invitation unless given → reception
   only). Invitations are a fixed list, so events can't get a private tag any more; instead the e2e server seeds the
-  shared `Guest` account with `marriage` + `resort-events` (`SEED_GUEST_INVITATIONS`, `E2E_GUEST_INVITATIONS`) — it sees
+  shared `Guest` account with `marriage` + `reception` + `resort-events` (`SEED_GUEST_INVITATIONS`, `E2E_GUEST_INVITATIONS`) — it sees
   exactly the five seeded events of those invitations — and every event a test creates is for `social-mixer` only
   (`E2E_EVENT_INVITATION`, deleted afterwards), which the shared Guest never holds. Guests that must see a test event
   get `social-mixer` and never assert an exact event list (parallel tests' events are visible to them too); exact

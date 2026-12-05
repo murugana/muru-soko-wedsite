@@ -157,13 +157,14 @@ test.describe("admin events (UI)", () => {
     const cases: [string[], string[]][] = [
       [["marriage", "reception", "resort-events", "social-mixer", "mehendi"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]],
       [["all"], ["mehendi", "beach-games", "welcome-mixer", "muhurtham", "wedding-lunch", "reception"]], // retired "all" = every invitation
-      [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
+      [["marriage"], ["muhurtham", "wedding-lunch"]],
       [["reception"], ["reception"]],
       [[], ["reception"]],
       [["resort-events"], ["beach-games", "welcome-mixer"]],
       [["social-mixer"], ["welcome-mixer"]],
       [["mehendi"], ["mehendi"]],
-      [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch", "reception"]],
+      [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch"]],
+      [["marriage", "reception"], ["muhurtham", "wedding-lunch", "reception"]],
     ];
     for (const [invitations, expected] of cases) {
       const g = await makeGuest({ invitations });

@@ -20,7 +20,7 @@ import invitationsJson from "../../content/invitations.json";
 export interface Invitation {
   /** Stable key stored on guests and events (lower-case letters, digits and dashes). */
   key: string;
-  /** What the admin sees ("Wedding + reception"). */
+  /** What the admin sees ("Wedding"). */
   label: string;
   description: string;
   /** Events for this invitation widen the guest's own date line (header / home page) — the Dec 8 Mehendi. */
@@ -123,7 +123,7 @@ export function inNotificationAudience(raw: readonly string[] | null | undefined
   return known.some((k) => chosen.has(k));
 }
 
-/** The label of a key ("Wedding + reception"), "No invitation set" for `none`, else the key itself. */
+/** The label of a key ("Wedding"), "No invitation set" for `none`, else the key itself. */
 export function invitationLabel(key: string, list: readonly Invitation[] = INVITATIONS): string {
   if (key === NO_INVITATION) return NO_INVITATION_LABEL;
   return list.find((i) => i.key === key)?.label ?? key;

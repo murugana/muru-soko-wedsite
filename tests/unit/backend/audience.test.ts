@@ -27,7 +27,7 @@ describe("content/invitations.json", () => {
   it("lists the couple's invitations in order, with labels", () => {
     // "all" ("Everything") is retired: every invitation is a real one, and events can be for any of them.
     expect(INVITATION_KEYS).toEqual(["marriage", "reception", "resort-events", "social-mixer", "mehendi"]);
-    expect(INVITATIONS.find((i) => i.key === "reception")?.label).toBe("Reception only");
+    expect(INVITATIONS.find((i) => i.key === "reception")?.label).toBe("Reception");
     expect(EVENT_INVITATION_KEYS).toEqual(INVITATION_KEYS);
   });
 
@@ -73,14 +73,15 @@ describe("effective invitations", () => {
 describe("event visibility matrix (seeded events)", () => {
   it.each([
     [["all"], ["mehendi", "welcome-mixer", "beach-games", "muhurtham", "wedding-lunch", "reception"]],
-    [["marriage"], ["muhurtham", "wedding-lunch", "reception"]],
+    [["marriage"], ["muhurtham", "wedding-lunch"]],
+    [["marriage", "reception"], ["muhurtham", "wedding-lunch", "reception"]],
     [["reception"], ["reception"]],
     [[], ["reception"]], // no invitation set → reception only
     [["family"], ["reception"]], // an old free-form tag counts as nothing
     [["resort-events"], ["welcome-mixer", "beach-games"]],
     [["social-mixer"], ["welcome-mixer"]],
     [["mehendi"], ["mehendi"]], // invited to the Mehendi only, NOT implicitly to everything
-    [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch", "reception"]],
+    [["mehendi", "marriage"], ["mehendi", "muhurtham", "wedding-lunch"]],
     [["resort-events", "reception"], ["welcome-mixer", "beach-games", "reception"]],
     [["marriage", "reception", "resort-events", "social-mixer", "mehendi"], ["mehendi", "welcome-mixer", "beach-games", "muhurtham", "wedding-lunch", "reception"]],
   ])("%j sees %j", (invitations, slugs) => {

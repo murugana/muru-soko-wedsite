@@ -445,7 +445,7 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   server uses it, see docs/TESTING.md.)
 - **Invitations** (replace the old free-form tags; rules in `src/lib/invitations.ts`, applied by `src/server/audience.ts`):
   - The list lives in `content/invitations.json` (ordered `{ key, label, description, extendsDates? }`): 
-    `marriage` ("Wedding + reception"), `reception` ("Reception only"), `resort-events` ("Resort events
+    `marriage` ("Wedding": ceremony + lunch), `reception` ("Reception"), `resort-events` ("Resort events
     (mixer, games…)"), `social-mixer`, `mehendi`. `reception` must exist; `none`, `admin-test` and `all` are
     reserved. **`all` ("Everything") is retired** (Dec 2026): drizzle/0014 gave every guest who held it all the other
     invitations, and anywhere a list of keys is read (stored tags, the API, scripts) a leftover `all` stands for every

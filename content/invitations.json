@@ -1,12 +1,12 @@
 [
   {
     "key": "marriage",
-    "label": "Wedding + reception",
-    "description": "The wedding ceremony, the wedding lunch and the reception."
+    "label": "Wedding",
+    "description": "The wedding ceremony and the wedding lunch."
   },
   {
     "key": "reception",
-    "label": "Reception only",
+    "label": "Reception",
     "description": "The reception. Guests with no invitation set get this."
   },
   {

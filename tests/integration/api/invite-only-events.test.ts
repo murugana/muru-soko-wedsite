@@ -1,7 +1,7 @@
 /**
  * Invitations against the seeded events (content/seed/events.json): the Mehendi (invitation "mehendi", Dec 8,
  * off-property), the mixer/games ("resort-events", mixer also "social-mixer"), the wedding + lunch ("marriage") and the
- * reception ("marriage", "reception"). Everything that depends on which events a guest is invited to — the header date
+ * reception ("reception"). Everything that depends on which events a guest is invited to — the header date
  * range cookie, /api/events, .ics downloads, reminders, event-update pushes and the inbox — follows the guest's
  * invitations; a guest with none is invited to the reception only; "all" sees everything. Admins see everything.
  */
@@ -57,8 +57,8 @@ describe("invitations against the seeded events", () => {
     setPushSender(sender);
     admin = await loginAs("Admin");
     const guests = [
-      { firstName: "Mira", lastName: "Invited", phone: "+15550004321", invitations: ["marriage", "Mehendi"] },
-      { firstName: "Ulla", lastName: "Uninvited", phone: "+15550008765", invitations: ["marriage", "resort-events"] },
+      { firstName: "Mira", lastName: "Invited", phone: "+15550004321", invitations: ["marriage", "reception", "Mehendi"] },
+      { firstName: "Ulla", lastName: "Uninvited", phone: "+15550008765", invitations: ["marriage", "reception", "resort-events"] },
       { firstName: "Nora", lastName: "Nobody", phone: "+15550001357", invitations: [] },
       { firstName: "Max", lastName: "Mixer", phone: "+15550002468", invitations: ["social-mixer"] },
       { firstName: "Mo", lastName: "Mehonly", phone: "+15550003579", invitations: ["mehendi"] },

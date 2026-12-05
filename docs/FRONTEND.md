@@ -155,7 +155,7 @@ menu "Close menu" / "Log out"; event form labels "Title", "Starts (IST)", "Ends 
 "Create event" / "Save changes"; per-row buttons "Edit <title>", "Delete <title>" (uses `window.confirm`);
 notify form "Title", "Message", "Link (optional)", group "Send to" with one checkbox per invitation named "<label> (N guest[s])"
 (e.g. "Mehendi (2 guests)") plus "No invitation set (N guests)", submit "Send" — **disabled while nothing is ticked** —
-then "Send to N guest(s)"; event form group "Invitations" (checkboxes named by label: "Wedding + reception", "Reception only",
+then "Send to N guest(s)"; event form group "Invitations" (checkboxes named by label: "Wedding", "Reception",
 "Resort events (mixer, games…)", "Social mixer", "Mehendi"); guest form group "Invitation" (every label, + button "Select all"); reach lines `data-testid="notify-invitation-reach"` / `event-invitation-reach` / `guest-invitation-reach`;
 Guests tab select "Invitation" ("Any invitation", each label, "No invitation set"); guest rows "Edit <first> <last>" / "Remove <first> <last>", guest form submit
 "Add guest" / "Save changes", "+ Add instead"; guest table "Add row", "Load existing guests", "Copy header row", link "Download sample", per row "Duplicate row N" / "Remove row N",

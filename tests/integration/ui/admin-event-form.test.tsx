@@ -72,7 +72,7 @@ describe("admin EventForm", () => {
     await user.click(within(audience).getByRole("checkbox", { name: "Mehendi" }));
     // The Mehendi invitee + the guest holding every invitation.
     expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 2 guests.");
-    await user.click(within(audience).getByRole("checkbox", { name: "Reception only" }));
+    await user.click(within(audience).getByRole("checkbox", { name: "Reception" }));
     // + the guest with no invitation (reception only); still not the "marriage"-only guest.
     expect(within(audience).getByTestId("event-invitation-reach")).toHaveTextContent("Seen by 3 guests.");
     await user.selectOptions(within(form).getByLabelText("Reminder"), "120");
@@ -139,7 +139,7 @@ describe("admin EventForm", () => {
     const group = screen.getByRole("group", { name: "Invitations" });
     expect(within(group).getByRole("checkbox", { name: "Mehendi" })).toBeChecked();
     expect(within(group).queryByRole("checkbox", { name: /old-tag/ })).toBeNull();
-    expect(within(group).getByRole("checkbox", { name: "Wedding + reception" })).not.toBeChecked();
+    expect(within(group).getByRole("checkbox", { name: "Wedding" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).audience).toEqual(["mehendi"]);
