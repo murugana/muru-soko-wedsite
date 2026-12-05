@@ -45,7 +45,9 @@ export function GuestsCell({
 
   return (
     <details className="relative" data-testid="guests-cell">
-      <summary className="input cursor-pointer list-none" aria-label={label} aria-invalid={invalid ? true : undefined} aria-describedby={describedBy}>
+      <summary className="input cursor-pointer list-none" aria-invalid={invalid ? true : undefined} aria-describedby={describedBy}>
+        {/* Named by its content (label + visible names), so the accessible name contains what's shown. */}
+        <span className="sr-only">{label}: </span>
         {chosen.length ? (
           chosen.map((c) => (
             <span key={c} className={known.has(loose(c)) ? "mr-1 inline-block" : "mr-1 inline-block text-rose"} data-testid="guests-cell-name">

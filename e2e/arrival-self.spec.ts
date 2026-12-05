@@ -13,8 +13,8 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     admin,
   }, testInfo) => {
     const party = `The Menon family ${uid()}`;
-    const anu = await makeGuest({ firstName: "Anu", partyName: party, partySize: 2 });
-    const babu = await makeGuest({ firstName: "Babu", partyName: party, partySize: 2, lastName: anu.lastName + "b" });
+    const anu = await makeGuest({ firstName: "Anu", partyName: party, partyAdults: 2 });
+    const babu = await makeGuest({ firstName: "Babu", partyName: party, partyAdults: 2, lastName: anu.lastName + "b" });
 
     // Admin: both are listed as missing arrival (filter + search).
     const actx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
@@ -24,7 +24,7 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await ap.getByLabel("Show only missing arrival").check();
     await ap.getByPlaceholder("Search guests").fill(anu.lastName);
     await expect(guestRows(ap)).toHaveCount(2);
-    await expect(ap.getByTestId("arrival-missing-count")).toHaveText(/parties? ha(s|ve)n't added arrival details/);
+    await expect(ap.getByTestId("arrival-missing-count")).toHaveText(/guests? in \d+ part(y|ies) ha(s|ve) no arrival details yet/);
 
     // Guest: one tap on the home banner.
     await loginViaApi(page, anu.lastName, anu.last4);
@@ -53,7 +53,7 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await expect(card.getByTestId("arrival-self-arranged")).toContainText("make your own way");
     await expect(card.getByRole("button", { name: "Undo" })).toBeVisible();
 
-    // The other party member has no banner either.
+    // The banner said it for everyone in the party without an answer: the other member has no banner either.
     const gctx = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
     const gp = await gctx.newPage();
     await loginViaApi(gp, babu.lastName, babu.last4);
@@ -131,7 +131,7 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
 
   test("party picker joins an existing party; By party view shows members, arrival and devices; no-devices filter", async ({ page, makeGuest, baseURL }, testInfo) => {
     const party = `The Kumar family ${uid()}`;
-    const first = await makeGuest({ firstName: "Kiran", partyName: party, partySize: 3 });
+    const first = await makeGuest({ firstName: "Kiran", partyName: party, partyAdults: 3 });
     // Kiran has notifications on (one device).
     const { request: pwRequest } = await import("@playwright/test");
     const kctx = await pwRequest.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });

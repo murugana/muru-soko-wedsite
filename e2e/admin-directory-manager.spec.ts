@@ -6,10 +6,8 @@ test.describe("directory, manager role, view as guest", () => {
     const id = uid();
     const label = `d${id}`;
     const party = `The Dir family ${id}`;
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, roomNumber: `F-${id}` }] } })).status()).toBe(200);
-    const g = await makeGuest({ firstName: "Dina", partyName: party });
-    const rooms = await admin.post("/api/admin/parties/rooms", { data: { parties: [{ partyName: party, rooms: [{ occupants: "Dina", people: 1, extraBed: true, room: label }] }] } });
-    expect(rooms.status(), await rooms.text()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, extraBeds: 1, roomNumber: `F-${id}` }] } })).status()).toBe(200);
+    const g = await makeGuest({ firstName: "Dina", partyName: party, room: label });
 
     await loginViaApi(page, "Admin");
     await page.goto("/admin#directory");
@@ -41,7 +39,7 @@ test.describe("directory, manager role, view as guest", () => {
     const partner = await makeGuest({ firstName: "Pax", partyName: party });
     // Fia enters the party's flight: lands Tue Dec 8, 3:05 AM IST (= Dec 7 21:35 UTC).
     await loginViaApi(page, flyer.lastName, flyer.last4);
-    const put = await page.request.put("/api/me/arrival", { data: { flightNumber: "EK 544", arrivalAt: "2026-12-07T21:35:00.000Z" } });
+    const put = await page.request.put("/api/me/arrival", { data: { flightNumber: "EK 544", arrivalAt: "2026-12-07T21:35:00.000Z", applyTo: "unanswered" } });
     expect(put.status(), await put.text()).toBe(200);
     await page.request.post("/api/auth/logout");
 

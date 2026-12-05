@@ -1,4 +1,4 @@
-import { expect, loginViaApi, test, toUpsertGuests } from "./support/fixtures";
+import { expect, loginViaApi, test, toUpsertGuests, uid } from "./support/fixtures";
 
 const STATIC_PAGES = ["/travel", "/packing", "/activities", "/gifts", "/transport"];
 
@@ -55,7 +55,9 @@ test.describe("static content pages + login gate", () => {
   });
 
   test("cached personal data updates immediately after an admin edit", async ({ page, makeGuest, admin }) => {
-    const g = await makeGuest({ roomNumber: "101", stayingOnProperty: true, hotelName: "Fortune Beach Resort, ECR Chennai" });
+    const [a, b] = [`C${uid()}`.slice(0, 20), `D${uid()}`.slice(0, 20)];
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label: a, roomNumber: "101" }, { label: b, roomNumber: "742" }] } })).status()).toBe(200);
+    const g = await makeGuest({ room: a, stayingOnProperty: true, hotelName: "Fortune Beach Resort, ECR Chennai" });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     await expect(page.getByTestId("accommodation-details")).toContainText("101");
@@ -63,7 +65,7 @@ test.describe("static content pages + login gate", () => {
     await expect(page.getByTestId("accommodation-details")).toContainText("101");
 
     // Admin changes the room (the upsert procedure updates the same guest).
-    const r = await admin.post("/api/admin/guests/upsert", { data: { guests: toUpsertGuests([{ ...g, roomNumber: "742" }]) } });
+    const r = await admin.post("/api/admin/guests/upsert", { data: { guests: toUpsertGuests([{ ...g, room: b }]) } });
     expect(r.ok()).toBe(true);
     await page.reload();
     await expect(page.getByTestId("accommodation-details")).toContainText("742");

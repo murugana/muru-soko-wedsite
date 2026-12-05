@@ -1,6 +1,6 @@
 /**
- * Adults / kids in a party: the admin adds a guest with 2 adults + 2 kids through the guest form (Number of people
- * fills in as 4), the Guests list and By party card show the split, and the guest's /accommodation party row reads
+ * Adults / kids in a party: the admin adds a guest with 2 adults + 2 kids through the guest form, the Guests list
+ * and By party card show the split, and the guest's /accommodation party row reads
  * "… · 4 people · 2 adults, 2 kids". Runs on iphone / android / desktop.
  */
 import { expect, loginViaApi, phoneEnding, test, uid } from "./support/fixtures";
@@ -21,7 +21,6 @@ test.describe("party adults and kids", () => {
     await form.getByRole("combobox", { name: /^Party name/ }).fill(party);
     await form.getByLabel("Adults in the party").fill("2");
     await form.getByLabel("Kids in the party").fill("2");
-    await expect(form.getByLabel("Number of people in the party")).toHaveValue("4");
     await form.getByLabel("Staying at the resort").check(); // new guests start without a stay
     await form.getByRole("button", { name: "Add guest" }).click();
     await expect(form.getByRole("status")).toHaveText(`Added Meera ${last}.`);
@@ -48,13 +47,13 @@ test.describe("party adults and kids", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test("a guest whose split is unknown keeps today's party line", async ({ page, makeGuest }) => {
+  test("a party of adults only: no kids in the party line", async ({ page, makeGuest }) => {
     const party = `The Size family ${uid()}`;
-    const g = await makeGuest({ firstName: "Sita", partyName: party, partySize: 3 });
+    const g = await makeGuest({ firstName: "Sita", partyName: party, partyAdults: 3 });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     const details = page.getByTestId("accommodation-details");
     await expect(details).toContainText(`${party} · 3 people`);
-    await expect(details).not.toContainText("adult");
+    await expect(details).not.toContainText("kid");
   });
 });

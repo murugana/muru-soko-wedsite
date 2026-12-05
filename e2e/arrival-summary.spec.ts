@@ -8,7 +8,7 @@ test.describe("arrival details: settled summary + admin notification", () => {
     makeGuest,
   }, testInfo) => {
     const party = `The Kapoor family ${uid()}`;
-    const g = await makeGuest({ firstName: "Priya", partyName: party, partySize: 4 });
+    const g = await makeGuest({ firstName: "Priya", partyName: party, partyAdults: 4 });
     const bystander = await makeGuest({ firstName: "Nobody" });
     const title = `Arrival: Priya ${g.lastName} (${party}, party of 4)`;
 

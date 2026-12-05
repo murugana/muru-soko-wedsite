@@ -1,9 +1,9 @@
 import { expect, loginViaApi, test, uid, uniqueIp } from "./support/fixtures";
 
 /**
- * Admin → Guests → Edit: the guest's arrival (flight / own way / not entered yet). Any member's answer covers the
- * party, so the arrival banner on their party's home page goes away; clearing it brings the banner back. The list
- * shows each guest's last login.
+ * Admin → Guests → Edit: the guest's arrival (flight / own way / not entered yet). "Also for" gives the same answer to
+ * party members (members without an answer are ticked by default), so Ravi's banner goes away; clearing it for both
+ * brings the banner back. The list shows each guest's last login.
  */
 test("an admin enters, changes and clears a guest's arrival; the party's banner follows", async ({ page, browser, makeGuest }, testInfo) => {
   test.slow();
@@ -45,9 +45,11 @@ test("an admin enters, changes and clears a guest's arrival; the party's banner 
     await expect(form.getByRole("status")).toHaveText(`Saved Hema ${hema.lastName}.`);
   };
 
-  // A flight: validated, then saved; the banner goes away for the whole party.
+  // A flight: validated, then saved for Hema and (ticked by default) Ravi; Ravi's banner goes away.
   let form = await editHema();
   await expect(form.getByTestId("guest-arrival")).toHaveAttribute("data-mode", "none");
+  const alsoRavi = () => form.getByRole("group", { name: "Also for" }).getByRole("checkbox", { name: new RegExp(`^Ravi ${ravi.lastName}`) });
+  await expect(alsoRavi()).toBeChecked();
   await form.getByRole("radio", { name: "Flight" }).check();
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form.getByText("Flight number is required")).toBeVisible();
@@ -67,10 +69,11 @@ test("an admin enters, changes and clears a guest's arrival; the party's banner 
   await save(form);
   await banner(false);
 
-  // "Not entered yet" clears it: the banner is back.
+  // "Not entered yet", also for Ravi, clears both: the banner is back.
   form = await editHema();
   await expect(form.getByTestId("guest-arrival")).toHaveAttribute("data-mode", "self");
   await form.getByRole("radio", { name: "Not entered yet" }).check();
+  await alsoRavi().check();
   await save(form);
   await banner(true);
 

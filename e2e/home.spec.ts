@@ -173,7 +173,6 @@ test.describe("home", () => {
         invitations: E2E_GUEST_INVITATIONS,
         hotelName: "Placeholder Nearby Hotel",
         stayingOnProperty: false,
-        roomNumber: "509",
         notes: "Shuttle pickups from your hotel lobby",
       },
     ]);

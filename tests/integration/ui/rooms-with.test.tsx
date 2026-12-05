@@ -50,7 +50,7 @@ describe("Room needs: shares a room with", () => {
     const rows = await screen.findAllByTestId("guest-table-row");
     const asha = rows.findIndex((r) => (r.querySelector('td[data-field="firstName"] input') as HTMLInputElement).value === "Asha");
     const cellLabel = `Row ${asha + 1} · Rooms with`;
-    await user.click(screen.getByLabelText(cellLabel));
+    await user.click(within(rows[asha].querySelector('td[data-field="roomsWith"]') as HTMLElement).getByText("Choose…"));
     const list = screen.getByRole("group", { name: `${cellLabel}: guests` });
     // Only other guests are offered; the filter narrows the list.
     expect(within(list).getAllByRole("checkbox").map((c) => c.parentElement!.textContent)).toEqual(["Anu Rao", "Madhuri Popuri"]);

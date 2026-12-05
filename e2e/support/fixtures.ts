@@ -53,14 +53,16 @@ export interface GuestSpec {
   invitations?: string[];
   hotelName?: string | null;
   stayingOnProperty?: boolean;
-  roomNumber?: string;
-  roommates?: string;
+  /** A room-list room's label (the room must exist: POST /api/admin/rooms). */
+  room?: string;
   checkIn?: string;
   checkOut?: string;
   notes?: string;
   partyName?: string;
-  partySize?: number;
-  extraBed?: boolean;
+  /** The party's adults / kids — only sent when given (they are the same for the whole party). */
+  partyAdults?: number;
+  partyKids?: number;
+  needsExtraBed?: boolean;
   /** A child (only sent when given). */
   kid?: boolean;
   /** Arrival parameters — only sent when given (so re-sending a spec leaves the guest's own answer alone). */
@@ -73,7 +75,8 @@ export const VENUE = "Fortune Beach Resort, ECR Chennai";
 
 /**
  * Specs → parameters of the guest upsert procedure (POST /api/admin/guests/upsert). Every field is sent (defaults:
- * the venue hotel, on property, Dec 8–11; unset text fields null), so re-sending a spec resets the guest to it.
+ * the venue hotel, on property, Dec 8–11; unset text fields null), so re-sending a spec resets the guest to it —
+ * except party counts and arrival, which are only sent when given.
  */
 export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
   return rows.map((g) => ({
@@ -84,14 +87,14 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     invitations: g.invitations ?? [],
     hotelName: g.hotelName === undefined ? VENUE : g.hotelName,
     stayingOnProperty: g.stayingOnProperty ?? true,
-    roomNumber: g.roomNumber ?? null,
-    roommates: g.roommates ?? null,
+    room: g.room ?? null,
     checkIn: g.checkIn ?? "2026-12-08",
     checkOut: g.checkOut ?? "2026-12-11",
     notes: g.notes ?? null,
     partyName: g.partyName ?? null,
-    partySize: g.partySize ?? null,
-    extraBed: g.extraBed ?? false,
+    needsExtraBed: g.needsExtraBed ?? false,
+    ...(g.partyAdults !== undefined ? { partyAdults: g.partyAdults } : {}),
+    ...(g.partyKids !== undefined ? { partyKids: g.partyKids } : {}),
     ...(g.arrivalFlight !== undefined ? { arrivalFlight: g.arrivalFlight } : {}),
     ...(g.arrivalAt !== undefined ? { arrivalAt: g.arrivalAt } : {}),
     ...(g.arrivalSelfArranged !== undefined ? { arrivalSelfArranged: g.arrivalSelfArranged } : {}),
