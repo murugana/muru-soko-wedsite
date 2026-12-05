@@ -1,68 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { hasStay, ownStay, partyStay, stayTimeline, to24h, type StayGuest } from "@/lib/party-stay";
-import type { PartyRoom } from "@/lib/types";
+import { hasStay, mateText, ownStay, partyStay, roomMates, stayTimeline, to24h, type StayGuest } from "@/lib/party-stay";
+import type { Room } from "@/lib/types";
 
 const RESORT = "Fortune Beach Resort";
-const guest = (id: string, firstName: string, a: Partial<StayGuest["accommodation"]> = {}): StayGuest => ({
+const guest = (id: string, firstName: string, a: Partial<StayGuest["accommodation"]> = {}, over: Partial<StayGuest> = {}): StayGuest => ({
   id,
   firstName,
   lastName: "Iyer",
-  accommodation: { hotelName: RESORT, stayingOnProperty: true, roomNumber: null, checkIn: "2026-12-08", checkOut: "2026-12-11", ...a },
+  partyName: "The Iyers",
+  accommodation: { hotelName: RESORT, stayingOnProperty: true, room: null, checkIn: "2026-12-08", checkOut: "2026-12-11", ...a },
+  ...over,
 });
-const room = (r: Partial<PartyRoom>): PartyRoom => ({
-  roomNumber: null,
-  occupants: null,
-  people: null,
-  extraBed: false,
-  hotelName: null,
-  checkIn: null,
-  checkOut: null,
-  notes: null,
-  room: null,
-  ...r,
-});
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const ROOMS = [room("12", { roomNumber: "112", floor: 1 }), room("7", { hotelName: "Palomar Inn", roomNumber: "305" })];
 
-const aparna = guest("a", "Aparna");
-const vaisagh = guest("v", "Vaisagh");
-const julieta = guest("j", "Julieta", { hotelName: "Palomar Inn", stayingOnProperty: false, roomNumber: "305", checkIn: "2026-12-09", checkOut: "2026-12-10" });
+const aparna = guest("a", "Aparna", { room: "12" });
+const vaisagh = guest("v", "Vaisagh", { room: "12" });
+const julieta = guest("j", "Julieta", { hotelName: "Palomar Inn", stayingOnProperty: false, checkIn: "2026-12-09", checkOut: "2026-12-10" });
+const madhuri = { ...guest("m", "Madhuri", { room: "12" }), lastName: "Popuri", partyName: "Popuri" };
 
 describe("own stay (prime)", () => {
-  it("is the guest's own fields when the party has no rooms", () => {
-    expect(ownStay(julieta, [], RESORT)).toEqual({ hotel: "Palomar Inn", roomNumber: "305", checkIn: "2026-12-09", checkOut: "2026-12-10", roomIndex: -1 });
+  it("is the room's hotel, hotel number and room; without a room the guest's own hotel", () => {
+    expect(ownStay(aparna, ROOMS, RESORT)).toEqual({ hotel: RESORT, roomNumber: "112", room: ROOMS[0], checkIn: "2026-12-08", checkOut: "2026-12-11" });
+    expect(ownStay(guest("k", "Kid", { room: "7" }), ROOMS, RESORT)).toMatchObject({ hotel: "Palomar Inn", roomNumber: "305" });
+    expect(ownStay(julieta, ROOMS, RESORT)).toEqual({ hotel: "Palomar Inn", roomNumber: null, room: null, checkIn: "2026-12-09", checkOut: "2026-12-10" });
     expect(ownStay(guest("x", "X", { hotelName: null }), [], RESORT).hotel).toBe(RESORT); // on the property, no hotel set
   });
 
-  it("takes the guest's party room (number, hotel, dates) over their own fields; empty room fields fall back", () => {
-    const rooms = [room({ roomNumber: "12", occupants: "Aparna, Vaisagh" }), room({ roomNumber: "7", occupants: "Julieta", hotelName: "Palomar Inn", checkOut: "2026-12-12" })];
-    expect(ownStay(aparna, rooms, RESORT)).toEqual({ hotel: RESORT, roomNumber: "12", checkIn: "2026-12-08", checkOut: "2026-12-11", roomIndex: 0 });
-    expect(ownStay(guest("j", "Julieta"), rooms, RESORT)).toMatchObject({ hotel: "Palomar Inn", roomNumber: "7", checkOut: "2026-12-12", roomIndex: 1 });
+  it("sharing with: the other guests in the room, any party", () => {
+    const mates = roomMates(aparna, [aparna, vaisagh, julieta, madhuri]);
+    expect(mateText(mates)).toBe("Madhuri Popuri (Popuri); Vaisagh Iyer (The Iyers)");
+    expect(roomMates(julieta, [aparna, julieta])).toEqual([]);
   });
 });
 
-describe("party stay (everyone else, grouped by hotel, own hotel first)", () => {
-  it("no party rooms: other members by their own hotel, with room and dates", () => {
-    const groups = partyStay(aparna, [], [aparna, vaisagh, julieta], RESORT);
+describe("party stay (grouped by hotel, own hotel first)", () => {
+  it("rooms with the party's members (own marked) and others sharing; members without a room listed on their own", () => {
+    const kid = guest("t", "Tara", { room: "7" }, { kid: true });
+    const groups = partyStay(aparna, [aparna, vaisagh, julieta, kid], [aparna, vaisagh, julieta, kid, madhuri], ROOMS, RESORT);
     expect(groups.map((g) => g.hotel)).toEqual([RESORT, "Palomar Inn"]);
-    expect(groups[0].entries).toEqual([{ kind: "member", guestId: "v", name: "Vaisagh Iyer", roomNumber: null, checkIn: "2026-12-08", checkOut: "2026-12-11" }]);
-    expect(groups[1].entries).toMatchObject([{ kind: "member", name: "Julieta Iyer", roomNumber: "305" }]);
-  });
-
-  it("Julieta (alone at her hotel, shown in her own stay card) sees the rest of her party at the resort", () => {
-    const groups = partyStay(julieta, [], [aparna, vaisagh, julieta], RESORT);
-    expect(groups.map((g) => g.hotel)).toEqual([RESORT]);
-    expect(groups[0].entries.map((e) => (e.kind === "member" ? e.name : ""))).toEqual(["Aparna Iyer", "Vaisagh Iyer"]);
-  });
-
-  it("party rooms: every room (own marked), members not in any room listed on their own; rooms in other hotels grouped there", () => {
-    const rooms = [room({ roomNumber: "12", occupants: "Aparna, Vaisagh" }), room({ roomNumber: "7", occupants: "Kids", hotelName: "Palomar Inn" })];
-    const groups = partyStay(aparna, rooms, [aparna, vaisagh, julieta], RESORT);
-    expect(groups.map((g) => g.hotel)).toEqual([RESORT, "Palomar Inn"]);
-    expect(groups[0].entries).toMatchObject([{ kind: "room", index: 0, own: true }]); // Vaisagh is in room 12: not repeated
-    expect(groups[1].entries).toMatchObject([{ kind: "room", index: 1, own: false }, { kind: "member", name: "Julieta Iyer" }]);
+    expect(groups[0].entries).toMatchObject([{ kind: "room", own: true, occupants: "Aparna Iyer, Vaisagh Iyer", others: [{ name: "Madhuri Popuri", partyName: "Popuri" }], adults: 3, kids: 0 }]);
+    expect(groups[1].entries).toMatchObject([
+      { kind: "room", own: false, occupants: "Tara Iyer", adults: 0, kids: 1 },
+      { kind: "member", guestId: "j", name: "Julieta Iyer", checkIn: "2026-12-09" },
+    ]);
   });
 
   it("a guest alone in their party has nothing else to show", () => {
-    expect(partyStay(aparna, [], [aparna], RESORT)).toEqual([]);
+    expect(partyStay(julieta, [julieta], [julieta], ROOMS, RESORT)).toEqual([]);
   });
 });
 
@@ -72,7 +57,7 @@ describe("timeline check-in / check-out", () => {
   });
 
   it("puts the guest's own dates at the hotel times in IST; nothing without a date", () => {
-    const own = ownStay(aparna, [room({ roomNumber: "12", occupants: "Aparna" })], RESORT);
+    const own = ownStay(aparna, [room("12", { roomNumber: "12" })], RESORT);
     const items = stayTimeline(own, { timeZone: "Asia/Kolkata", checkInTime: "2:00 PM", checkOutTime: "11:00 AM" });
     expect(items).toEqual([
       { id: "stay-check-in", kind: "check-in", startsAt: "2026-12-08T08:30:00.000Z", hotel: RESORT, roomNumber: "12" },
@@ -83,11 +68,11 @@ describe("timeline check-in / check-out", () => {
   });
 
   it("nothing for a guest with no stay (no hotel, no room), even with dates set", () => {
-    const none = { hotel: null, roomNumber: null, checkIn: "2026-12-09", checkOut: "2026-12-11", roomIndex: -1 };
+    const none = { hotel: null, roomNumber: null, room: null, checkIn: "2026-12-09", checkOut: "2026-12-11" };
     expect(hasStay(none)).toBe(false);
     expect(stayTimeline(none, { timeZone: "Asia/Kolkata" })).toEqual([]);
     expect(hasStay({ ...none, roomNumber: "12" })).toBe(true);
-    expect(hasStay({ ...none, roomIndex: 0 })).toBe(true);
+    expect(hasStay({ ...none, room: room("3") })).toBe(true);
     expect(stayTimeline({ ...none, hotel: RESORT }, { timeZone: "Asia/Kolkata" })).toHaveLength(2);
   });
 });

@@ -218,8 +218,8 @@ export async function pageNotificationsDb(opts: {
 export const ARRIVAL_REMINDER_URL = "/travel#arrival";
 
 /**
- * "Remind missing guests": the guests of every party that still has no arrival answer (no member with a flight or
- * making their own way), read fresh from the database. Everyone is treated alike — an admin is reminded only when
+ * "Remind missing guests": every guest without an arrival answer (no flight, not making their own way), by party,
+ * read fresh from the database. Everyone is treated alike — an admin is reminded only when
  * their own party is missing (admins don't get a copy of this one). A dry run only lists them. A real send pushes to
  * exactly those guests and records an inbox entry addressed to them (`recipient_guest_ids`); with nobody missing it
  * throws 409 and sends nothing.
@@ -239,7 +239,7 @@ export async function sendArrivalReminder(input: { title: string; body: string; 
     counts: { guests: ids.length, parties: parties.length },
   };
   if (input.dryRun) return base;
-  if (ids.length === 0) throw new HttpError(409, "Every party has added arrival details — nobody to remind");
+  if (ids.length === 0) throw new HttpError(409, "Everyone has arrival details — nobody to remind");
   const result = await sendToGuests(ids, { title: input.title, body: input.body, url: ARRIVAL_REMINDER_URL, tag: `arrival-reminder-${Date.now()}` });
   const notification = await recordNotification({
     title: input.title,

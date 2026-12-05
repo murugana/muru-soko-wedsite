@@ -16,13 +16,13 @@ describe("data_versions triggers", () => {
 
   it("exist for every tracked table", async () => {
     const v = await readVersions();
-    expect(Object.keys(v).sort()).toEqual(["events", "guests", "hotels", "notifications", "party_rooms", "push_subscriptions", "rooms"]);
+    expect(Object.keys(v).sort()).toEqual(["events", "guests", "hotels", "notifications", "push_subscriptions", "rooms"]);
   });
 
   it("bump on app writes, raw SQL writes (e.g. the Supabase dashboard), deletes and truncates — only for that table", async () => {
     const db = await getDb();
     const v0 = await readVersions();
-    await db.execute(sql`update guests set room_number = '501' where last_name = 'Guest'`);
+    await db.execute(sql`update guests set accommodation_notes = '501' where last_name = 'Guest'`);
     const v1 = await readVersions();
     expect(v1.guests).toBeGreaterThan(v0.guests);
     expect(v1.events).toBe(v0.events);
@@ -120,10 +120,10 @@ describe("cached reads stay correct end-to-end", () => {
     const before = await getGuestFromCookieValue(token(guestCookie));
     expect(before?.lastName).toBe("Guest");
     // Same read again is served from cache…
-    expect((await getGuestFromCookieValue(token(guestCookie)))?.accommodation.roomNumber).toBe(before?.accommodation.roomNumber);
+    expect((await getGuestFromCookieValue(token(guestCookie)))?.accommodation.notes).toBe(before?.accommodation.notes);
     // …until the row changes.
-    await db.execute(sql`update guests set room_number = 'Sea View 7' where last_name = 'Guest'`);
-    expect((await getGuestFromCookieValue(token(guestCookie)))?.accommodation.roomNumber).toBe("Sea View 7");
+    await db.execute(sql`update guests set accommodation_notes = 'Sea View 7' where last_name = 'Guest'`);
+    expect((await getGuestFromCookieValue(token(guestCookie)))?.accommodation.notes).toBe("Sea View 7");
   });
 
   it("revoking a session (token_version bump) takes effect on the next request despite the cache", async () => {

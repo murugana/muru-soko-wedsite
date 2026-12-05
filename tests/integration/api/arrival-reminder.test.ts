@@ -1,6 +1,6 @@
 /**
  * "We'll get there ourselves" (PUT /api/me/arrival { selfArranged }) and the admin's "Remind missing guests"
- * (POST /api/admin/notify/arrival-reminder): party rule incl. self-arranged, recipients, push + per-guest inbox.
+ * (POST /api/admin/notify/arrival-reminder): per-person answers incl. self-arranged, recipients, push + per-guest inbox.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, resetDbForTests } from "@/server/db";
@@ -93,16 +93,16 @@ describe("arrival: making our own way + reminders", () => {
       expect((await put(lata, { selfArranged: "yes" })).status).toBe(400);
     });
 
-    it("saves it, marks the whole party done (cached status refreshes), and shows who set it", async () => {
+    it("saves it for the people picked (here: everyone without an answer; cached status refreshes), and shows who set it", async () => {
       const mani0 = (await sessionOf(mani))!;
       expect((await getPartyArrival(mani0)).filled).toBe(false); // cached now
-      const res = await put(lata, { selfArranged: true });
+      const res = await put(lata, { selfArranged: true, applyTo: "unanswered" });
       expect(res.status).toBe(200);
       const data: ArrivalResponse = await res.json();
       expect(data).toMatchObject({ arrival: null, selfArranged: true, party: { filled: true, filledBy: { firstName: "Lata", selfArranged: true, arrival: null } } });
       expect(await arrivalOf(lata)).toEqual(data);
       expect((await getPartyArrival((await sessionOf(mani))!))).toMatchObject({ filled: true, filledBy: { firstName: "Lata", selfArranged: true } });
-      expect(await arrivalOf(mani)).toMatchObject({ arrival: null, selfArranged: false, party: { filled: true } });
+      expect(await arrivalOf(mani)).toMatchObject({ arrival: null, selfArranged: true, party: { filled: true, filledBy: { firstName: "Lata" } } });
       expect((await sessionOf(lata))!.arrivalSelfArranged).toBe(true);
     });
 
@@ -183,7 +183,7 @@ describe("arrival: making our own way + reminders", () => {
       expect(dry.status).toBe(200);
       expect(dry.body.counts.parties).toBe(3);
 
-      for (const c of [ravi, solo, seeded]) expect((await put(c, { selfArranged: true })).status).toBe(200);
+      for (const c of [ravi, solo, seeded]) expect((await put(c, { selfArranged: true, applyTo: "unanswered" })).status).toBe(200);
       const none = await call(auth, { dryRun: true });
       expect(none.body.counts).toEqual({ guests: 0, parties: 0 });
       sender.mockClear();

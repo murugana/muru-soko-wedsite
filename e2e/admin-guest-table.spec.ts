@@ -11,7 +11,10 @@ interface ApiGuest {
   invitations: string[];
   partyName: string | null;
   partySize: number | null;
-  accommodation: { hotelName: string | null; stayingOnProperty: boolean; roomNumber: string | null; checkIn: string | null; checkOut: string | null; extraBed: boolean };
+  partyAdults: number | null;
+  partyKids: number | null;
+  needsExtraBed?: boolean;
+  accommodation: { hotelName: string | null; stayingOnProperty: boolean; room: string | null; checkIn: string | null; checkOut: string | null };
   arrival: { flightNumber: string; arrivalAt: string } | null;
 }
 
@@ -23,6 +26,8 @@ test.describe("admin guest table (UI)", () => {
     const party = `The ${last} family`;
     const phone1 = phoneEnding("2468");
     const phone2 = phoneEnding("1357");
+    const [r1, r2] = [`${last}a`.slice(-12), `${last}b`.slice(-12)];
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label: r1 }, { label: r2 }] } })).status()).toBe(200);
     await loginViaApi(page, "Admin");
     await page.goto("/admin#guests");
     const table = page.getByTestId("admin-guest-table");
@@ -35,13 +40,13 @@ test.describe("admin guest table (UI)", () => {
     await cell(1, "Invitation").fill("Mehendi; marriage");
     await cell(1, "Hotel").fill(VENUE);
     await cell(1, "At the resort").check();
-    await cell(1, "Room").fill("118");
+    await cell(1, "Room").fill(r1);
     await cell(1, "Check-in").fill("2026-12-08");
     await cell(1, "Check-out").fill("2026-12-11");
     await cell(1, "Party").fill(party);
     await expect(table.getByTestId("guest-table-row").first().getByTestId("party-hint")).toHaveAttribute("data-kind", "new");
-    await cell(1, "People in party").fill("2");
-    await cell(1, "Extra bed").check();
+    await cell(1, "Adults").fill("2");
+    await cell(1, "Needs extra bed").check();
     await cell(1, "Arrival flight").fill("ek 544");
     await cell(1, "Lands (IST)").fill("2026-12-08T03:35");
 
@@ -50,7 +55,7 @@ test.describe("admin guest table (UI)", () => {
     await expect(cell(2, "Last name")).toHaveValue(last);
     await cell(2, "First name").fill("Arjun");
     await cell(2, "Phone").fill(phone2);
-    await cell(2, "Extra bed").uncheck();
+    await cell(2, "Needs extra bed").uncheck();
 
     await table.getByRole("button", { name: "Preview changes" }).click();
     await expect(table.getByTestId("guest-preview-summary")).toContainText("2 new · 0 to update · 0 unchanged · 0 with errors");
@@ -63,7 +68,7 @@ test.describe("admin guest table (UI)", () => {
     expect(before.guests.filter((g) => g.lastName === last)).toHaveLength(0);
 
     // Changing a cell drops the preview; preview again.
-    await cell(2, "Room").fill("119");
+    await cell(2, "Room").fill(r2);
     await expect(table.getByTestId("guest-preview-summary")).toHaveCount(0);
     await expect(table.getByRole("button", { name: /^Save/ })).toHaveCount(0);
     await table.getByRole("button", { name: "Preview changes" }).click();
@@ -82,12 +87,13 @@ test.describe("admin guest table (UI)", () => {
     expect(meera.invitations).toEqual(["mehendi", "marriage"]);
     expect(arjun.invitations).toEqual(["mehendi", "marriage"]); // duplicated row
     expect(meera.partyName).toBe(party);
-    expect(meera.partySize).toBe(2);
-    expect(meera.accommodation).toMatchObject({ hotelName: VENUE, stayingOnProperty: true, roomNumber: "118", checkIn: "2026-12-08", checkOut: "2026-12-11", extraBed: true });
+    expect(meera).toMatchObject({ partySize: 2, partyAdults: 2, partyKids: 0, needsExtraBed: true });
+    expect(meera.accommodation).toMatchObject({ hotelName: VENUE, stayingOnProperty: true, room: r1, checkIn: "2026-12-08", checkOut: "2026-12-11" });
     // 03:35 IST on Dec 8 = 22:05 UTC on Dec 7.
     expect(meera.arrival).toMatchObject({ flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z" });
     expect(arjun.partyName).toBe(party);
-    expect(arjun.accommodation).toMatchObject({ roomNumber: "119", extraBed: false, stayingOnProperty: true });
+    expect(arjun).toMatchObject({ needsExtraBed: false });
+    expect(arjun.accommodation).toMatchObject({ room: r2, stayingOnProperty: true });
 
     // The guest list shows them once the page refreshed.
     await page.getByPlaceholder("Search guests").fill(last);
@@ -111,7 +117,7 @@ test.describe("admin guest table (UI)", () => {
     await page.keyboard.type(`${last}b`);
     await cell(2, "First name").fill("Bad");
     await cell(2, "Phone").fill("12");
-    await cell(2, "People in party").fill("99");
+    await cell(2, "Adults").fill("99");
     await cell(2, "Invitation").fill("mehendi, family");
 
     await table.getByRole("button", { name: "Preview changes" }).click();
@@ -119,7 +125,7 @@ test.describe("admin guest table (UI)", () => {
     const bad = table.getByTestId("guest-table-row").nth(1);
     await expect(bad).toHaveAttribute("data-status", "error");
     await expect(bad.locator('td[data-field="phone"]')).toHaveAttribute("data-error", "true");
-    await expect(bad.locator('td[data-field="partySize"]')).toHaveAttribute("data-error", "true");
+    await expect(bad.locator('td[data-field="partyAdults"]')).toHaveAttribute("data-error", "true");
     // An invitation that isn't on the list (content/invitations.json) is an error on its cell, with the valid keys.
     await expect(bad.locator('td[data-field="invitations"]')).toHaveAttribute("data-error", "true");
     await expect(table.getByTestId("guest-table-errors")).toContainText("Unknown invitation “family”. Use one of: marriage");
@@ -133,7 +139,7 @@ test.describe("admin guest table (UI)", () => {
     expect(overflow).toBeLessThanOrEqual(0);
 
     await cell(2, "Phone").fill(phoneEnding("2222"));
-    await cell(2, "People in party").fill("2");
+    await cell(2, "Adults").fill("2");
     await cell(2, "Invitation").fill("mehendi");
     await expect(cell(2, "Phone")).not.toHaveAttribute("aria-invalid", "true");
     await table.getByRole("button", { name: "Preview changes" }).click();

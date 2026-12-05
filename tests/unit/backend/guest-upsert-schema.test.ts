@@ -3,8 +3,8 @@ import { guestUpsertBodySchema, guestUpsertItemSchema } from "@/server/validatio
 
 describe("guestUpsertItemSchema", () => {
   it("keeps omitted fields omitted and turns blanks / null into null (clear)", () => {
-    const g = guestUpsertItemSchema.parse({ lastName: " Raman ", phone: "+91 98400 12345", roomNumber: "", notes: null, hotelName: "  Fortune Beach Resort, ECR Chennai " });
-    expect(g).toEqual({ lastName: "Raman", phone: "+91 98400 12345", roomNumber: null, notes: null, hotelName: "Fortune Beach Resort, ECR Chennai" });
+    const g = guestUpsertItemSchema.parse({ lastName: " Raman ", phone: "+91 98400 12345", room: "", notes: null, hotelName: "  Fortune Beach Resort, ECR Chennai " });
+    expect(g).toEqual({ lastName: "Raman", phone: "+91 98400 12345", room: null, notes: null, hotelName: "Fortune Beach Resort, ECR Chennai" });
     expect(Object.keys(guestUpsertItemSchema.parse({}))).toEqual([]);
   });
 
@@ -34,8 +34,8 @@ describe("guestUpsertItemSchema", () => {
   it("accepts booleans, dates, party fields and a guest id", () => {
     const id = "6f1c1a52-6d55-4b8e-9b2a-2a8f4f7f1c11";
     expect(
-      guestUpsertItemSchema.parse({ id, stayingOnProperty: false, extraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: " The  Iyers ", partySize: 4, role: "admin" }),
-    ).toEqual({ id, stayingOnProperty: false, extraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: "The Iyers", partySize: 4, role: "admin" });
+      guestUpsertItemSchema.parse({ id, stayingOnProperty: false, needsExtraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: " The  Iyers ", partyAdults: 4, role: "admin" }),
+    ).toEqual({ id, stayingOnProperty: false, needsExtraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: "The Iyers", partyAdults: 4, role: "admin" });
   });
 
   it("accepts partyAdults / partyKids as whole numbers 0–50 or null", () => {
@@ -58,7 +58,7 @@ describe("guestUpsertItemSchema", () => {
       invitations: "family",
       stayingOnProperty: "yes",
       checkIn: "08/12/2026",
-      partySize: 0,
+      partyAdults: -1,
       hotel: "Taj",
       id: "nope",
     });
@@ -72,7 +72,7 @@ describe("guestUpsertItemSchema", () => {
       invitations: "Invitations must be a list of invitation keys",
       stayingOnProperty: "stayingOnProperty must be true or false (yes / no)",
       checkIn: "Check-in must be a date like 2026-12-08",
-      partySize: "Number of people must be at least 1",
+      partyAdults: "Number of adults can't be negative",
       id: "id must be a guest id",
     });
     expect(issues.hotel).toMatch(/^Unknown field "hotel"/);

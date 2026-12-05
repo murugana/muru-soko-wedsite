@@ -3,8 +3,9 @@ import { OrnamentRule } from "@/components/ornaments";
 import { partyLabel } from "@/lib/arrival";
 import { getSite, getUi } from "@/lib/content";
 import { hotelMapLink } from "@/lib/hotels";
-import { fill, roomPeopleLabel, shareText } from "@/lib/party-rooms";
-import { floorLabel } from "@/lib/rooms";
+import { partyCountsLabel } from "@/lib/party-counts";
+import { mateText } from "@/lib/party-stay";
+import { fill, floorLabel } from "@/lib/rooms";
 import { requireGuest } from "@/lib/session";
 import { getGuestStay } from "@/server/party-stay";
 
@@ -21,22 +22,19 @@ function formatDate(d: string | null): string | null {
 export default async function AccommodationPage() {
   const [page, site, ui, guest] = await Promise.all([loadPage("accommodation"), getSite(), getUi(), requireGuest()]);
   const a = guest.accommodation;
-  // The guest's own stay comes first ("prime"): their room in the party's rooms when there is one (number, hotel,
-  // dates win over the guest's own fields), else their own fields. Then the rest of the party, grouped by hotel:
-  // every party room (shared-room notes, room-list floor / extra beds) and every member who isn't in one of them
-  // (name, hotel, room, dates from their guest record) — see src/lib/party-stay.ts.
-  const { rooms, shares, hotels, own, party, roomKids } = await getGuestStay(guest, site.venue.shortName);
-  const ownRoom = own.roomIndex >= 0 ? rooms[own.roomIndex] : null;
+  // The guest's own stay comes first ("prime"): their room-list room (its hotel, the hotel's number, floor, extra
+  // beds, and the other guests in it), else their own hotel. Then the rest of the party, grouped by hotel: each room a
+  // party member is in and every member without a room yet — see src/lib/party-stay.ts.
+  const { hotels, own, sharingWith, party } = await getGuestStay(guest, site.venue.shortName);
+  const ownRoom = own.room;
   const copy = ui.accommodation;
   const checkOut = formatDate(own.checkOut);
-  const ownExtraBed = ownRoom ? (ownRoom.listed ? ownRoom.listed.extraBeds > 0 : ownRoom.extraBed) : a.extraBed;
-  const ownFloor = floorLabel(ownRoom?.listed?.floor, copy);
   const rows: [string, string | null][] = [
     ["Party", partyLabel(guest.partyName, guest.partySize, { adults: guest.partyAdults, kids: guest.partyKids }, copy)],
     ["Room", own.roomNumber],
-    ["Floor", ownFloor],
-    ["Sharing with", ownRoom ? (shares[own.roomIndex]?.length ? shareText(shares[own.roomIndex]) : null) : a.roommates],
-    ["Extra bed", ownExtraBed ? "Yes" : null],
+    ["Floor", floorLabel(ownRoom?.floor, copy)],
+    ["Sharing with", sharingWith],
+    ["Extra bed", ownRoom && ownRoom.extraBeds > 0 ? "Yes" : null],
     ["Check-in", formatDate(own.checkIn)],
     ["Check-out", checkOut && site.checkOutTime ? `${checkOut}, ${site.checkOutTime}` : checkOut],
   ];
@@ -75,21 +73,18 @@ export default async function AccommodationPage() {
                 if (entry.kind === "member") {
                   const dates = entry.checkIn !== own.checkIn || entry.checkOut !== own.checkOut ? dateRange(entry.checkIn, entry.checkOut) : null;
                   return (
-                    <li key={`m-${entry.guestId}`} data-testid="party-member" data-room-number={entry.roomNumber ?? ""} className="border border-[var(--line-soft)] px-4 py-3">
+                    <li key={`m-${entry.guestId}`} data-testid="party-member" data-room-number="" className="border border-[var(--line-soft)] px-4 py-3">
                       <p className="text-lg">{entry.name}</p>
-                      {entry.roomNumber ? <p className="tabular-nums">{fill(copy.room, { number: entry.roomNumber })}</p> : null}
                       {dates ? <p className="text-ink-soft">{dates}</p> : null}
                     </li>
                   );
                 }
-                const { room: r, index: i, own: isOwn } = entry;
-                const extraBed = r.listed ? (r.listed.extraBeds > 0 ? copy.extraBed : copy.noExtraBed) : r.extraBed ? copy.extraBed : null;
-                const details = [roomPeopleLabel(r.people, roomKids[i] ?? 0, copy), extraBed].filter(Boolean).join(" · ");
-                const floor = floorLabel(r.listed?.floor, copy);
-                const dates = (r.checkIn && r.checkIn !== own.checkIn) || (r.checkOut && r.checkOut !== own.checkOut) ? dateRange(r.checkIn, r.checkOut) : null;
+                const { room: r, own: isOwn } = entry;
+                const details = [partyCountsLabel(entry.adults, entry.kids, copy), r.extraBeds > 0 ? copy.extraBed : copy.noExtraBed].filter(Boolean).join(" · ");
+                const floor = floorLabel(r.floor, copy);
                 return (
                   <li
-                    key={`r-${i}`}
+                    key={`r-${r.label}`}
                     data-testid="party-room"
                     data-room-number={r.roomNumber ?? ""}
                     data-own={isOwn ? "true" : undefined}
@@ -100,16 +95,14 @@ export default async function AccommodationPage() {
                       <span className={r.roomNumber ? "tabular-nums" : "italic"}>{r.roomNumber ? fill(copy.room, { number: r.roomNumber }) : copy.roomUnassigned}</span>
                       {isOwn ? <span className="chip">{copy.yourRoom}</span> : null}
                     </p>
-                    {r.occupants ? <p>{r.occupants}</p> : null}
-                    {shares[i]?.length ? <p data-testid="room-shared">{fill(copy.sharingWith, { who: shareText(shares[i]) })}</p> : null}
+                    {entry.occupants ? <p>{entry.occupants}</p> : null}
+                    {entry.others.length ? <p data-testid="room-shared">{fill(copy.sharingWith, { who: mateText(entry.others) })}</p> : null}
                     {details ? <p className="text-ink-soft">{details}</p> : null}
                     {floor ? (
                       <p className="text-ink-soft" data-testid="room-floor">
                         {floor}
                       </p>
                     ) : null}
-                    {dates ? <p className="text-ink-soft">{dates}</p> : null}
-                    {r.notes ? <p className="text-ink-soft italic">{r.notes}</p> : null}
                   </li>
                 );
               })}

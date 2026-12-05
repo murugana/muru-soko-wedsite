@@ -3,21 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
-import { peopleLabel } from "@/lib/arrival";
-import { roomToInput } from "@/lib/party-rooms";
-import { roomCounts, searchRooms } from "@/lib/rooms";
-import type { BedType, PartyRoom, RoomInput, RoomsResponse, RoomWithParties } from "@/lib/types";
-import { callPartyRooms, RoomNeeds } from "./PartyRooms";
+import { partyCountsLabel } from "@/lib/party-counts";
+import { roomCounts, searchRooms, type UnroomedParty } from "@/lib/rooms";
+import type { BedType, GuestUpsertInput, RoomInput, RoomsResponse, RoomWithGuests } from "@/lib/types";
+import { callUpsert } from "./GuestAdmin";
 import { useReadOnly } from "./ReadOnly";
-
-/** A party as the Rooms tab needs it: name and its rooms (same order as the procedure). */
-export interface RoomsTabParty {
-  key: string;
-  name: string;
-  rooms: PartyRoom[];
-  /** The party's guests ("First Last"), so the search finds a room by a guest's name. */
-  members?: string[];
-}
 
 const FLOORS: [string, string][] = [
   ["", "Not known"],
@@ -38,13 +28,14 @@ export function floorText(floor: number | null): string | null {
 }
 
 /** "Room 7 · Ground floor · King bed · 1 extra bed · hotel no. 214" */
-export function roomLine(r: RoomWithParties): string {
+export function roomLine(r: RoomWithGuests): string {
   return [
     `Room ${r.label}`,
     r.hotelName,
     floorText(r.floor),
     r.bedType === "king" ? "King bed" : r.bedType === "twin" ? "Twin beds" : null,
-    r.extraBeds ? `${r.extraBeds} extra bed${r.extraBeds === 1 ? "" : "s"}` : "no extra bed",
+    r.extraBeds ? (r.extraBeds === 1 ? "extra bed" : `${r.extraBeds} extra beds`) : "no extra bed",
+    `max ${r.maxAdults} adult${r.maxAdults === 1 ? "" : "s"}${r.maxKids ? ` + ${r.maxKids} kid${r.maxKids === 1 ? "" : "s"}` : ""}`,
     r.roomNumber ? `hotel no. ${r.roomNumber}` : "hotel no. not yet",
   ]
     .filter(Boolean)
@@ -68,20 +59,37 @@ async function callRooms(body: { rooms?: RoomInput[]; remove?: string[] }): Prom
   }
 }
 
+/** Put guests in a room (label) or take them out (null), through the guest upsert procedure. Error text, or null. */
+async function placeGuests(ids: string[], label: string | null): Promise<string | null> {
+  try {
+    const items: GuestUpsertInput[] = ids.map((id) => ({ id, room: label }));
+    const { data, message } = await callUpsert(items, false);
+    const bad = data?.results.find((r) => r.action === "error");
+    if (bad) return Object.values(bad.errors ?? {})[0] ?? data?.error ?? "Could not save.";
+    return data ? null : (message ?? "Could not save.");
+  } catch {
+    return "Network error — please try again.";
+  }
+}
+
+const who = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
+
 /**
- * Admin → Rooms: the room list (rooms 1–40 at the resort, other hotels later) with floor, beds and the hotel's number,
- * and which party rooms are in each. Room details go through POST /api/admin/rooms; assigning goes through the party
- * rooms procedure (a party room's "Room in the room list").
+ * Admin → Rooms: the room plan. Every room-list room (rooms 1–40 at the resort, other hotels later) with floor, beds,
+ * maximum occupancy and the hotel's number, the guests in it (put in / taken out here, or with a guest's "Room"),
+ * what it doesn't meet of their needs, and "rooms with" it splits; then the guests still to be roomed. Room details go
+ * through POST /api/admin/rooms; placing guests goes through the guest upsert procedure (`room`), which checks the
+ * room's maximum occupancy first.
  */
-export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parties: RoomsTabParty[] }) {
-  const [filter, setFilter] = useState<"all" | "free" | "ground" | "first">("all");
+export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroomed: UnroomedParty[] }) {
+  const [filter, setFilter] = useState<"all" | "free" | "ground" | "first" | "issues">("all");
   const [query, setQuery] = useState("");
   const counts = roomCounts(rooms);
-  const members = Object.fromEntries(parties.map((p) => [p.key, p.members ?? []]));
-  const shown = searchRooms(rooms, query, members).filter((r) =>
-    filter === "free" ? r.entries.length === 0 : filter === "ground" ? r.floor === 0 : filter === "first" ? r.floor === 1 : true,
+  const issues = (r: RoomWithGuests) => !!r.overCapacity || r.unmet.length > 0 || r.apart.length > 0;
+  const shown = searchRooms(rooms, query).filter((r) =>
+    filter === "free" ? r.guests.length === 0 : filter === "ground" ? r.floor === 0 : filter === "first" ? r.floor === 1 : filter === "issues" ? issues(r) : true,
   );
-  const unassigned = parties.flatMap((p) => p.rooms.map((r, i) => ({ p, r, i })).filter(({ r }) => !r.room));
+  const waiting = unroomed.reduce((n, p) => n + p.guests.length, 0);
   const readOnly = useReadOnly();
   return (
     <div className="grid gap-6">
@@ -91,11 +99,13 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
         </h2>
         <p className="mt-2 text-sm text-ink-soft" data-testid="room-counts">
           {counts.total} rooms · {counts.ground} ground floor · {counts.first} first floor
-          {counts.otherFloor ? ` · ${counts.otherFloor} other / not known` : ""} · {counts.assigned} assigned · {counts.total - counts.assigned} free
+          {counts.otherFloor ? ` · ${counts.otherFloor} other / not known` : ""} · {counts.assigned} assigned · {counts.total - counts.assigned} free ·{" "}
+          {who(waiting)} not roomed yet
         </p>
         <p className="mt-2 text-sm text-ink-soft">
-          Room 1–40 is your own numbering; the hotel&apos;s room number is added once the hotel tells you. Guests see the hotel&apos;s number, the floor (and
-          whether there are stairs) and whether there&apos;s an extra bed.
+          Room 1–40 is your own numbering; the hotel&apos;s room number is added once the hotel tells you. Put guests in a room here (or with a guest&apos;s
+          &ldquo;Room&rdquo;). Guests see the hotel&apos;s number, the floor (and whether there are stairs), whether there&apos;s an extra bed, and who they share
+          with.
         </p>
         <label className="mt-4 block">
           <span className="sr-only">Search rooms</span>
@@ -115,6 +125,7 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
               ["free", "Free"],
               ["ground", "Ground floor"],
               ["first", "First floor"],
+              ["issues", "Needs attention"],
             ] as const
           ).map(([v, label]) => (
             <button key={v} type="button" className={`btn btn-sm ${filter === v ? "btn-gold" : "btn-outline"}`} aria-pressed={filter === v} onClick={() => setFilter(v)}>
@@ -127,31 +138,50 @@ export function RoomsAdmin({ rooms, parties }: { rooms: RoomWithParties[]; parti
       <ul className="card divide-y divide-[var(--line-soft)] text-sm" aria-label="Rooms">
         {shown.length === 0 ? <li className="p-5 text-ink-soft italic">{rooms.length ? "No rooms match." : "No rooms yet — add them below."}</li> : null}
         {shown.map((r) => (
-          <RoomRow key={r.label} room={r} parties={parties} unassigned={unassigned} />
+          <RoomRow key={r.label} room={r} unroomed={unroomed} />
         ))}
       </ul>
 
-      {readOnly ? null : (
-      <section className="card p-5 sm:p-8" aria-labelledby="room-add-title">
-        <h2 id="room-add-title" className="mb-5 text-2xl">
-          Add a room
+      <section className="card p-5 sm:p-8" aria-labelledby="unroomed-title" data-testid="unroomed-guests" data-count={waiting}>
+        <h2 id="unroomed-title" className="text-2xl">
+          Not roomed yet <span className="text-base text-ink-soft">({waiting})</span>
         </h2>
-        <RoomForm room={null} />
+        <p className="mt-2 text-sm text-ink-soft">Guests staying at a hotel (or the resort) without a room. Guests with no stay aren&apos;t listed.</p>
+        {unroomed.length ? (
+          <ul className="mt-3 divide-y divide-[var(--line-soft)] text-sm">
+            {unroomed.map((p) => (
+              <li key={p.key} className="grid gap-1 py-3" data-testid="unroomed-party" data-party={p.name}>
+                <p className="text-base">
+                  {p.name} <span className="text-ink-soft">· {p.hotel}</span>
+                </p>
+                {p.guests.map((g) => (
+                  <p key={g.id} data-testid="unroomed-guest">
+                    {g.name}
+                    {g.kid ? <span className="text-ink-soft"> (kid)</span> : null}
+                    {g.needs ? <span className="block text-ink">Needs · {g.needs}</span> : null}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-ink-soft italic">Everyone staying has a room.</p>
+        )}
       </section>
+
+      {readOnly ? null : (
+        <section className="card p-5 sm:p-8" aria-labelledby="room-add-title">
+          <h2 id="room-add-title" className="mb-5 text-2xl">
+            Add a room
+          </h2>
+          <RoomForm room={null} />
+        </section>
       )}
     </div>
   );
 }
 
-function RoomRow({
-  room,
-  parties,
-  unassigned,
-}: {
-  room: RoomWithParties;
-  parties: RoomsTabParty[];
-  unassigned: { p: RoomsTabParty; r: PartyRoom; i: number }[];
-}) {
+function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedParty[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState("");
@@ -159,30 +189,20 @@ function RoomRow({
   const [busy, setBusy] = useState(false);
   const readOnly = useReadOnly();
 
-  /** Set party room `index` of `party` (or a new one, index -1) to this room / no room, through the party rooms procedure. */
-  async function setPartyRoom(party: RoomsTabParty, index: number, label: string | null) {
+  async function place(ids: string[], label: string | null, done: string) {
     setBusy(true);
     setMsg(null);
-    try {
-      const next = party.rooms.map((r, i) => (i === index ? { ...r, room: label } : r));
-      if (index < 0) next.push({ roomNumber: null, occupants: null, people: null, extraBed: false, hotelName: null, checkIn: null, checkOut: null, notes: null, room: label });
-      const { data, message } = await callPartyRooms(party.name, next.map(roomToInput), false);
-      const res = data?.results[0];
-      if (!res || res.action === "error") return setMsg({ kind: "error", text: message ?? Object.values(res?.errors ?? {})[0] ?? "Could not save." });
-      const warning = Object.values(res.warnings ?? {})[0];
-      setMsg({ kind: "ok", text: warning ?? (label ? `Assigned ${party.name}.` : `Unassigned ${party.name}.`) });
-      setPick("");
-      router.refresh();
-    } catch {
-      setMsg({ kind: "error", text: "Network error — please try again." });
-    } finally {
-      setBusy(false);
-    }
+    const err = await placeGuests(ids, label);
+    setBusy(false);
+    if (err) return setMsg({ kind: "error", text: err });
+    setMsg({ kind: "ok", text: done });
+    setPick("");
+    router.refresh();
   }
 
   async function remove() {
-    const who = room.entries.length ? ` ${room.entries.map((e) => e.partyName).join(", ")} will become unassigned.` : "";
-    if (!window.confirm(`Remove room ${room.label} from the room list?${who}`)) return;
+    const names = room.guests.length ? ` ${room.guests.map((g) => g.name).join(", ")} will be not roomed.` : "";
+    if (!window.confirm(`Remove room ${room.label} from the room list?${names}`)) return;
     setBusy(true);
     const err = await callRooms({ remove: [room.label] });
     setBusy(false);
@@ -190,84 +210,102 @@ function RoomRow({
     router.refresh();
   }
 
-  function onAssign() {
-    const [key, idx] = pick.split("|");
-    const party = parties.find((p) => p.key === key);
-    if (party) void setPartyRoom(party, Number(idx), room.label);
-  }
-
+  // Choices: a "rooms with" group in one go, or one guest.
+  const options = unroomed.flatMap((p) => [
+    ...p.groups.map((ids) => ({ value: ids.join(","), label: `${p.name} · together: ${ids.map((id) => p.guests.find((g) => g.id === id)?.name).join(", ")}` })),
+    ...p.guests.map((g) => ({ value: g.id, label: `${p.name === g.name ? g.name : `${g.name} (${p.name})`}${g.kid ? " · kid" : ""}` })),
+  ]);
+  const count = partyCountsLabel(room.adults, room.kids);
   return (
-    <li className="grid gap-2 p-4" data-testid="room-row" data-label={room.label} data-assigned={room.entries.length ? "true" : undefined}>
+    <li className="grid gap-2 p-4" data-testid="room-row" data-label={room.label} data-assigned={room.guests.length ? "true" : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base">{roomLine(room)}</p>
         {readOnly ? null : (
-        <div className="flex gap-2">
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing((e) => !e)} aria-label={`Edit room ${room.label}`}>
-            {editing ? "Close" : "Edit"}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={remove} aria-label={`Remove room ${room.label}`}>
-            Remove
-          </button>
-        </div>
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing((e) => !e)} aria-label={`Edit room ${room.label}`}>
+              {editing ? "Close" : "Edit"}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={remove} aria-label={`Remove room ${room.label}`}>
+              Remove
+            </button>
+          </div>
         )}
       </div>
       {room.notes ? <p className="text-ink-soft italic">{room.notes}</p> : null}
-      {room.entries.length ? (
-        <ul className="grid gap-1">
-          {room.entries.map((e) => {
-            const party = parties.find((p) => p.key === e.partyKey);
-            return (
-              <li key={`${e.partyKey}|${e.roomIndex}`} className="flex flex-wrap items-center gap-2" data-testid="room-entry">
+      {room.overCapacity ? (
+        <p className="text-rose" data-testid="room-over-capacity">
+          ⚠ {room.overCapacity}
+        </p>
+      ) : null}
+      {room.guests.length ? (
+        <>
+          <p className="text-ink-soft" data-testid="room-head-count">
+            {count}
+            {room.guests.length > 1 && new Set(room.guests.map((g) => g.partyName ?? g.id)).size > 1 ? " · shared by parties" : ""}
+          </p>
+          <ul className="grid gap-1">
+            {room.guests.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center gap-2" data-testid="room-guest">
                 <span>
-                  {[e.occupants, e.partyName, e.people ? peopleLabel(e.people) : null, e.extraBed ? "needs extra bed" : null].filter(Boolean).join(" · ")}
-                  <RoomNeeds entry={e} />
+                  {g.name}
+                  {g.partyName && g.partyName !== g.name ? <span className="text-ink-soft"> · {g.partyName}</span> : null}
+                  {g.kid ? <span className="text-ink-soft"> · kid</span> : null}
+                  {g.needs ? (
+                    <span className="block text-ink" data-testid="room-needs">
+                      Needs · {g.needs}
+                    </span>
+                  ) : null}
                 </span>
-                {party && !readOnly ? (
+                {readOnly ? null : (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     disabled={busy}
-                    onClick={() => setPartyRoom(party, e.roomIndex, null)}
-                    aria-label={`Unassign ${e.partyName} from room ${room.label}`}
+                    onClick={() => place([g.id], null, `Took ${g.name} out of room ${room.label}.`)}
+                    aria-label={`Take ${g.name} out of room ${room.label}`}
                   >
-                    Unassign
+                    Take out
                   </button>
-                ) : null}
+                )}
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </>
       ) : (
         <p className="text-ink-soft italic">Free</p>
       )}
-      {readOnly ? null : (
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="field min-w-[14rem] flex-1">
-          <span>Assign to room {room.label}</span>
-          <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`Assign to room ${room.label}`}>
-            <option value="">Choose a party room…</option>
-            {unassigned.length ? (
-              <optgroup label="Party rooms not yet assigned">
-                {unassigned.map(({ p, r, i }) => (
-                  <option key={`${p.key}|${i}`} value={`${p.key}|${i}`}>
-                    {[p.name, `room ${i + 1}`, r.occupants, r.people ? peopleLabel(r.people) : null].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            <optgroup label="Add a new room to a party">
-              {parties.map((p) => (
-                <option key={`${p.key}|-1`} value={`${p.key}|-1`}>
-                  {p.name} · new room
+      {room.unmet.map((u) => (
+        <p key={u} className="text-rose" data-testid="room-needs-unmet">
+          ⚠ {u}
+        </p>
+      ))}
+      {room.apart.map((u) => (
+        <p key={u} className="text-rose" data-testid="room-apart">
+          ⚠ {u}
+        </p>
+      ))}
+      {readOnly || !options.length ? null : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="field min-w-[14rem] flex-1">
+            <span>Put in room {room.label}</span>
+            <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`Put in room ${room.label}`}>
+              <option value="">Choose guests not roomed yet…</option>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
-            </optgroup>
-          </select>
-        </label>
-        <button type="button" className="btn btn-gold btn-sm" disabled={!pick || busy} onClick={onAssign}>
-          Assign
-        </button>
-      </div>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            disabled={!pick || busy}
+            onClick={() => place(pick.split(","), room.label, `Put ${options.find((o) => o.value === pick)?.label ?? "guests"} in room ${room.label}.`)}
+          >
+            Put in room
+          </button>
+        </div>
       )}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
@@ -279,14 +317,17 @@ function RoomRow({
   );
 }
 
-function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () => void }) {
+function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () => void }) {
   const router = useRouter();
   const [v, setV] = useState({
     label: room?.label ?? "",
     hotelName: room?.hotelName ?? "",
     floor: room?.floor == null ? "" : String(room.floor),
     bedType: room?.bedType ?? "",
-    extraBeds: String(room?.extraBeds ?? 0),
+    // "Extra bed" checkbox: ticked = the room has an extra bed (keeps a count above 1 entered through the API).
+    extraBeds: (room?.extraBeds ?? 0) > 0,
+    maxAdults: String(room?.maxAdults ?? 2),
+    maxKids: String(room?.maxKids ?? 2),
     roomNumber: room?.roomNumber ?? "",
     notes: room?.notes ?? "",
   });
@@ -294,14 +335,17 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
   const [busy, setBusy] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
-  const set = (k: keyof typeof v, value: string) => setV((o) => ({ ...o, [k]: value }));
+  const set = (k: Exclude<keyof typeof v, "extraBeds">, value: string) => setV((o) => ({ ...o, [k]: value }));
   const name = room ? `room ${room.label}` : "new room";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const extraBeds = Number(v.extraBeds || "0");
+    const extraBeds = v.extraBeds ? Math.max(room?.extraBeds ?? 0, 1) : 0;
     if (!v.label.trim()) return setMsg({ kind: "error", text: "Enter the room's number in your list (e.g. 41)." });
-    if (!Number.isInteger(extraBeds) || extraBeds < 0 || extraBeds > 5) return setMsg({ kind: "error", text: "Extra beds must be a whole number from 0 to 5." });
+    const maxAdults = Number(v.maxAdults || "2");
+    const maxKids = Number(v.maxKids || "0");
+    if (!Number.isInteger(maxAdults) || maxAdults < 1 || maxAdults > 10) return setMsg({ kind: "error", text: "Max adults must be a whole number from 1 to 10." });
+    if (!Number.isInteger(maxKids) || maxKids < 0 || maxKids > 10) return setMsg({ kind: "error", text: "Max kids must be a whole number from 0 to 10." });
     setBusy(true);
     setMsg(null);
     const err = await callRooms({
@@ -312,6 +356,8 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
           floor: v.floor === "" ? null : Number(v.floor),
           bedType: (v.bedType || null) as BedType | null,
           extraBeds,
+          maxAdults,
+          maxKids,
           roomNumber: v.roomNumber.trim() || null,
           notes: v.notes.trim() || null,
         },
@@ -325,7 +371,7 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
     onDone?.();
   }
 
-  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "extraBeds", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "maxAdults" | "maxKids", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="field">
       <span>{label}</span>
       <input className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`} {...props} />
@@ -351,7 +397,12 @@ function RoomForm({ room, onDone }: { room: RoomWithParties | null; onDone?: () 
         {field("hotelName", "Hotel", { placeholder: "the wedding resort" })}
         {select("floor", "Floor", FLOORS)}
         {select("bedType", "Bed type", BEDS)}
-        {field("extraBeds", "Extra beds", { type: "number", inputMode: "numeric", min: 0, max: 5, step: 1 })}
+        <label className="check self-end">
+          <input type="checkbox" checked={v.extraBeds} onChange={(e) => setV((o) => ({ ...o, extraBeds: e.target.checked }))} aria-label={`Extra bed (${name})`} />
+          Extra bed
+        </label>
+        {field("maxAdults", "Max adults", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}
+        {field("maxKids", "Max kids (on top)", { type: "number", inputMode: "numeric", min: 0, max: 10, step: 1 })}
         {field("roomNumber", "Hotel's room number", { placeholder: "once the hotel assigns it" })}
       </div>
       {field("notes", "Notes")}

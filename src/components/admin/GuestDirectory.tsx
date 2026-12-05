@@ -68,7 +68,14 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
       {groups.map((g) => (
         <section key={g.key} className="card min-w-0 p-4 sm:p-5" aria-label={g.title} data-testid="directory-group" data-group={g.title}>
           <h3 className="mb-3 text-lg">
-            {g.title} <span className="text-sm text-ink-soft">({g.rows.length})</span>
+            {g.title}
+            {g.subtitle ? (
+              <span className="text-base text-ink-soft" data-testid="directory-party-count">
+                {" "}
+                · {g.subtitle}
+              </span>
+            ) : null}{" "}
+            <span className="text-sm text-ink-soft">({g.rows.length})</span>
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[44rem] text-left text-sm">
@@ -88,11 +95,16 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
               <tbody className="divide-y divide-[var(--line-soft)]">
                 {g.rows.map((r) => (
                   <tr key={r.guestId} data-testid="directory-row" data-guest-id={r.guestId} data-first-floor={r.floor === 1 ? "true" : "false"}>
-                    {view !== "party" ? <td className="py-2 pr-3">{r.partyName ?? <span className="text-ink-soft italic">—</span>}</td> : null}
+                    {view !== "party" ? (
+                      <td className="py-2 pr-3">
+                        {r.partyName ?? <span className="text-ink-soft italic">—</span>}
+                        {r.partyCount ? <span className="block text-xs text-ink-soft">{r.partyCount}</span> : null}
+                      </td>
+                    ) : null}
                     <td className="py-2 pr-3 font-medium">{r.name}</td>
                     {view === "arrival" ? <ArrivalCell row={r} text={r.arrivalShort} /> : null}
                     {view !== "room" ? (
-                      <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">{r.partyRoomsNote ?? "Not assigned"}</span>}</td>
+                      <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">Not assigned</span>}</td>
                     ) : null}
                     <td className="py-2 pr-3">{r.shared ? <span title={r.sharedWith ?? undefined}>Shared · {r.sharedWith}</span> : "No"}</td>
                     <td className="py-2 pr-3">{yesNo(r.extraBed)}</td>

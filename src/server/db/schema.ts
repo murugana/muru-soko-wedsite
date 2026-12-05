@@ -10,6 +10,7 @@ import {
   doublePrecision,
   index,
   integer,
+  type AnyPgColumn,
   pgTable,
   smallint,
   text,
@@ -62,21 +63,20 @@ export const guests = pgTable(
     invitations: text("tags").array().notNull().default([]),
     hotelName: text("hotel_name").references(() => hotels.name, { onDelete: "set null", onUpdate: "cascade" }),
     stayingOnProperty: boolean("staying_on_property").notNull().default(false),
-    roomNumber: text("room_number"),
-    roommates: text("roommates"),
+    /** The room-list room the guest sleeps in (rooms.label; drizzle/0020). Null = not roomed yet. Room number, hotel,
+     *  floor, extra beds and "sharing with" all come from the room and the other guests in it. A deferred trigger
+     *  refuses a room with more guests than its maximum occupancy (rooms.max_adults / max_kids). */
+    roomLabel: text("room_label").references((): AnyPgColumn => rooms.label, { onDelete: "set null", onUpdate: "cascade" }),
     checkIn: date("check_in", { mode: "string" }),
     checkOut: date("check_out", { mode: "string" }),
     accommodationNotes: text("accommodation_notes"),
-    /** Party (household) name, e.g. "The Sharma family". Guests with the same party name (ignoring case) share
-     *  arrival details: once any member fills them in, the whole party counts as done. */
+    /** Party (household) name, e.g. "The Sharma family". Guests with the same party name (ignoring case and extra
+     *  spaces, SQL `party_key()`) are one party. */
     partyName: text("party_name"),
-    /** Number of people in the party (the total; = partyAdults + partyKids whenever the split is known). */
-    partySize: integer("party_size"),
-    /** Adults / kids in the party (drizzle/0010). Both null = split unknown (older guests keep just partySize). The
-     *  upsert procedure keeps partySize = adults + kids (resolvePartyCounts in src/lib/party-counts.ts). */
+    /** Adults / kids the party said they are (party size = adults + kids). The same for every member: a trigger
+     *  (drizzle/0020 `sync_party_counts`) copies a change to the whole party, and a new member takes the party's. */
     partyAdults: smallint("party_adults"),
     partyKids: smallint("party_kids"),
-    extraBed: boolean("extra_bed").notNull().default(false),
     /** Arrival at Chennai (MAA), entered by the guest on /travel. */
     arrivalFlight: text("arrival_flight"),
     arrivalAt: ts("arrival_at"),
@@ -85,13 +85,19 @@ export const guests = pgTable(
      *  with a flight (setting one clears the other); no DB constraint, so code still running without this column can
      *  save flights — readers treat a flight as winning if both are ever set. */
     arrivalSelfArranged: boolean("arrival_self_arranged").notNull().default(false),
+    /** Whose answer the arrival fields hold (drizzle/0020): the guest's own id when they (or an admin for them)
+     *  answered; another member's id when it was copied from them. A trigger (`sync_party_arrival`) keeps every party
+     *  member without an answer of their own on the party's answer (a flight wins over "own way"; latest first). */
+    arrivalBy: uuid("arrival_by").references((): AnyPgColumn => guests.id, { onDelete: "set null" }),
     /** A child: rooms and parties show "2 adults, 2 kids" instead of "4 people" (src/lib/party-rooms.ts roomPeople). */
     kid: boolean("is_kid").notNull().default(false),
-    /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, rooms with another guest
-     *  ("First Last"). Rooms have the matching capabilities (rooms.floor / bed_type). */
+    /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, and the other guests (ids,
+     *  drizzle/0019) they share a room with. Rooms have the matching capabilities (rooms.floor / bed_type / max_*). */
     floorNeed: text("floor_need"),
     separateBeds: boolean("separate_beds").notNull().default(false),
-    roomsWith: text("rooms_with"),
+    /** Room need (drizzle/0020): an extra bed in their room; the room's "Extra bed" (rooms.extra_beds > 0) meets it. */
+    needsExtraBed: boolean("needs_extra_bed").notNull().default(false),
+    roomsWith: uuid("rooms_with").array().notNull().default(sql`'{}'::uuid[]`),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
@@ -103,21 +109,16 @@ export const guests = pgTable(
     uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4),
     // Login looks guests up by phone ending alone and matches last-name parts in code (drizzle/0011).
     index("guests_phone_last4_idx").on(t.phoneLast4),
+    index("guests_room_label_idx").on(t.roomLabel),
     check("guests_party_adults_check", sql`${t.partyAdults} >= 0`),
     check("guests_party_kids_check", sql`${t.partyKids} >= 0`),
   ],
 );
 
 /**
- * Rooms of a party (household): a party can have several rooms (e.g. the son's family in one, the parents in another).
- * Rooms belong to the party, not to a guest: `party_key` is the party name ignoring case and extra spaces (`partyKey()`
- * in src/lib/arrival.ts), the same key that groups guests into parties. A party without rows here falls back to its
- * members' own room fields (guests.room_number, roommates, extra_bed). Written only by the party rooms procedure
- * (POST /api/admin/parties/rooms), which replaces a party's whole list. `sort` = order shown (0-based).
-/**
  * The room list: every room the couple has booked (e.g. rooms 1–40 at the wedding resort), with what the hotel tells
  * us about it. `label` is the couple's own number for the room (1–40), not the hotel's room number (`roomNumber`,
- * null until the hotel assigns it). Party rooms point at a room by label (party_rooms.room_label).
+ * null until the hotel assigns it). Guests are placed in a room by label (guests.room_label).
  * Hand-written migration: drizzle/0013_rooms.sql (data_versions trigger included).
  */
 export const rooms = pgTable(
@@ -133,6 +134,9 @@ export const rooms = pgTable(
     /** "king" (one king bed) or "twin" (two single beds); null = not known. */
     bedType: text("bed_type", { enum: ["king", "twin"] }),
     extraBeds: smallint("extra_beds").notNull().default(0),
+    /** Maximum occupancy (drizzle/0019): adults, plus kids on top (a kid can take an adult's place). */
+    maxAdults: smallint("max_adults").notNull().default(2),
+    maxKids: smallint("max_kids").notNull().default(2),
     /** The hotel's room number, once the hotel assigns it. */
     roomNumber: text("room_number"),
     notes: text("notes"),
@@ -142,36 +146,6 @@ export const rooms = pgTable(
   (t) => [uniqueIndex("rooms_label_key").on(t.label)],
 );
 export type RoomRow = typeof rooms.$inferSelect;
-
-/**
- * Hand-written migration: drizzle/0009_party_rooms.sql (data_versions trigger included).
- */
-export const partyRooms = pgTable(
-  "party_rooms",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    partyKey: text("party_key").notNull(),
-    sort: integer("sort").notNull().default(0),
-    /** null = not assigned yet ("Room to be assigned"). */
-    roomNumber: text("room_number"),
-    /** Who's in it, free text: "Ram, Priya + 2 kids". */
-    occupants: text("occupants"),
-    /** Number of people in the room. */
-    people: integer("people"),
-    extraBed: boolean("extra_bed").notNull().default(false),
-    /** Only when different from the party's hotel (free text, display only). */
-    hotelName: text("hotel_name"),
-    checkIn: date("check_in", { mode: "string" }),
-    checkOut: date("check_out", { mode: "string" }),
-    notes: text("notes"),
-    /** The room-list room this party room is in (rooms.label); null = not assigned yet. */
-    roomLabel: text("room_label").references(() => rooms.label, { onDelete: "set null", onUpdate: "cascade" }),
-    createdAt: ts("created_at").notNull().defaultNow(),
-    updatedAt: ts("updated_at").notNull().defaultNow(),
-  },
-  (t) => [index("party_rooms_party_key_idx").on(t.partyKey, t.sort)],
-);
-export type PartyRoomRow = typeof partyRooms.$inferSelect;
 
 export const events = pgTable(
   "events",

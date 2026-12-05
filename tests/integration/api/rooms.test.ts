@@ -1,19 +1,16 @@
 /**
- * Room list (POST/GET /api/admin/rooms) and assigning party rooms to it (party rooms procedure, `room`): auth, dry
- * run, add / update / unchanged / remove, all-or-nothing validation, labels matched ignoring case and spaces, shared
- * rooms, warnings, and the cached reads guests and admins use.
+ * Room list (POST/GET /api/admin/rooms) and putting guests in its rooms (guest upsert, `room`): auth, dry run,
+ * add / update / unchanged / remove, all-or-nothing validation, labels matched ignoring case and spaces, room needs,
+ * extra beds and maximum occupancy.
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { getDb, resetDbForTests } from "@/server/db";
 import { clearDataCache, readVersions } from "@/server/cache";
-import { getPartyRooms, getRoomShares, listRoomLinks } from "@/server/party-rooms";
 import { listRooms } from "@/server/rooms";
 import { GET as getRoomList, POST as postRooms } from "@/app/api/admin/rooms/route";
-import { POST as postPartyRooms } from "@/app/api/admin/parties/rooms/route";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
-import { effectiveRoom } from "@/lib/rooms";
-import type { PartyRoomsResponse, RoomsResponse, RoomWithParties } from "@/lib/types";
+import type { GuestUpsertResponse, RoomsResponse, RoomWithGuests } from "@/lib/types";
 import { loginAs, req } from "./_helpers";
 
 const forty = () =>
@@ -23,7 +20,8 @@ describe("room list", () => {
   let admin: string;
   let guest: string;
   const rooms = (body: unknown, cookie = admin) => postRooms(req("POST", "/api/admin/rooms", { body, cookie }));
-  const partyRooms = (body: unknown) => postPartyRooms(req("POST", "/api/admin/parties/rooms", { body, cookie: admin }));
+  const place = (guests: unknown[]) => upsert(req("POST", "/x", { cookie: admin, body: { guests } }));
+  const plan = async () => ((await (await getRoomList(req("GET", "/x", { cookie: admin }))).json()) as { rooms: RoomWithGuests[] }).rooms;
 
   beforeAll(async () => {
     await resetDbForTests();
@@ -35,7 +33,7 @@ describe("room list", () => {
         cookie: admin,
         body: {
           guests: [
-            { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", partyName: "Ram's family", partySize: 6 },
+            { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", partyName: "Ram's family", partyAdults: 6 },
             { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", partyName: "The Iyers" },
           ],
         },
@@ -45,7 +43,7 @@ describe("room list", () => {
   });
   beforeEach(async () => {
     const db = await getDb();
-    await db.execute(sql`delete from party_rooms`);
+    await db.execute(sql`update guests set room_label = null`);
     await db.execute(sql`delete from rooms`);
     clearDataCache();
   });
@@ -69,7 +67,7 @@ describe("room list", () => {
     expect(list.map((r) => r.label)).toEqual(Array.from({ length: 40 }, (_, i) => String(i + 1)));
     expect(list.filter((r) => r.floor === 0)).toHaveLength(20);
     expect(list.filter((r) => r.floor === 1)).toHaveLength(20);
-    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, roomNumber: null, notes: null });
+    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null });
 
     const again = (await (await rooms({ rooms: forty() })).json()) as RoomsResponse;
     expect(again.summary.unchanged).toBe(40);
@@ -90,75 +88,82 @@ describe("room list", () => {
     expect((await rooms({})).status).toBe(400);
   });
 
-  it("assigns party rooms by label; unknown label is an error; extra-bed warning; shared room; guests see the room's details", async () => {
+  it("puts guests in rooms via the upsert (`room`, label ignoring case/spaces); unknown room is an error; GET shows each room's guests", async () => {
     await rooms({ rooms: [...forty().slice(0, 6), { label: "7", floor: 1, bedType: "king", extraBeds: 0, roomNumber: "114" }] });
-    const unknown = (await (await partyRooms({ parties: [{ partyName: "Ram's family", rooms: [{ room: "99" }] }] })).json()) as PartyRoomsResponse;
-    expect(unknown.results[0].errors).toEqual({ "rooms.0.room": expect.stringMatching(/no room "99"/) });
+    const unknown = (await (await place([{ firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "99" }])).json()) as GuestUpsertResponse;
+    expect(unknown.results[0].errors).toEqual({ room: 'There is no room "99" on the room list' });
 
-    const res = await partyRooms({
-      parties: [
-        { partyName: "Ram's family", rooms: [{ occupants: "Ram, Divya, 2 kids", people: 4, extraBed: true, room: " 7" }, { occupants: "Parents", people: 2 }] },
-        { partyName: "The Iyers", rooms: [{ occupants: "Asha", people: 1, room: "7" }] },
-      ],
-    });
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as PartyRoomsResponse;
-    expect(data.results[0].rooms[0].to?.room).toBe("7");
-    expect(data.results[0].warnings).toMatchObject({ "rooms.0.room": expect.stringMatching(/also assigned to Asha \(The Iyers\)/), "rooms.0.extraBed": expect.stringMatching(/room 7 has none/) });
+    const res = await place([
+      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: " 7", needsExtraBed: true },
+      { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "7" },
+    ]);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const data = (await res.json()) as GuestUpsertResponse;
+    expect(data.results[0].changes?.room).toEqual({ from: null, to: "7" });
+    expect(data.results[0].warnings?.room).toMatch(/No extra bed — Ram Jay needs one/);
 
-    // Guest view: the room-list room's hotel number and floor; shares link through the label.
-    const [first] = await getPartyRooms("Ram's family");
-    const seen = effectiveRoom(first, Object.fromEntries((await listRooms()).map((r) => [r.label, r])));
-    expect(seen).toMatchObject({ roomNumber: "114", listed: { floor: 1, extraBeds: 0 } });
-    expect((await getRoomShares("Ram's family"))[0]).toEqual([expect.objectContaining({ partyName: "The Iyers", occupants: "Asha" })]);
-
-    // Admin GET: each room with its party rooms.
-    const list = ((await (await getRoomList(req("GET", "/x", { cookie: admin }))).json()) as { rooms: RoomWithParties[] }).rooms;
+    const list = await plan();
     const seven = list.find((r) => r.label === "7")!;
-    expect(seven.entries.map((e) => e.partyName).sort()).toEqual(["Ram's family", "The Iyers"]);
-    expect(seven.people).toBe(5);
-    expect(list.find((r) => r.label === "1")!.entries).toEqual([]);
-    expect((await listRoomLinks()).list.find((l) => l.room === "7")?.roomNumber).toBe("114");
+    expect(seven.guests.map((g) => g.name)).toEqual(["Ram Jay", "Asha Iyer"]);
+    expect(seven).toMatchObject({ adults: 2, kids: 0, unmet: ["No extra bed — Ram Jay needs one"] });
+    expect(list.find((r) => r.label === "1")!.guests).toEqual([]);
+
+    // An extra bed clears the flag.
+    await rooms({ rooms: [{ label: "7", floor: 1, bedType: "king", extraBeds: 1, roomNumber: "114" }] });
+    expect((await plan()).find((r) => r.label === "7")!.unmet).toEqual([]);
   });
 
-  it("removing a room unassigns its party rooms (with a warning)", async () => {
+  it("removing a room makes its guests not roomed (with a warning)", async () => {
     await rooms({ rooms: forty().slice(0, 3) });
-    await partyRooms({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", room: "3" }] }] });
+    expect((await place([{ firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "3" }])).status).toBe(200);
     const dry = (await (await rooms({ remove: ["3"], dryRun: true })).json()) as RoomsResponse;
-    expect(dry.results[0]).toMatchObject({ action: "remove", warnings: { label: expect.stringMatching(/the iyers/) } });
+    expect(dry.results[0]).toMatchObject({ action: "remove", warnings: { label: "Asha Iyer is in it: they become not roomed" } });
     expect((await rooms({ remove: ["3", "nope"] })).status).toBe(400);
     expect((await listRooms()).map((r) => r.label)).toContain("3");
 
     expect((await rooms({ remove: ["3"] })).status).toBe(200);
     expect((await listRooms()).map((r) => r.label)).toEqual(["1", "2"]);
-    expect((await getPartyRooms("The Iyers"))[0]).toMatchObject({ occupants: "Asha", room: null });
+    const db = await getDb();
+    const rows = await db.execute(sql`select room_label from guests where last_name = 'Iyer'`);
+    expect((rows as unknown as { rows: { room_label: string | null }[] }).rows[0].room_label).toBeNull();
   });
 
-  it("guests' room needs: a picked room that doesn't fit warns; the room list shows needs and flags; rooms-with joins rooms", async () => {
+  it("room needs: a room that doesn't fit warns; the room list shows needs; rooms-with apart is flagged", async () => {
     await rooms({ rooms: [{ label: "1", floor: 0, bedType: "king" }, { label: "2", floor: 1, bedType: "twin" }] });
-    const needs = await upsert(
-      req("POST", "/x", {
-        cookie: admin,
-        body: { guests: [{ firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", floorNeed: "first", separateBeds: true, roomsWith: "Ram Jay" }] },
-      }),
-    );
-    expect(needs.status, await needs.clone().text()).toBe(200);
+    const bad = (await (
+      await place([{ firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", floorNeed: "first", separateBeds: true, roomsWith: "Ram Jay", room: "1" }])
+    ).json()) as GuestUpsertResponse;
+    expect(bad.results[0].warnings?.room).toBe("On the ground floor — Asha Iyer needs the first floor; King bed — Asha Iyer needs separate beds");
+    const good = (await (await place([{ firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "2" }])).json()) as GuestUpsertResponse;
+    expect(good.results[0].warnings?.room).toBeUndefined();
 
-    const bad = (await (await partyRooms({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", room: "1" }] }] })).json()) as PartyRoomsResponse;
-    expect(bad.results[0].warnings).toEqual({
-      "rooms.0.needs": "Room 1: On the ground floor — Asha Iyer needs the first floor; King bed — Asha Iyer needs separate beds.",
-    });
-    const good = (await (await partyRooms({ parties: [{ partyName: "The Iyers", rooms: [{ occupants: "Asha", room: "2" }] }] })).json()) as PartyRoomsResponse;
-    expect(good.results[0].warnings).toBeUndefined();
+    const two = (await plan()).find((r) => r.label === "2")!;
+    expect(two.guests.map((g) => [g.name, g.needs])).toEqual([["Asha Iyer", "first floor (one flight up), separate beds; rooms with Ram Jay"]]);
+    expect(two.apart).toEqual(["Asha Iyer rooms with Ram Jay, who is not roomed yet"]);
+  });
 
-    // Ram's family has one room with no room picked: rooms-with puts it in Asha's room.
-    await partyRooms({ parties: [{ partyName: "Ram's family", rooms: [{ occupants: "Ram" }] }] });
-    const list = ((await (await getRoomList(req("GET", "/x", { cookie: admin }))).json()) as { rooms: RoomWithParties[] }).rooms;
-    const two = list.find((r) => r.label === "2")!;
-    expect(two.entries.map((e) => [e.partyName, e.needs, e.unmet])).toEqual([
-      ["Ram's family", [], []],
-      ["The Iyers", ["Asha Iyer: first floor (one flight up), separate beds; rooms with Ram Jay"], []],
+  it("maximum occupancy: defaults to 2 adults + 2 kids, editable; a full room is an error; can't shrink below its guests", async () => {
+    await rooms({ rooms: [{ label: "1", maxAdults: 1, maxKids: 0 }, { label: "2", maxAdults: 3, maxKids: 0 }, { label: "3" }] });
+    expect((await listRooms()).map((r) => [r.label, r.maxAdults, r.maxKids])).toEqual([
+      ["1", 1, 0],
+      ["2", 3, 0],
+      ["3", 2, 2],
     ]);
-    expect((await getRoomShares("Ram's family"))[0]).toEqual([expect.objectContaining({ partyName: "The Iyers" })]);
+    expect((await rooms({ rooms: [{ label: "4", maxAdults: 0 }] })).status).toBe(400);
+
+    const full = await place([
+      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "1" },
+      { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "1" },
+    ]);
+    expect(full.status).toBe(400);
+    const data = (await full.json()) as GuestUpsertResponse;
+    expect(data.results.some((r) => /Room 1 is full: 2 adults/.test(String(r.errors?.room)))).toBe(true);
+
+    expect((await place([
+      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "2" },
+      { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "2" },
+    ])).status).toBe(200);
+    const shrink = (await (await rooms({ rooms: [{ label: "2", maxAdults: 1, maxKids: 0 }] })).json()) as RoomsResponse;
+    expect(shrink.results[0].errors?.maxAdults).toMatch(/Room 2 has more guests than that/);
   });
 });

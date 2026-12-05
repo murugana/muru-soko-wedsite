@@ -35,9 +35,10 @@ export const SELF_DONE_MS = 6000;
 const STRIP = "notice-banner anim-fade mx-4 mt-4 px-5 py-5 sm:mx-6 sm:mt-6 sm:px-7 sm:py-6 md:mx-auto md:max-w-3xl";
 
 /**
- * Important banner at the very top of the home page, shown while nobody in the guest's party has added arrival details: links to the /travel form,
- * or "We'll get there ourselves" saves `{ selfArranged: true }` at once (PUT /api/me/arrival), shows a brief
- * confirmation and then disappears. The server stops rendering it once the party is done.
+ * Important banner at the very top of the home page, shown while the guest has no arrival answer: links to the /travel
+ * form, or "We'll get there ourselves" saves `{ selfArranged: true, applyTo: "unanswered" }` at once (the guest and
+ * every party member without an answer yet; PUT /api/me/arrival), shows a brief confirmation and then disappears. The
+ * server stops rendering it once the guest has an answer.
  */
 export function ArrivalBanner({ copy }: { copy: ArrivalBannerCopy }) {
   const [state, setState] = useState<"idle" | "saving" | "done" | "gone" | "error">("idle");
@@ -55,7 +56,7 @@ export function ArrivalBanner({ copy }: { copy: ArrivalBannerCopy }) {
       const res = await fetch("/api/me/arrival", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selfArranged: true }),
+        body: JSON.stringify({ selfArranged: true, applyTo: "unanswered" }),
       });
       setState(res.ok ? "done" : "error");
     } catch {

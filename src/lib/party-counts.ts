@@ -1,35 +1,35 @@
 /**
- * Adults / kids in a party, next to the party total (`partySize`). Shared by the upsert procedure (server), the admin
- * guest form and the displays (guest /accommodation, admin Guests list and By party cards).
+ * Adults / kids in a party (the party's size is adults + kids; it isn't stored). Shared by the upsert procedure
+ * (server), the admin guest form and grid, and the displays (guest /accommodation, admin Guests list, Directory).
  *
  * Rules (resolvePartyCounts — the ONE place they live):
- * - `partyAdults` / `partyKids` are whole numbers 0–50 (DB: nullable smallint, CHECK >= 0, drizzle/0010). Both null =
- *   the split is unknown (guests saved before the split existed keep just `partySize`).
- * - Giving adults and/or kids sets the split and `partySize` = adults + kids (1–50). A side that is omitted keeps its
- *   stored value; when it has none: kids default to 0 ("2 adults" = a party of 2), while adults can't be guessed —
- *   kids alone on a guest whose adults are unknown is an error on `partyAdults`. `null` on one side while the other is
- *   a number = 0.
- * - `partySize` sent together with adults/kids must equal their sum, else an error on `partySize` (PARTY_SIZE_MISMATCH).
- * - `partySize` alone (legacy callers): sets the total; the stored split is kept when it still adds up to it and is
- *   cleared (both null) otherwise. `partySize: null` clears the total and the split.
- * - `null` for adults and kids (or `null` for one with the other omitted) clears the split; `partySize` is then
- *   unchanged unless it is given too.
+ * - `partyAdults` / `partyKids` are whole numbers 0–50 (DB: nullable smallint, CHECK >= 0). Both null = not entered.
+ * - They are a party fact: every member of a party holds the same counts (the DB trigger `guests_party_sync` copies a
+ *   change to the whole party, and a guest joining a party takes its counts).
+ * - Giving adults and/or kids sets both (adults + kids = 1–50). A side that is omitted keeps its stored value; when it
+ *   has none: kids default to 0 ("2 adults" = a party of 2), while adults can't be guessed — kids alone on a guest
+ *   whose adults are unknown is an error on `partyAdults`. `null` on one side while the other is a number = 0.
+ * - `null` for both (or `null` for one with the other omitted) clears them.
  */
 import uiJson from "../../content/ui.json";
 
 export const MAX_PARTY_PEOPLE = 50;
-export const PARTY_SIZE_MISMATCH = "Party size must equal adults + kids";
 
 export interface PartyCounts {
-  partySize: number | null;
   partyAdults: number | null;
   partyKids: number | null;
 }
 
-/** The three parameters as the upsert procedure receives them: omitted = unchanged, null = clear. */
+/** The two parameters as the upsert procedure receives them: omitted = unchanged, null = clear. */
 export type PartyCountsInput = { [K in keyof PartyCounts]?: PartyCounts[K] };
 
-export const PARTY_COUNT_FIELDS = ["partySize", "partyAdults", "partyKids"] as const;
+export const PARTY_COUNT_FIELDS = ["partyAdults", "partyKids"] as const;
+
+/** The party's size: adults + kids; null when not entered. */
+export function partySizeOf(c: PartyCounts): number | null {
+  if (c.partyAdults == null && c.partyKids == null) return null;
+  return (c.partyAdults ?? 0) + (c.partyKids ?? 0) || null;
+}
 
 /**
  * The party-count parameters + what is stored → the resulting values, or per-field errors. Nothing given → `{}`
@@ -41,23 +41,12 @@ export function resolvePartyCounts(
 ): { set: Partial<PartyCounts> } | { errors: Record<string, string> } {
   const hasAdults = item.partyAdults !== undefined;
   const hasKids = item.partyKids !== undefined;
-  const hasSize = item.partySize !== undefined;
-  const stored = { size: existing?.partySize ?? null, adults: existing?.partyAdults ?? null, kids: existing?.partyKids ?? null };
-
-  if (!hasAdults && !hasKids) {
-    if (!hasSize) return { set: {} };
-    const size = item.partySize ?? null;
-    const hasSplit = stored.adults !== null || stored.kids !== null;
-    const keep = hasSplit && size !== null && (stored.adults ?? 0) + (stored.kids ?? 0) === size;
-    return { set: keep ? { partySize: size } : { partySize: size, partyAdults: null, partyKids: null } };
-  }
+  if (!hasAdults && !hasKids) return { set: {} };
+  const stored = { adults: existing?.partyAdults ?? null, kids: existing?.partyKids ?? null };
 
   const adultsNum = typeof item.partyAdults === "number";
   const kidsNum = typeof item.partyKids === "number";
-  if (!adultsNum && !kidsNum) {
-    // Clearing the split; the total stays unless it is given too.
-    return { set: { partyAdults: null, partyKids: null, partySize: hasSize ? (item.partySize ?? null) : stored.size } };
-  }
+  if (!adultsNum && !kidsNum) return { set: { partyAdults: null, partyKids: null } };
 
   let adults: number;
   if (adultsNum) adults = item.partyAdults!;
@@ -70,8 +59,7 @@ export function resolvePartyCounts(
   const field = adultsNum ? "partyAdults" : "partyKids";
   if (total < 1) return { errors: { [field]: "A party needs at least 1 person (adults + kids)" } };
   if (total > MAX_PARTY_PEOPLE) return { errors: { [field]: `Adults + kids must be at most ${MAX_PARTY_PEOPLE}` } };
-  if (hasSize && item.partySize !== total) return { errors: { partySize: PARTY_SIZE_MISMATCH } };
-  return { set: { partyAdults: adults, partyKids: kids, partySize: total } };
+  return { set: { partyAdults: adults, partyKids: kids } };
 }
 
 /** Copy for the adults / kids line (content/ui.json → accommodation). `{n}` = the number. */

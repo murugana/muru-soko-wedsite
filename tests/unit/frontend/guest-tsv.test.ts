@@ -36,12 +36,12 @@ describe("splitTsv", () => {
 describe("parseGuestTsv", () => {
   it("maps headers case-insensitively to the parameters and converts values", () => {
     const text = rows(
-      ["FirstName", "last name", "PHONE", "invitations", "hotelName", "stayingOnProperty", "extra_bed", "partySize", "role", "roomNumber"],
+      ["FirstName", "last name", "PHONE", "invitations", "hotelName", "stayingOnProperty", "needs_extra_bed", "partyAdults", "role", "room"],
       ["Asha", "Raman", "+91 98400 12345", "mehendi; Marriage, all", "Fortune Beach Resort, ECR Chennai", "Yes", "no", "3", "Admin", "12"],
     );
     const r = parseGuestTsv(text);
     expect(r.error).toBeNull();
-    expect(r.fields).toEqual(["firstName", "lastName", "phone", "invitations", "hotelName", "stayingOnProperty", "extraBed", "partySize", "role", "roomNumber"]);
+    expect(r.fields).toEqual(["firstName", "lastName", "phone", "invitations", "hotelName", "stayingOnProperty", "needsExtraBed", "partyAdults", "role", "room"]);
     expect(r.guests).toEqual([
       {
         firstName: "Asha",
@@ -50,24 +50,24 @@ describe("parseGuestTsv", () => {
         invitations: ["mehendi", "marriage", "all"],
         hotelName: "Fortune Beach Resort, ECR Chennai",
         stayingOnProperty: true,
-        extraBed: false,
-        partySize: 3,
+        needsExtraBed: false,
+        partyAdults: 3,
         role: "admin",
-        roomNumber: "12",
+        room: "12",
       },
     ]);
   });
 
   it("empty cell = leave unchanged (omitted); '-' = clear (null)", () => {
-    const r = parseGuestTsv(rows(["lastName", "phone", "roomNumber", "invitations", "extraBed", "notes"], ["Raman", "2345", "", "-", "-", " "]));
-    expect(r.guests).toEqual([{ lastName: "Raman", phone: "2345", invitations: null, extraBed: null }]);
+    const r = parseGuestTsv(rows(["lastName", "phone", "room", "invitations", "needsExtraBed", "notes"], ["Raman", "2345", "", "-", "-", " "]));
+    expect(r.guests).toEqual([{ lastName: "Raman", phone: "2345", invitations: null, needsExtraBed: null }]);
   });
 
   it("booleans: yes/no/true/false/y/n/1/0; anything else is passed through for the server to reject", () => {
-    const r = parseGuestTsv(rows(["lastName", "phone", "stayingOnProperty", "extraBed", "partySize"], ["A", "1111", "TRUE", "0", "two"], ["B", "2222", "n", "maybe", "2.5"]));
+    const r = parseGuestTsv(rows(["lastName", "phone", "stayingOnProperty", "needsExtraBed", "partyKids"], ["A", "1111", "TRUE", "0", "two"], ["B", "2222", "n", "maybe", "2.5"]));
     expect(r.guests).toEqual([
-      { lastName: "A", phone: "1111", stayingOnProperty: true, extraBed: false, partySize: "two" },
-      { lastName: "B", phone: "2222", stayingOnProperty: false, extraBed: "maybe", partySize: "2.5" },
+      { lastName: "A", phone: "1111", stayingOnProperty: true, needsExtraBed: false, partyKids: "two" },
+      { lastName: "B", phone: "2222", stayingOnProperty: false, needsExtraBed: "maybe", partyKids: "2.5" },
     ]);
   });
 

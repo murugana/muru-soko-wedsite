@@ -88,12 +88,11 @@ export interface Accommodation {
   hotel?: Hotel | null;
   /** True if staying at the wedding resort itself. */
   stayingOnProperty: boolean;
-  roomNumber: string | null;
-  roommates: string | null;
+  /** The room-list room the guest sleeps in (`Room.label`, e.g. "7"); null = not roomed yet. The room number, hotel,
+   *  floor, extra beds and who they share with all come from that room (src/lib/party-stay.ts, src/lib/room-plan.ts). */
+  room: string | null;
   checkIn: string | null; // YYYY-MM-DD
   checkOut: string | null; // YYYY-MM-DD
-  /** An extra bed has been arranged in the room. */
-  extraBed: boolean;
   notes: string | null;
 }
 
@@ -109,18 +108,20 @@ export interface Arrival {
 /**
  * Body of PUT /api/me/arrival — one of:
  * - `{ flightNumber, arrivalAt }` saves a flight (and clears "making our own way");
- * - `{ flightNumber: null, arrivalAt: null }` clears the guest's own arrival details (flight and "own way");
+ * - `{ flightNumber: null, arrivalAt: null }` clears the arrival details (flight and "own way");
  * - `{ selfArranged: true }` = "We'll get there ourselves" (clears any flight); `{ selfArranged: false }` undoes it.
+ * `applyTo`: who it is for — guest ids in the guest's party (from `members`), or "unanswered" = the guest plus every
+ * member without an answer yet; omitted = just the guest.
  */
-export type ArrivalInput =
+export type ArrivalInput = (
   | { flightNumber: string | null; arrivalAt: string | null; selfArranged?: undefined }
-  | { selfArranged: boolean; flightNumber?: null; arrivalAt?: null };
+  | { selfArranged: boolean; flightNumber?: null; arrivalAt?: null }
+) & { applyTo?: string[] | "unanswered" };
 
 /**
- * Arrival status of the guest's party (guests sharing a party name, ignoring case and extra spaces). The party
- * counts as done once any member has entered flight details OR said they'll make their own way; `filledBy` is that
- * member (the guest themself when they did it; otherwise a member with a flight wins over one who's making their own
- * way). A guest without a party name is a party of one.
+ * A guest's arrival status. Answers are per person; a party member can give one for others (they choose who it's
+ * for). `filled` = the guest has an answer; `filledBy` = who gave it (the guest themself, or another member) with the
+ * guest's answer.
  */
 export interface PartyArrival {
   partyName: string | null;
@@ -129,20 +130,37 @@ export interface PartyArrival {
     guestId: string;
     firstName: string;
     lastName: string;
-    /** Their flight, or null when they're making their own way (`selfArranged`). */
+    /** The flight, or null when making their own way (`selfArranged`). */
     arrival: Arrival | null;
     selfArranged: boolean;
-    /** When they last saved their answer (UTC ISO), if known — the "added by …, <when>" line on /travel. */
+    /** When the answer was last saved (UTC ISO), if known — the "added by …, <when>" line on /travel. */
     updatedAt?: string | null;
   } | null;
 }
 
+/** A member of the guest's party on /travel ("Who is this for?"), with their arrival answer. */
+export interface ArrivalMember {
+  guestId: string;
+  firstName: string;
+  lastName: string;
+  /** The logged-in guest. */
+  you: boolean;
+  kid: boolean;
+  arrival: Arrival | null;
+  selfArranged: boolean;
+  /** Who gave their answer when it wasn't them: "you" (the logged-in guest) or a name; null = their own / none. */
+  by: string | null;
+}
+
 /** GET / PUT /api/me/arrival response. */
 export interface ArrivalResponse {
+  /** The guest's arrival answer (whoever gave it — see `party.filledBy`). */
   arrival: Arrival | null;
-  /** The guest said they'll make their own way to the venue. */
+  /** The guest is making their own way to the venue. */
   selfArranged: boolean;
   party: PartyArrival;
+  /** The guest first, then the rest of their party by name. */
+  members: ArrivalMember[];
 }
 
 /** What the logged-in user sees about themselves (GET /api/me). Never includes the full phone number. */
@@ -155,13 +173,13 @@ export interface GuestProfile {
   invitations: string[];
   /** Party (household) name, e.g. "The Sharma family"; the same for everyone in the party. */
   partyName: string | null;
-  /** Number of people in the party (the total; = partyAdults + partyKids when the split is known). */
+  /** Number of people in the party: partyAdults + partyKids (worked out, not stored); null when not entered. */
   partySize: number | null;
-  /** Adults / kids in the party; both null = split unknown (src/lib/party-counts.ts). */
+  /** Adults / kids the party said they are — the same for every member; both null = not entered. */
   partyAdults: number | null;
   partyKids: number | null;
   accommodation: Accommodation;
-  /** The guest's own arrival details (the party may already be covered by another member — see PartyArrival). */
+  /** The guest's arrival details (they, or a party member for them, entered a flight). */
   arrival: Arrival | null;
   /** The guest said they'll make their own way to the venue ("We'll get there ourselves"); no flight needed. */
   arrivalSelfArranged: boolean;
@@ -181,14 +199,18 @@ export interface GuestRoomNeeds {
   floorNeed?: FloorNeed | null;
   /** Separate (twin) beds, not one king bed. */
   separateBeds?: boolean;
-  /** Another guest ("First Last") this guest rooms with: their rooms are the same room. */
-  roomsWith?: string | null;
+  /** An extra bed in their room (met by a room whose "Extra bed" is ticked). */
+  needsExtraBed?: boolean;
+  /** Other guests (ids) this guest shares a room with: their rooms are one room (any number of guests). */
+  roomsWith?: string[];
 }
 
 /** Admin view of a guest (includes phone). */
 export interface GuestRecord extends GuestProfile, GuestRoomNeeds {
   /** Null for a guest who won't log in (no login key; e.g. a child). */
   phone: string | null;
+  /** Who gave the guest's arrival answer: their own id, or a party member's who answered for them; null = none. */
+  arrivalBy?: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   pushSubscriptions: number;
@@ -203,13 +225,14 @@ export type GuestInput = {
   /** Invitation keys (legacy alias accepted by the API: `tags`). */
   invitations?: string[];
   partyName?: string | null;
-  partySize?: number | null;
   partyAdults?: number | null;
   partyKids?: number | null;
   kid?: boolean;
   floorNeed?: FloorNeed | null;
   separateBeds?: boolean;
-  roomsWith?: string | null;
+  needsExtraBed?: boolean;
+  /** Guest ids. */
+  roomsWith?: string[];
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -225,22 +248,20 @@ export const GUEST_UPSERT_FIELDS = [
   "invitations",
   "hotelName",
   "stayingOnProperty",
-  "roomNumber",
-  "roommates",
+  "room",
   "checkIn",
   "checkOut",
   "notes",
   "partyName",
-  "partySize",
   "partyAdults",
   "partyKids",
-  "extraBed",
   "arrivalFlight",
   "arrivalAt",
   "arrivalSelfArranged",
   "kid",
   "floorNeed",
   "separateBeds",
+  "needsExtraBed",
   "roomsWith",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
@@ -268,8 +289,9 @@ export interface GuestUpsertInput {
   tags?: string[] | null;
   hotelName?: string | null;
   stayingOnProperty?: boolean | null;
-  roomNumber?: string | null;
-  roommates?: string | null;
+  /** The room-list room the guest sleeps in (its label, e.g. "7"); null = take them out of their room. The room must
+   *  be on the room list and have space (maximum occupancy, counting everyone in it after the whole request). */
+  room?: string | null;
   /** YYYY-MM-DD */
   checkIn?: string | null;
   /** YYYY-MM-DD */
@@ -277,14 +299,10 @@ export interface GuestUpsertInput {
   /** Accommodation notes shown to the guest. */
   notes?: string | null;
   partyName?: string | null;
-  /** Number of people in the party (1–50). Alone it keeps the stored adults/kids only while they still add up to it
-   *  (else they are cleared); with partyAdults/partyKids it must equal their sum. */
-  partySize?: number | null;
-  /** Adults in the party (0–50). With partyKids sets partySize = adults + kids (partyKids defaults to 0). */
+  /** Adults in the party (0–50; kids default to 0). A party fact: saved on every member of the party. */
   partyAdults?: number | null;
-  /** Kids in the party (0–50). Needs partyAdults (given now or already stored). */
+  /** Kids in the party (0–50). Needs partyAdults (given now or already stored). Saved on every member. */
   partyKids?: number | null;
-  extraBed?: boolean | null;
   /** Arrival flight into Chennai, e.g. "EK 544" (normalised: upper case, single spaces). Needs `arrivalAt` (given
    *  now or already stored). Setting a flight clears `arrivalSelfArranged`; null clears the flight and its time. */
   arrivalFlight?: string | null;
@@ -293,14 +311,22 @@ export interface GuestUpsertInput {
   arrivalAt?: string | null;
   /** "We'll get there ourselves": true clears any flight; false / null unsets it. */
   arrivalSelfArranged?: boolean | null;
+  /** Also give this guest's arrival answer (as set by this row) to these party members (guest ids or full names); it
+   *  is recorded as given by this guest. */
+  arrivalAlsoFor?: string[];
   /** A child (rooms and parties count them as kids); null = no. */
   kid?: boolean | null;
   /** Room need: "ground" (no stairs) or "first" (one flight up); null = any floor. */
   floorNeed?: FloorNeed | null;
   /** Room need: separate (twin) beds; null = no. */
   separateBeds?: boolean | null;
-  /** Rooms with another guest, by full name ("Madhuri Popuri"; must match exactly one other guest); null = clear. */
-  roomsWith?: string | null;
+  /** Room need: an extra bed in their room; null = no. */
+  needsExtraBed?: boolean | null;
+  /**
+   * Other guests this guest shares a room with: each a guest id or a full name ("Madhuri Popuri", exactly one guest
+   * on the list or in the same request). A comma-separated string is accepted too. [] / null = none.
+   */
+  roomsWith?: string[] | string | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
@@ -320,6 +346,10 @@ export interface GuestUpsertResult {
   /** The party the guest is in after the change (spelling of an existing party wins), whether it already exists
    *  ("new" = no other guest has this party name — check for typos) and how many other guests are in it. */
   party?: { name: string; status: "existing" | "new"; members: number };
+  /** Other guests this row also changes: party members who take the party's adults / kids or arrival answer. */
+  alsoUpdates?: { guestId: string; name: string; fields: GuestUpsertField[] }[];
+  /** Informational notes by field, never an error (e.g. a room need the chosen room doesn't meet). */
+  warnings?: Record<string, string>;
   /** Problems by field ("_" = the row as a whole). */
   errors?: Record<string, string>;
 }
@@ -330,119 +360,6 @@ export interface GuestUpsertResponse {
   summary: { created: number; updated: number; unchanged: number; errors: number };
   /** Set when nothing was saved because a row has errors (HTTP 400). */
   error?: string;
-}
-
-/**
- * One room of a party (table `party_rooms`). A party (guests sharing a party name, ignoring case / extra spaces) can
- * have several rooms; with none, guests see their own room fields (`Accommodation`) as before.
- */
-export interface PartyRoom {
-  /** null = not assigned yet ("Room to be assigned"). */
-  roomNumber: string | null;
-  /** Who's in it, free text: "Ram, Priya + 2 kids", "Parents: Raghavan & Lakshmi". */
-  occupants: string | null;
-  /** Number of people in the room. */
-  people: number | null;
-  extraBed: boolean;
-  /** Only when different from the party's hotel. */
-  hotelName: string | null;
-  /** YYYY-MM-DD, only when different from the party's dates. */
-  checkIn: string | null;
-  checkOut: string | null;
-  notes: string | null;
-  /**
-   * The room-list room (`Room.label`, e.g. "7") this party room is in; null = not assigned yet. When set, guests see
-   * that room's hotel number, floor and extra beds instead of `roomNumber` / `extraBed` / `hotelName`.
-   */
-  room: string | null;
-}
-
-/** The fields of a room, in the order of the procedure / admin editor. */
-export const PARTY_ROOM_FIELDS = ["roomNumber", "occupants", "people", "extraBed", "hotelName", "checkIn", "checkOut", "notes", "room"] as const;
-export type PartyRoomField = (typeof PARTY_ROOM_FIELDS)[number];
-
-/** One room in POST /api/admin/parties/rooms: omitted fields are empty (`extraBed` false) — the list is replaced. */
-export type PartyRoomInput = { [K in PartyRoomField]?: PartyRoom[K] | null };
-
-/** One party in POST /api/admin/parties/rooms: `rooms` is the party's complete new list (`[]` removes every room). */
-export interface PartyRoomsInput {
-  /** An existing party's name (any capitalisation / spacing). */
-  partyName: string;
-  rooms: PartyRoomInput[];
-}
-
-/** What happens to one room position (room 1, room 2, …) of a party. */
-export interface PartyRoomChange {
-  /** 0-based position in the party's list. */
-  index: number;
-  action: "add" | "update" | "remove" | "unchanged";
-  from: PartyRoom | null;
-  to: PartyRoom | null;
-  /** Fields that change (update only). */
-  changes?: Partial<Record<PartyRoomField, { from: unknown; to: unknown }>>;
-}
-
-export interface PartyRoomsResult {
-  /** Position in the request's `parties` array. */
-  index: number;
-  action: "update" | "unchanged" | "error";
-  /** The party as found: its spelling (most common among members), key and members on the guest list. */
-  party: { name: string; key: string; members: { id: string; firstName: string; lastName: string }[] } | null;
-  rooms: PartyRoomChange[];
-  /** Problems by field ("partyName", "rooms.1.people", "_" = the row). */
-  errors?: Record<string, string>;
-  /**
-   * Informational notes, never an error: "rooms.<i>.roomNumber" when that room number is also used by another party
-   * at the same hotel (both parties will be shown as sharing the room).
-   */
-  warnings?: Record<string, string>;
-}
-
-export interface PartyRoomsResponse {
-  dryRun: boolean;
-  results: PartyRoomsResult[];
-  summary: { updated: number; unchanged: number; errors: number; roomsAdded: number; roomsUpdated: number; roomsRemoved: number };
-  /** Set when nothing was saved because a party has errors (HTTP 400). */
-  error?: string;
-}
-
-/**
- * Another party's room entry in the same room as one of this party's rooms: same room number (ignoring case and
- * spaces) at the same hotel. Guests are shown only `occupants` + `partyName` of these.
- */
-export interface RoomShare {
-  partyKey: string;
-  /** The other party's name as spelled by most of its members. */
-  partyName: string;
-  /** Position of the entry in the other party's room list. */
-  roomIndex: number;
-  occupants: string | null;
-  people: number | null;
-}
-
-/** One party's entry in a Room list line, with what its guests need and what the assigned room doesn't meet. */
-export interface RoomListEntryParty extends RoomShare {
-  extraBed: boolean;
-  /** Its guests' needs, one line each ("Sahana Naresh: first floor (one flight up), separate beds"). */
-  needs?: string[];
-  /** Needs the assigned room-list room doesn't meet ("On floor 2 — Sahana Naresh needs the first floor"). */
-  unmet?: string[];
-}
-
-/** One line of the admin "Room list": a room (number + hotel) with every party's entry in it. */
-export interface RoomListEntry {
-  /** The room-list room (label) when the entries are assigned to one. */
-  room?: string | null;
-  /** null = not assigned yet (each such entry is a line of its own). */
-  roomNumber: string | null;
-  /** The room's hotel (the entry's own, else its party's); null = the wedding resort. */
-  hotelName: string | null;
-  entries: RoomListEntryParty[];
-  /** The room-list room's floor and beds (when assigned to one), for checking the guests' needs. */
-  floor?: number | null;
-  bedType?: BedType | null;
-  /** People across the entries (entries without a count add nothing). */
-  people: number;
 }
 
 /** Bed setup of a room-list room: one king bed or two single (twin) beds. */
@@ -461,12 +378,15 @@ export interface Room {
   floor: number | null;
   bedType: BedType | null;
   extraBeds: number;
+  /** Maximum occupancy: adults, and kids on top (a kid can also take an adult's place). Default 2 + 2. */
+  maxAdults: number;
+  maxKids: number;
   /** The hotel's room number; null until the hotel assigns it. */
   roomNumber: string | null;
   notes: string | null;
 }
 
-export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "roomNumber", "notes"] as const;
+export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "maxAdults", "maxKids", "roomNumber", "notes"] as const;
 export type RoomField = (typeof ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/rooms: the room with this label is created or replaced (omitted fields are empty). */
@@ -483,7 +403,7 @@ export interface RoomChange {
   changes?: Partial<Record<RoomField, { from: unknown; to: unknown }>>;
   /** Problems by field ("label", "floor", …). */
   errors?: Record<string, string>;
-  /** Informational: e.g. removing a room that party rooms are assigned to (they become unassigned). */
+  /** Informational: e.g. removing a room guests are in (they become not roomed). */
   warnings?: Record<string, string>;
 }
 
@@ -495,15 +415,29 @@ export interface RoomsResponse {
   error?: string;
 }
 
-/** A room-list room with the party rooms assigned to it (admin Rooms tab). */
-export interface RoomWithParties extends Room {
-  entries: RoomListEntryParty[];
-  /** People across the entries. */
-  people: number;
+/** A guest in a room-list room (admin Rooms tab). */
+export interface RoomGuest {
+  id: string;
+  /** "First Last". */
+  name: string;
+  partyName: string | null;
+  kid: boolean;
+  /** Their room needs ("first floor (one flight up), separate beds; rooms with Madhuri Popuri"); "" = none. */
+  needs: string;
 }
 
-/** Cross-party room links: per party key, per room (same order as the party's rooms), the other parties' entries. */
-export type RoomShares = Record<string, RoomShare[][]>;
+/** A room-list room with the guests in it (admin Rooms tab, GET /api/admin/rooms). */
+export interface RoomWithGuests extends Room {
+  guests: RoomGuest[];
+  adults: number;
+  kids: number;
+  /** Needs the room doesn't meet ("On floor 2 — Sahana Naresh needs the first floor"). */
+  unmet: string[];
+  /** "Rooms with" that this room splits: "Sahana Naresh rooms with Madhuri Popuri, who is in room 8 / not roomed yet". */
+  apart: string[];
+  /** "3 adults, 1 kid — room holds 2 adults + 2 kids" when more guests are in it than it holds. */
+  overCapacity?: string;
+}
 
 /** An admin API token as listed in /admin (the secret itself is only returned once, on creation). */
 export interface ApiTokenRecord {
@@ -565,7 +499,7 @@ export interface AdminNotificationPage {
   guest: { id: string; firstName: string; lastName: string; role: Role } | null;
 }
 
-/** A party that hasn't added arrival details (no member has a flight or is making their own way). */
+/** A party with members who haven't got arrival details yet (`guests` = those members). */
 export interface MissingArrivalParty {
   /** null = a guest without a party name (a party of one). */
   partyName: string | null;

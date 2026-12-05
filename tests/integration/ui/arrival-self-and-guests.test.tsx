@@ -8,7 +8,8 @@ import { ArrivalBanner, SELF_DONE_MS } from "@/components/ArrivalBanner";
 import { ArrivalForm } from "@/components/ArrivalForm";
 import { GuestForm, GuestList } from "@/components/admin/GuestAdmin";
 import { GuestTable } from "@/components/admin/GuestTable";
-import type { ArrivalReminderResponse, ArrivalResponse, GuestRecord, GuestUpsertResponse } from "@/lib/types";
+import type { ArrivalMember, ArrivalReminderResponse, ArrivalResponse, GuestRecord, GuestUpsertResponse } from "@/lib/types";
+import ui from "../../../content/ui.json";
 import { nav, resetNav } from "./nav-mock";
 
 vi.mock("next/navigation", async () => (await import("./nav-mock")).navigationMock());
@@ -36,24 +37,18 @@ const BANNER = {
   bannerSelfDoneLink: "Getting There page",
 };
 const FORM_COPY = {
-  title: "Your arrival",
+  ...ui.arrival,
   intro: "Tell us your flight.",
-  partyDone: "{name} has already added your party's arrival: {flight}.",
-  partyDoneSelf: "{name} told us your party will make its own way.",
+  partyDoneSelf: "{name} told us you'll make your own way.",
   saved: "Saved!",
   selfArranged: "You told us you'll make your own way.",
-  selfArrangedUndo: "Undo",
   selfArrangedUndone: "Got it. Please add your flight.",
-  summaryBy: "Added by {name} · {when}",
-  summaryByNoDate: "Added by {name}",
-  summaryEdit: "Edit",
-  summaryAddOwn: "Flying separately? Add your flight",
-  summaryCancel: "Cancel",
 };
+const ME: ArrivalMember = { guestId: "me", firstName: "Me", lastName: "Ram", you: true, kid: false, arrival: null, selfArranged: false, by: null };
 
 describe("ArrivalBanner: We'll get there ourselves", () => {
   it("saves selfArranged at once, confirms briefly, then disappears", async () => {
-    fetchMock.mockResolvedValueOnce(json({ arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: null } }));
+    fetchMock.mockResolvedValueOnce(json({ arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: null }, members: [] }));
     const user = userEvent.setup();
     render(<ArrivalBanner copy={BANNER} />);
     const banner = screen.getByRole("region", { name: "Important When do you land?" });
@@ -64,7 +59,8 @@ describe("ArrivalBanner: We'll get there ourselves", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/me/arrival");
     expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body)).toEqual({ selfArranged: true });
+    // For the guest and everyone in their party without an answer yet.
+    expect(JSON.parse(init.body)).toEqual({ selfArranged: true, applyTo: "unanswered" });
     expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent("Noted: you'll make your own way. Change it on the Getting There page.");
     expect(screen.getByRole("link", { name: "Getting There page" })).toHaveAttribute("href", "/travel#arrival");
     expect(screen.getByRole("status")).toBe(screen.getByTestId("arrival-banner-done"));
@@ -89,12 +85,13 @@ describe("ArrivalForm: making our own way", () => {
     arrival: null,
     selfArranged: true,
     party: { partyName: "The Rams", filled: true, filledBy: { guestId: "me", firstName: "Me", lastName: "Ram", arrival: null, selfArranged: true } },
+    members: [{ ...ME, selfArranged: true }],
   };
 
   it("shows the state and can undo it", async () => {
     fetchMock
       .mockResolvedValueOnce(json(OWN))
-      .mockResolvedValueOnce(json({ arrival: null, selfArranged: false, party: { partyName: "The Rams", filled: false, filledBy: null } }));
+      .mockResolvedValueOnce(json({ arrival: null, selfArranged: false, party: { partyName: "The Rams", filled: false, filledBy: null }, members: [ME] }));
     const user = userEvent.setup();
     render(<ArrivalForm copy={FORM_COPY} timeZone={TZ} />);
     expect(await screen.findByTestId("arrival-self-arranged")).toHaveTextContent("You told us you'll make your own way.");
@@ -112,7 +109,12 @@ describe("ArrivalForm: making our own way", () => {
       json({
         arrival: { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z", updatedAt: "2026-12-01T00:00:00Z" },
         selfArranged: false,
-        party: { partyName: "The Rams", filled: true, filledBy: null },
+        party: {
+          partyName: "The Rams",
+          filled: true,
+          filledBy: { guestId: "me", firstName: "Me", lastName: "Ram", arrival: { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z", updatedAt: "2026-12-01T00:00:00Z" }, selfArranged: false },
+        },
+        members: [ME],
       }),
     );
     const user = userEvent.setup();
@@ -130,16 +132,21 @@ describe("ArrivalForm: making our own way", () => {
     expect(screen.getByTestId("arrival-summary")).toHaveAttribute("data-kind", "flight");
   });
 
-  it("says when another party member said the party makes its own way", async () => {
+  it("says when another party member said the guest makes their own way", async () => {
     fetchMock.mockResolvedValueOnce(
       json({
         arrival: null,
-        selfArranged: false,
+        selfArranged: true,
         party: { partyName: "The Rams", filled: true, filledBy: { guestId: "g2", firstName: "Sita", lastName: "Ram", arrival: null, selfArranged: true } },
+        members: [
+          { ...ME, selfArranged: true, by: "Sita Ram" },
+          { guestId: "g2", firstName: "Sita", lastName: "Ram", you: false, kid: false, arrival: null, selfArranged: true, by: null },
+        ],
       } satisfies ArrivalResponse),
     );
     render(<ArrivalForm copy={FORM_COPY} timeZone={TZ} />);
-    expect(await screen.findByTestId("arrival-party-done")).toHaveTextContent("Sita Ram told us your party will make its own way.");
+    expect(await screen.findByTestId("arrival-party-done")).toHaveTextContent("Sita Ram told us you'll make your own way.");
+    expect(screen.getByRole("button", { name: ui.arrival.summaryAddOwn })).toBeInTheDocument();
   });
 });
 
@@ -157,7 +164,7 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
     partySize: null,
     partyAdults: null,
     partyKids: null,
-    accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+    accommodation: { hotelName: null, stayingOnProperty: true, room: null, checkIn: null, checkOut: null, notes: null },
     arrival: null,
     arrivalSelfArranged: false,
     phone: "+1",
@@ -169,10 +176,11 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
 }
 const flight = { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" };
 const GUESTS = [
-  g("a", "Ravi", "Ram", { partyName: "The Rams", partySize: 3, arrival: flight, pushSubscriptions: 1 }),
-  g("b", "Sita", "Ram", { partyName: "The Rams", partySize: 3 }),
-  g("c", "Lata", "Iyer", { partyName: "The Iyers", arrivalSelfArranged: true }),
-  g("d", "Mani", "Iyer", { partyName: "The Iyers", pushSubscriptions: 2 }),
+  // Answers are per person: Ravi entered his flight for Sita too; Lata said the Iyers make their own way.
+  g("a", "Ravi", "Ram", { partyName: "The Rams", partySize: 3, partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", pushSubscriptions: 1 }),
+  g("b", "Sita", "Ram", { partyName: "The Rams", partySize: 3, partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a" }),
+  g("c", "Lata", "Iyer", { partyName: "The Iyers", arrivalSelfArranged: true, arrivalBy: "c" }),
+  g("d", "Mani", "Iyer", { partyName: "The Iyers", arrivalSelfArranged: true, arrivalBy: "c", pushSubscriptions: 2 }),
   g("e", "Zed", "Zee", { partyName: "The Zees" }),
   g("f", "Solo", "Traveller", { pushSubscriptions: 1 }),
 ];
@@ -186,7 +194,7 @@ describe("GuestList: arrival count, filters, devices, By party", () => {
   it("shows the counts and filters to missing arrival and/or no devices", async () => {
     const user = userEvent.setup();
     render(<GuestList guests={GUESTS} timeZone={TZ} reminderDefaults={DEFAULTS} />);
-    expect(screen.getByTestId("arrival-missing-count")).toHaveTextContent("2 parties haven't added arrival details (2 guests).");
+    expect(screen.getByTestId("arrival-missing-count")).toHaveTextContent("2 guests in 2 parties have no arrival details yet.");
     expect(screen.getByTestId("device-summary")).toHaveTextContent("3 of 6 guests have notifications on.");
     expect(within(screen.getByRole("list", { name: "Guest list" })).getAllByTestId("guest-arrival").map((el) => el.dataset.arrival)).toEqual([
       "flight",
@@ -219,9 +227,9 @@ describe("GuestList: arrival count, filters, devices, By party", () => {
     expect(rams).toHaveAttribute("data-arrival", "flight");
     expect(within(rams).getByTestId("party-size")).toHaveTextContent("2 on the list · party size 3");
     expect(within(rams).getByTestId("party-size")).toHaveAttribute("data-mismatch", "true");
-    expect(within(rams).getByTestId("party-arrival")).toHaveTextContent("Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST (entered by Ravi Ram)");
+    expect(within(rams).getByTestId("party-arrival")).toHaveTextContent("Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST");
     expect(within(rams).getByTestId("party-devices")).toHaveTextContent("Notifications on: 1 of 2");
-    expect(within(cards[1]).getByTestId("party-arrival")).toHaveTextContent("making their own way (set by Lata Iyer)");
+    expect(within(cards[1]).getByTestId("party-arrival")).toHaveTextContent("Arrival: making their own way");
     expect(cards[0]).toHaveTextContent("Solo Traveller(no party name)");
 
     await user.click(screen.getByLabelText("Show only missing arrival"));
@@ -258,7 +266,7 @@ describe("GuestList: arrival count, filters, devices, By party", () => {
   it("the reminder button is disabled when every party is done; Cancel sends nothing", async () => {
     const done = GUESTS.map((x) => ({ ...x, arrivalSelfArranged: !x.arrival }));
     const { unmount } = render(<GuestList guests={done} timeZone={TZ} reminderDefaults={DEFAULTS} />);
-    expect(screen.getByTestId("arrival-missing-count")).toHaveTextContent("Every party has added arrival details.");
+    expect(screen.getByTestId("arrival-missing-count")).toHaveTextContent("Everyone has arrival details.");
     expect(screen.getByRole("button", { name: "Remind missing guests" })).toBeDisabled();
     unmount();
 

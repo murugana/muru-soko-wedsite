@@ -46,72 +46,61 @@ describe("flight numbers", () => {
   });
 });
 
-describe("partyArrivalFor", () => {
+describe("partyArrivalFor (answers are per person)", () => {
   const arrival = (flight: string, at: string, updatedAt: string) => ({ flightNumber: flight, arrivalAt: at, updatedAt });
-  const m = (id: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false): PartyMember => ({
+  const m = (id: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false, by?: string): PartyMember => ({
     id,
     firstName: id.toUpperCase(),
     lastName: "X",
     partyName,
     arrival: a,
     arrivalSelfArranged: self,
+    arrivalBy: by,
   });
 
-  it("uses the guest's own details first", () => {
+  it("is the guest's own answer, given by themself", () => {
     const own = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-01T00:00:00Z");
-    const r = partyArrivalFor(m("a", "Sharma", own), []);
+    const r = partyArrivalFor(m("a", "Sharma", own, false, "a"), []);
     expect(r).toEqual({ partyName: "Sharma", filled: true, filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: own, selfArranged: false, updatedAt: "2026-11-01T00:00:00Z" } });
   });
 
-  it("counts another member of the same party (ignoring case/spaces), latest update wins", () => {
-    const older = arrival("QR 528", "2026-12-07T20:00:00.000Z", "2026-11-01T00:00:00Z");
-    const newer = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-05T00:00:00Z");
-    const members = [m("b", "the sharma  FAMILY", older), m("c", "The Sharma family", newer), m("d", "Other", arrival("X1 1", "2026-12-07T00:00:00Z", "2026-11-09T00:00:00Z"))];
-    const r = partyArrivalFor(m("a", "The Sharma family"), members);
-    expect(r.filled).toBe(true);
-    expect(r.filledBy?.guestId).toBe("c");
+  it("names the member who answered for the guest (the guest's answer, not theirs)", () => {
+    const mine = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-05T00:00:00Z");
+    const theirs = arrival("QR 528", "2026-12-07T20:00:00.000Z", "2026-11-01T00:00:00Z");
+    const r = partyArrivalFor(m("a", "Sharma", mine, false, "b"), [m("b", "Sharma", theirs, false, "b")]);
+    expect(r.filledBy).toMatchObject({ guestId: "b", firstName: "B", arrival: mine });
+    // The giver isn't known (e.g. removed): the guest themself.
+    expect(partyArrivalFor(m("a", "Sharma", mine, false, "gone"), []).filledBy?.guestId).toBe("a");
   });
 
-  it("is not filled when nobody in the party has details, or the guest has no party", () => {
-    expect(partyArrivalFor(m("a", "Sharma"), [m("b", "Sharma"), m("c", "Other", arrival("X1 1", "2026-12-07T00:00:00Z", "z"))])).toEqual({
-      partyName: "Sharma",
-      filled: false,
-      filledBy: null,
-    });
-    // No party name: other no-party guests don't count.
-    expect(partyArrivalFor(m("a", null), [m("b", null, arrival("X1 1", "2026-12-07T00:00:00Z", "z"))]).filled).toBe(false);
+  it("another member's answer doesn't count for the guest", () => {
+    const flight = arrival("X1 1", "2026-12-07T00:00:00Z", "z");
+    expect(partyArrivalFor(m("a", "Sharma"), [m("b", "Sharma", flight), m("c", "Sharma", null, true)])).toEqual({ partyName: "Sharma", filled: false, filledBy: null });
   });
 
-  it("counts 'making our own way' (own or a party member's) as done; a member's flight wins over it", () => {
+  it("counts 'making our own way' as an answer", () => {
     expect(partyArrivalFor(m("a", "Sharma", null, true), [])).toEqual({
       partyName: "Sharma",
       filled: true,
       filledBy: { guestId: "a", firstName: "A", lastName: "X", arrival: null, selfArranged: true, updatedAt: null },
     });
-    const viaOwnWay = partyArrivalFor(m("a", "sharma"), [m("b", "Sharma", null, true), m("c", "Other")]);
-    expect(viaOwnWay.filled).toBe(true);
-    expect(viaOwnWay.filledBy).toMatchObject({ guestId: "b", selfArranged: true, arrival: null });
-    const flight = arrival("EK 544", "2026-12-07T22:05:00.000Z", "2026-11-01T00:00:00Z");
-    const both = partyArrivalFor(m("a", "Sharma"), [m("b", "Sharma", null, true), m("c", "Sharma", flight)]);
-    expect(both.filledBy).toMatchObject({ guestId: "c", selfArranged: false, arrival: flight });
-    // Without a party name only the guest's own answer counts.
-    expect(partyArrivalFor(m("a", null), [m("b", null, null, true)]).filled).toBe(false);
   });
 });
 
 describe("missingArrivalParties / arrivalLine", () => {
   const flight = { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" };
-  const g = (id: string, first: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false): PartyMember => ({
+  const g = (id: string, first: string, partyName: string | null, a: PartyMember["arrival"] = null, self = false, by?: string): PartyMember => ({
     id,
     firstName: first,
     lastName: "Ram",
     partyName,
     arrival: a,
     arrivalSelfArranged: self,
+    arrivalBy: by,
   });
   const all = [
-    g("a", "Ravi", "The Rams", flight),
-    g("b", "Sita", "the rams"),
+    g("a", "Ravi", "The Rams", flight, false, "a"),
+    g("b", "Sita", "the rams", flight, false, "a"),
     g("c", "Lata", "The Iyers", null, true),
     g("d", "Mani", "The Iyers"),
     g("e", "Zed", "The Zs"),
@@ -120,20 +109,21 @@ describe("missingArrivalParties / arrivalLine", () => {
     g("i", "Uma", null, null, true),
   ];
 
-  it("lists only parties where nobody has a flight or is making their own way (no party name = party of one)", () => {
+  it("lists parties with members who have no answer, with just those members (no party name = party of one)", () => {
     const missing = missingArrivalParties(all);
     expect(missing.map((p) => [p.partyName, p.guests.map((x) => x.id)])).toEqual([
       [null, ["h"]],
+      ["The Iyers", ["d"]],
       ["The Zs", ["f", "e"]],
     ]);
   });
 
-  it("describes each guest's arrival for the admin list", () => {
+  it("describes each guest's own arrival for the admin list, with who entered it for them", () => {
     expect(arrivalLine(all[0], all, TZ)).toEqual({ text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST", status: "flight" });
     expect(arrivalLine(all[1], all, TZ)).toEqual({ text: "Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST (entered by Ravi Ram)", status: "flight" });
     expect(arrivalLine(all[2], all, TZ)).toEqual({ text: "Arrival: making their own way", status: "self" });
-    expect(arrivalLine(all[3], all, TZ)).toEqual({ text: "Arrival: making their own way (set by Lata Ram)", status: "self" });
-    expect(arrivalLine(all[6], all, TZ)).toEqual({ text: "Arrival: not entered yet", status: "missing" });
+    expect(arrivalLine({ ...all[3], arrivalSelfArranged: true, arrivalBy: "c" }, all, TZ)).toEqual({ text: "Arrival: making their own way (set by Lata Ram)", status: "self" });
+    expect(arrivalLine(all[3], all, TZ)).toEqual({ text: "Arrival: not entered yet", status: "missing" });
   });
 });
 
@@ -175,17 +165,18 @@ describe("arrival form", () => {
 describe("buildGuestPayload party fields", () => {
   const base = { ...EMPTY_GUEST_FORM, firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345" };
 
-  it("includes party name, size and extra bed", () => {
-    const { payload } = buildGuestPayload({ ...base, partyName: "  The Raman  family ", partySize: "3", extraBed: true });
-    expect(payload).toMatchObject({ partyName: "The Raman family", partySize: 3, accommodation: { extraBed: true } });
+  it("includes party name, counts and the extra-bed need", () => {
+    const { payload } = buildGuestPayload({ ...base, partyName: "  The Raman  family ", partyAdults: "3", needsExtraBed: true });
+    expect(payload).toMatchObject({ partyName: "The Raman family", partyAdults: 3, partyKids: 0, needsExtraBed: true });
   });
 
-  it("sends null for an empty party and validates the size", () => {
-    expect(buildGuestPayload(base).payload).toMatchObject({ partyName: null, partySize: null, accommodation: { extraBed: false } });
-    for (const bad of ["0", "2.5", "abc", "51"]) {
-      const r = buildGuestPayload({ ...base, partySize: bad });
+  it("sends null for an empty party and validates the counts", () => {
+    expect(buildGuestPayload(base).payload).toMatchObject({ partyName: null, partyAdults: null, partyKids: null, needsExtraBed: false });
+    for (const bad of ["2.5", "abc", "51"]) {
+      const r = buildGuestPayload({ ...base, partyAdults: bad });
       expect(r.payload, bad).toBeNull();
-      expect(r.errors.partySize, bad).toMatch(/whole number/);
+      expect(r.errors.partyAdults, bad).toMatch(/whole number|at most/);
     }
   });
 });
+

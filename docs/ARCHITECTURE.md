@@ -64,7 +64,7 @@ Pages call these directly for fast server rendering. Client components mutate vi
 
 All JSON. Errors: `{ error: string, issues?: Record<string,string> }`. Admin routes return 401 when not
 logged in and 403 for non-admins. **Managers** (role `manager`, formerly `viewer`; see **Roles**) may call the admin `GET` routes (events,
-hotels, notifications, parties/rooms, rooms — `requireStaff`) — **not** `GET /api/admin/guests` (guest details are
+hotels, notifications, rooms — `requireStaff`) — **not** `GET /api/admin/guests` (guest details are
 admins-only); every route that changes something keeps
 `requireAdmin` and answers them `403` ("Managers can look but not change anything"); token management and view-as are
 admins only. The exceptions: managers may reply to and resolve help requests (`requireSupportStaff`) and send
@@ -76,8 +76,8 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `POST /api/auth/login` | — | `{ lastName, phoneLast4 }` → `200 { guest: GuestProfile }` + sets cookie; `lastName` may be the whole last name or any word / contiguous run of words of it (see Domain rules → Login); `400` invalid input; `401` no match or ambiguous; `429` too many attempts (10 failures / 15 min for that last name from that IP, or 50 from the IP across names — guests on shared venue Wi-Fi don't lock each other out) |
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
-| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` |
-| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo) → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
+| `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` (`party.members`: each member's own answer + who gave it, `filledBy`) |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo); optional `applyTo`: party member ids ("Who is this for?") or `"unanswered"` (self + members with no answer) — without it only the guest's own answer changes → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | `?limit=` (≤200, default 50) → `{ notifications: BroadcastNotification[] }` (the latest only; kept for compatibility) |
 | `GET /api/me/notifications` | guest | `?before=<cursor>&limit=1–100` (default 30) → `NotificationPage` `{ notifications: BroadcastNotification[], nextCursor: string \| null }` — the guest's whole inbox, newest first, page by page (see **Notification history**); `400` (`issues.before` / `issues.limit`). Never takes a bearer token |
@@ -93,9 +93,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `POST /api/admin/guests` | admin | `GuestInput` → `201 { guest }`; `409` login key taken (runs the upsert procedure, create only) |
 | `PATCH /api/admin/guests/:id` | admin | `Partial<GuestInput>` → `{ guest }` (runs the upsert procedure with `id`; `409` login key taken) |
 | `DELETE /api/admin/guests/:id` | admin | → `204` |
-| `GET /api/admin/parties/rooms` | admin / token | → `{ rooms: { [partyKey]: PartyRoom[] } }` (read fresh) |
-| `POST /api/admin/parties/rooms` | admin / token | **The party rooms procedure.** `{ parties: PartyRoomsInput[] (1–200), dryRun?: boolean }` → `PartyRoomsResponse`; `200`, or `400` (nothing saved) when a party has errors and it wasn't a dry run. See **Party rooms** below |
-| `GET /api/admin/rooms` | admin / token | → `{ rooms: RoomWithParties[] }` (the room list, each room with its party rooms; read fresh) |
+| `GET /api/admin/rooms` | admin / token | → `{ rooms: RoomWithGuests[] }` (the room plan: each room with its guests, adults / kids, unmet needs and split "rooms with"; read fresh) |
 | `POST /api/admin/rooms` | admin / token | **The room list procedure.** `{ rooms?: RoomInput[], remove?: string[] (labels), dryRun?: boolean }` → `RoomsResponse`; `200`, or `400` (nothing saved) when a room has errors and it wasn't a dry run. See **Room list** below |
 | `GET /api/admin/hotels` | admin | → `{ hotels: HotelRecord[] }` |
 | `POST /api/admin/hotels` | admin | `HotelInput` (`name`, `address?`, `mapUrl?`, `latitude?`+`longitude?`, `phone?`, `venueTravel?`, `venueDirectionsUrl?`) → `201 { hotel }`; `409` name taken (case-insensitive) |
@@ -131,43 +129,42 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
 // POST /api/admin/guests/upsert
 { "dryRun": true, "guests": [
   { "firstName": "Asha", "lastName": "Raman", "phone": "+91 98400 12345", "invitations": ["mehendi", "marriage"],
-    "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "roomNumber": "214" },
-  { "lastName": "Guest", "phone": "0000", "roomNumber": null }
+    "hotelName": "Fortune Beach Resort, ECR Chennai", "stayingOnProperty": true, "room": "14" },
+  { "lastName": "Guest", "phone": "0000", "room": null }
 ] }
 // → 200
 { "dryRun": true,
   "results": [
     { "index": 0, "action": "create", "login": { "lastName": "Raman", "phoneLast4": "2345" },
       "hotel": { "name": "Fortune Beach Resort, ECR Chennai", "status": "existing" },
-      "changes": { "firstName": { "from": null, "to": "Asha" }, "roomNumber": { "from": null, "to": "214" }, … } },
+      "changes": { "firstName": { "from": null, "to": "Asha" }, "room": { "from": null, "to": "14" }, … } },
     { "index": 1, "action": "update", "guestId": "…", "login": { "lastName": "Guest", "phoneLast4": "0000" },
-      "changes": { "roomNumber": { "from": "101", "to": null } } } ],
+      "changes": { "room": { "from": "7", "to": null } } } ],
   "summary": { "created": 1, "updated": 1, "unchanged": 0, "errors": 0 } }
 ```
 
 - **Parameters** (each its own JSON field; unknown fields are an error): `firstName`, `lastName`, `phone`, `role`
   (`guest`/`admin`), `invitations` (string[] of keys from `content/invitations.json`; a key not on the list is a
-  per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `roomNumber`, `roommates`, `checkIn`,
-  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partySize` (1–50), `partyAdults`, `partyKids` (0–50 each),
-  `extraBed`, `arrivalFlight`, `arrivalAt`,
-  `arrivalSelfArranged`, `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), the room needs
+  per-field error; the legacy name `tags` is accepted as an alias — sending both is an error), `hotelName`, `stayingOnProperty`, `room` (a room-list label, see [Rooms](#rooms-one-per-guest)), `checkIn`,
+  `checkOut` (`YYYY-MM-DD`), `notes`, `partyName`, `partyAdults`, `partyKids` (0–50 each), `arrivalFlight`, `arrivalAt`,
+  `arrivalSelfArranged`, `arrivalAlsoFor` (party members — ids or full names — who get the row's resulting arrival
+  answer too, given by this guest; a member whose own row in the request sets an arrival is an error), `kid` (yes/no: the guest is a child — DB `guests.is_kid`, drizzle/0015), the room needs `needsExtraBed` (yes/no),
   `floorNeed` (`first` = one flight up / `ground` = no stairs / null = any), `separateBeds` (yes/no) and `roomsWith`
-  (another guest's first + last name: exactly one guest on the list or in the same request, not themselves; stored in
-  their canonical spelling — drizzle/0018), and optional `id`. See [Room needs](#room-needs).
+  (the other guests this guest shares a room with: a list — or a comma-separated string — of guest ids or first + last
+  names; each must be exactly one guest on the list or in the same request, not themselves; stored as guest ids
+  (drizzle/0019), so a rename keeps the link; results report names; `[]` / null clears), and optional `id`. See [Room needs](#room-needs).
 - **Arrival parameters** (`resolveArrival()`): `arrivalFlight` is normalised like the guest form ("ek 544" → "EK 544").
   `arrivalAt` is an ISO date-time with a zone (exact) or a wall-clock time without one — `2026-12-08 03:35` /
   `2026-12-08T03:35` — read in the wedding time zone (`site.json` `timezone`, IST); results report it in UTC ISO. A flight
   needs a time (given or already stored) and vice versa; `null` on one of the pair with the other omitted clears both. A
   flight clears `arrivalSelfArranged`; `arrivalSelfArranged: true` clears the flight and can't be sent together with one.
   Any arrival change stamps `arrival_updated_at`.
-- **Party counts** (`resolvePartyCounts()` in `src/lib/party-counts.ts`, shared with the admin form): `partySize` is the
-  total; `partyAdults` / `partyKids` the split (both null = unknown). Adults and/or kids set `partySize` = adults + kids
-  (1–50); an omitted side keeps its stored value, and when it has none kids default to 0 while kids alone are an error
-  on `partyAdults` (adults can't be guessed); `null` on one side next to a number = 0. `partySize` given with adults/kids
-  must equal their sum, else an error on `partySize`: "Party size must equal adults + kids". `partySize` alone (legacy)
-  keeps a stored split that still adds up and clears it (both null) otherwise; `partySize: null` clears all three.
-  `null` for adults and kids (or one of them with the other omitted) clears the split and keeps the total unless it's
-  given too. Results report every resulting change (e.g. `partyKids` 2 → 3 also lists `partySize` 4 → 5).
+- **Party counts** (`resolvePartyCounts()` in `src/lib/party-counts.ts`, shared with the admin form): `partyAdults` /
+  `partyKids`; the party's size is their sum (not stored). Giving either sets both (1–50 in total); an omitted side
+  keeps its stored value, and when it has none kids default to 0 while kids alone are an error on `partyAdults`;
+  `null` on one side next to a number = 0; `null` for both clears them. They are a **party fact**: the trigger
+  `guests_party_sync` (drizzle/0020) copies a change to every member, and a guest joining a party takes its counts.
+  Two rows of one request giving one party different counts are an error. `partySize` is no longer a parameter.
 - **Party names** join an existing party's spelling (case / extra spaces ignored; the most common spelling among its
   members, as the admin picker shows it): "the  SHARMA family" is saved as "The Sharma family". Guests whose party name
   the same request changes don't count, so renaming every member of a party in one request keeps the new spelling.
@@ -200,138 +197,78 @@ parameters: `GuestUpsertInput` in `src/lib/types.ts`, validated by `guestUpsertI
   run, mapped back to table rows by `index` (errors land on their cell); "Save N guests" re-sends the previewed
   parameters without `dryRun`, and only when the preview had no errors; any edit drops the preview. No API change.
 
-### Party rooms
+### Rooms (one per guest)
 
-A party (guests sharing a party name, ignoring case / extra spaces) can have **several rooms** — "son + family + 2
-parents" = two rooms. Rooms belong to the party, not to a guest: table `party_rooms` (drizzle/0009, hand-written,
-idempotent) keyed by `party_key` = `partyKey(partyName)` (`src/lib/arrival.ts`), with `sort`, `room_number` (null = "to
-be assigned"), `occupants` (free text: "Ram, Priya + 2 kids"), `people`, `extra_bed`, and — only when different from the
-party's — `hotel_name` (display text, not linked to `hotels`), `check_in`, `check_out`, plus `notes`. A party with **no**
-rows keeps showing its members' own room fields (`guests.room_number` / `roommates` / `extra_bed`), so existing data is
-unchanged; accommodation notes like "3 adults, 2 rooms" are never parsed. Rows of a party whose name later changes are
-no longer shown (re-send them under the new name).
+One fact per person (drizzle/0020, Dec 2026): `guests.room_label` → `rooms.label`, the room-list room the guest sleeps
+in (FK ON DELETE SET NULL, ON UPDATE CASCADE). The hotel, the hotel's room number, the floor, the extra bed and who
+shares the room are all worked out from the room and the other guests in it. Retired in 0020: party rooms (table
+`party_rooms`, `POST /api/admin/parties/rooms`), `guests.room_number` / `roommates` (free text per guest),
+`guests.party_size` (= adults + kids) and `guests.extra_bed` (now the need `needs_extra_bed`). 0020 carried the data
+over before dropping it: the guests a party room's "who's in it" named (full names, within the party) became "rooms
+with" each other, a party room linked to a room-list room put them in that room, and a party room with an extra bed
+gave them the need "extra bed".
 
-**What a guest sees** (`src/lib/party-stay.ts`, loaded by `getGuestStay()` in `src/server/party-stay.ts` from cached
-data): their **own stay first** — their party room when one is theirs (`ownRoomIndex`), whose number / hotel / dates win
-over their own fields — then everyone else in the party grouped by hotel (own hotel first): every party room, plus
-every member who isn't in one (name, hotel, room, dates from their guest record, so a party split across hotels shows
-who is where even without party rooms). The home timeline adds the guest's own **check-in / check-out** (their own
-dates at `site.json` `checkInTime` / `checkOutTime`, IST) as `StayCard`s linking to /accommodation; they are not
-events (never featured, no reminders, no .ics). Not everyone stays at a hotel: a guest with **no stay** (no hotel, not
-staying at the resort, no room — `hasStay()`) gets no check-in / check-out whatever dates are stored, and /accommodation
-says "You don't have any accommodation registered with us." (`ui.json` → `accommodation.noStay`). New guests in the
-admin form start with "Staying at the resort" unticked.
-
-One procedure writes them — `setPartyRooms()` in `src/server/party-rooms.ts`, `POST /api/admin/parties/rooms` (admin
-session or API token), used by the admin "By party" editor and scripts alike:
-
-```jsonc
-// POST /api/admin/parties/rooms
-{ "dryRun": true, "parties": [
-  { "partyName": "The Sharma family", "rooms": [
-    { "roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true },
-    { "occupants": "Parents: Raghavan & Lakshmi", "people": 2, "checkIn": "2026-12-07" } ] } ] }
-// → 200
-{ "dryRun": true,
-  "results": [ { "index": 0, "action": "update",
-    "party": { "name": "The Sharma family", "key": "the sharma family", "members": [{ "id": "…", "firstName": "Ram", "lastName": "Sharma" }, …] },
-    "rooms": [ { "index": 0, "action": "add", "from": null, "to": { "roomNumber": "214", … } },
-               { "index": 1, "action": "add", "from": null, "to": { "roomNumber": null, … } } ] } ],
-  "summary": { "updated": 1, "unchanged": 0, "errors": 0, "roomsAdded": 2, "roomsUpdated": 0, "roomsRemoved": 0 } }
-```
-
-- `rooms` is the party's **complete new list** (in display order); `[]` removes every room (the party falls back to the
-  members' own rooms). Room fields: `roomNumber` (≤20), `occupants` (≤200), `people` (1–50), `extraBed`, `hotelName`,
-  `checkIn`/`checkOut` (`YYYY-MM-DD`, check-out ≥ check-in), `notes` (≤500); all optional, omitted = empty; unknown fields
-  are an error (`rooms.<i>.<field>`). Up to 20 rooms per party, 200 parties per request.
-- `partyName` must be an existing party (some guest has it, any capitalisation) — otherwise an error, so typos never
-  create orphan rooms; a party may appear once per request.
-- Results compare room by position (`add` / `update` with `changes` / `remove` / `unchanged`); the party's `action` is
-  `update`, `unchanged` or `error`. dryRun / all-or-nothing exactly like the guest upsert (one transaction; no write and no
-  `data_versions` bump on a dry run; any error → `400`, nothing saved).
-- Reads: `getPartyRooms(partyName)` (cache policy `partyRooms`, per party) for /accommodation and `listPartyRooms()`
-  (`allPartyRooms`) for /admin; both depend on the `party_rooms` stamp (trigger in drizzle/0009, `TRACKED_TABLES`).
-- Guest view: every room of the party, with the guest's own room marked (`ownRoomIndex`: the room whose number equals
-  the guest's own room number, else the only room whose occupants name the guest's **full name** (whole words, any
-  case/spacing), else the only room naming their first name). Write occupants as full names ("Jagadeeswaran Ramaiyer
-  & Geetha Jagadeeswaran"; the owners prefer full names, first names alone read as informal) — the full-name step
-  keeps a first name that is someone else's last name (Jagadeeswaran) from matching two rooms.
-- **Kids:** guests ticked as kids (`kid`) count as kids in the room they belong to (`roomKids()`: members whose own
-  room it is, by the same `ownRoomIndex` rule), so the room reads "2 adults, 2 kids" instead of "4 people"
-  (`roomPeopleLabel()`; on /accommodation and the admin By party room lines). So name each person in `occupants`
-  by full name ("Ram Jagadeeswaran, Divya Padmanabhan, Indira Ram & Eshaan Ram"), or give them the room number.
-
-#### Shared rooms (one room, several parties)
-
-A room can be shared by people from **different** parties (Swaminathan's parents in one room, Swaminathan in another
-with a roommate from another party). No extra table or column: entries are linked by **room number + hotel**
-(`linkPartyRooms()` in `src/lib/party-rooms.ts`, pure):
-
-- Same room = room numbers equal ignoring case and all spaces (`roomNumberKey`: `" 2 14A "` = `"214a"`) **and** the same
-  hotel (`hotelKey`): the entry's own `hotelName`, else its party's hotel (the hotel most of its members have,
-  `partyInfoFrom()`), else the resort; the venue's names in `content/site.json` count as "the resort" too. Names compare
-  ignoring case / extra spaces.
-- Rooms without a number never link; a party never "shares" with itself; rows of a party no guest has any more
-  (renamed) are left out. Only `party_rooms` entries link — a party without party rooms keeps its members' own
-  `roommates` text.
-- Result: `shares[partyKey][roomIndex]` = the **other** parties' entries in that room (`RoomShare`: `partyKey`,
-  `partyName` (most common spelling), `roomIndex`, `occupants`, `people`), and `list` = the admin Room list
-  (`RoomListEntry[]`: resort rooms first, then other hotels, room numbers in natural order (`9` < `10`), each with every
-  party's entry and total people; unassigned entries last, one line each).
-- Reads: `listRoomLinks()` — cache policy `roomLinks` (deps `party_rooms` + `guests`, since party names and hotels come
-  from guests), one entry for everyone, built by two queries (all rooms + `party_name`/`hotel_name` of guests): no
-  per-party or per-room queries. `/accommodation` uses `getRoomShares(partyName)` (that party's slice);
-  `/admin` passes the whole thing to the Guests tab.
-- Privacy: a guest's page renders only `occupants` + `partyName` of entries sharing **their** party's rooms
-  ("Sharing with Karthik (The Karthiks)", copy `ui.accommodation.sharingWith`); nothing else of other parties.
-- The procedure adds informational `warnings` per party (`{"rooms.0.roomNumber": "Room 214 is also used by Karthik
-  (The Karthiks): both parties will see they share it."}`), computed on the state **after** the request (so two parties
-  sent together warn about each other). Never an error, on dry runs and real saves alike. `GET
-  /api/admin/parties/rooms` returns `{ rooms, shares, roomList }`, read fresh.
+- **Putting guests in rooms**: the guest upsert procedure's `room` (a room-list label, matched ignoring case and
+  spaces; an unknown label is an error; `null` = not roomed) — from the guest form's Room picker, the table's Room
+  column, the Rooms tab's "Put in room" / "Take out" (a "rooms with" group can be put in at once), or scripts.
+- **Maximum occupancy** (`overCapacity()` in `src/lib/room-needs.ts`): a room holds at most `maxAdults` adults and
+  `maxAdults + maxKids` people (a kid can take an adult's place); default 2 adults + 2 kids. Guests ticked `kid` count
+  as kids. A request that would overfill a room is an error on `room` ("Room 7 is full: 3 adults — room holds 2 adults
+  + 2 kids"), and the database guards it too: deferred constraint triggers `guests_room_capacity` / `rooms_capacity`
+  check every room touched at commit (raw SQL included). Lowering a room's maximum below its guests is an error
+  (`setRooms()`).
+- **What a guest sees** (`src/lib/party-stay.ts`, loaded by `getGuestStay()` in `src/server/party-stay.ts` from cached
+  data — the room list and the guest list; only names, parties and rooms of others are used): their **own stay first**
+  (their room's hotel — the resort when the room has none — with the hotel's number, floor with accessibility
+  "Ground floor — no stairs" / "First floor — reached by stairs", "Extra bed" when the room has one, and "Sharing
+  with" = the other guests in the room, any party: "Karthik Iyer (The Iyers)"); else their own hotel. Then the party
+  grouped by hotel (own hotel first): each room a member is in (the members in it, anyone of another party sharing it,
+  adults / kids in it, extra bed or not, floor) and each member without a room (name, dates when they differ). The
+  couple's own labels and bed types are admin-only. The home timeline adds the guest's own **check-in / check-out**
+  (their dates at `site.json` `checkInTime` / `checkOutTime`, IST) as `StayCard`s linking to /accommodation; not
+  events (never featured, no reminders, no .ics). A guest with **no stay** (no hotel, not at the resort, no room —
+  `hasStay()`) gets none, and /accommodation says `ui.accommodation.noStay`.
+- **Admin**: the Rooms tab (`RoomsAdmin`, data `roomPlan()` in `src/lib/rooms.ts`, also `GET /api/admin/rooms`): each
+  room with its guests, adults / kids against its maximum, the guests' needs, what the room doesn't meet ("No extra bed
+  — X needs one", floor, beds), "rooms with" it splits, an over-capacity flag; per-floor / assigned counts, filters
+  (free, ground, first, issues), a search (`searchRooms()`: "7" / "room 7" finds that room by label or hotel number;
+  other text matches every word against hotel, notes, party names and guests' names); then the guests with a stay but
+  no room yet, by party (`unroomedParties()`). The By party card lists the party's rooms (`PartyRooms`, read-only,
+  "Shared with …" when another party is in one) and members not roomed yet. The Directory shows each guest's room,
+  "shared" and extra bed.
 
 ### Room list (rooms 1–40)
 
 The couple's own list of booked rooms — 40 at the wedding resort (20 ground floor, 20 first floor), other hotels
 later — in table `rooms` (drizzle/0013, hand-written, idempotent, `rooms` data_versions trigger): `label` (the couple's
 number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort), `floor` (0 = ground,
-1 = first, …), `bed_type` (`king` | `twin`), `extra_beds` (0–5), `room_number` (the **hotel's** number, null until the
-hotel assigns it) and `notes`. Written only by `setRooms()` in `src/server/rooms.ts` (`POST /api/admin/rooms`, admin
-→ Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty, `extraBeds` 0); each label
-in `remove` is deleted; per-room diff (`add` / `update` with `changes` / `unchanged` / `remove` / `error`), dry run,
-all-or-nothing. Removing a room that party rooms are assigned to warns; those party rooms become unassigned (FK
-`party_rooms.room_label` → `rooms.label`, ON DELETE SET NULL, ON UPDATE CASCADE).
+1 = first, …), `bed_type` (`king` | `twin`), `extra_beds` (0–5; the Rooms tab shows it as an "Extra bed" checkbox),
+`max_adults` / `max_kids` (maximum occupancy, default 2 + 2, drizzle/0019), `room_number` (the **hotel's** number, null
+until the hotel assigns it) and `notes`. Written only by `setRooms()` in `src/server/rooms.ts` (`POST
+/api/admin/rooms`, admin → Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty,
+`extraBeds` 0, `maxAdults` / `maxKids` 2); each label in `remove` is deleted (its guests become not roomed — a
+warning); per-room diff (`add` / `update` with `changes` / `unchanged` / `remove` / `error`), dry run, all-or-nothing.
 
 ```jsonc
 // POST /api/admin/rooms
 { "dryRun": true, "rooms": [ { "label": "1", "floor": 0 }, { "label": "21", "floor": 1, "bedType": "twin", "extraBeds": 1 } ] }
 ```
 
-- **Assigning**: a party room's `room` (party rooms procedure, the editor's "Room in the room list", or the Rooms
-  tab's Assign / Unassign) is a room-list label; an unknown label is an error. Warnings: another party is assigned the
-  same room (`rooms.<i>.room`, a shared room — linked by label even without a hotel number), and a party room that
-  needs an extra bed in a room with none (`rooms.<i>.extraBed`), and a room-list room that doesn't fit its guests'
-  room needs (`rooms.<i>.needs`, below).
-- **Guests** (`effectiveRoom()` in `src/lib/rooms.ts`): an assigned party room shows the room's **hotel** number (or
-  "Room to be assigned"), its floor with accessibility ("Ground floor — no stairs" / "First floor — reached by
-  stairs", copy `ui.accommodation.floor*`) and "Extra bed" / "No extra bed" from the room. The couple's label and the
-  bed type are admin-only.
-- Reads: `listRooms()` (cache policy `rooms`); `roomLinks` also depends on `rooms`. The Rooms tab shows per-floor and
-  assigned / free counts, a filter, a search (`searchRooms()` in `src/lib/rooms.ts`: "7" / "room 7" finds that room by
-  label or hotel number; other text matches every word against hotel, notes, party names, occupants and the party's
-  guests' names), each room's party rooms, and edit / remove / add.
+Reads: `listRooms()` (cache policy `rooms`).
 
 ### Room needs
 
 Room needs belong to **guests** (admin only, never shown to guests): `floorNeed` (`first`: one flight up, or `ground`:
-no stairs), `separateBeds`, and `roomsWith` (another guest). Room-list rooms have the matching capabilities (`floor`,
-`bedType`). Pure helpers in `src/lib/room-needs.ts`; `linkPartyRooms(…, guests)` attaches them:
+no stairs), `separateBeds`, `needsExtraBed` and `roomsWith` (other guests, by id). Room-list rooms have the matching
+capabilities (`floor`, `bedType`, `extraBeds`, maximum occupancy). Pure helpers in `src/lib/room-needs.ts`:
 
-- A party room's needs are its guests' needs: the party's only room, else each guest's own room (`ownRoomIndex`).
-  Room list entries carry `needs` ("Sahana Naresh: first floor (one flight up), separate beds; rooms with …") and
-  `unmet` when the picked room-list room doesn't fit ("On the ground floor — X needs the first floor", "King bed — X
-  needs separate beds"); unknown floor / bed type flags nothing. Saving party rooms warns the same (`rooms.<i>.needs`).
-- **Rooms with**: guest A rooms with B → A's room and B's room are one room (Room list line, "Shared with" for both
-  parties' guests), even before a room is picked: an entry with no room of its own follows its partner's room.
+- `unmetNeeds()`: what a room doesn't meet for the guests in it ("On the ground floor — X needs the first floor",
+  "King bed — X needs separate beds", "No extra bed — X needs one"); unknown floor / bed type flags nothing. Putting a
+  guest in a room that doesn't fit is allowed with a warning on `room`.
+- **Rooms with**: one side is enough (`sharesWith` shows the link on both guests). The Rooms tab offers a party's
+  "rooms with" group in one go and flags a room that splits one ("X rooms with Y, who is not roomed yet / in room 8").
+  The admin form picks guests as chips (`RoomsWithPicker`; only real guests, never free text); the table / sheet
+  column takes comma-separated full names.
 
 ### Notification history
 
@@ -369,7 +306,7 @@ the stored values; the API still accepts `viewer` as input and saves it as `mana
 
 - **manager**: opens /admin and sees it read-only — the page wraps the tabs in `ReadOnlyProvider`
   (`src/components/admin/ReadOnly.tsx`) and the admin components (`useReadOnly()`) hide their forms and Edit / Delete /
-  Remove / Assign / Edit rooms buttons; the Notify send form, "Add guests (table)" and the Test tab (test tools, API
+  Remove / Put in room / Take out buttons; the Notify send form, "Add guests (table)" and the Test tab (test tools, API
   tokens, view as guest) aren't rendered. The **Guests** tab is shown read-only, **without phone numbers**: the page
   replaces each phone with `"hidden"` on the server before it reaches the browser (a phone ending is a guest's login, so
   a manager could otherwise sign in as a guest and change their answers); the list shows "Can log in" / "No login".
@@ -510,41 +447,44 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   `venueDirectionsUrl` (drizzle/0012): guests there (`stayingOnProperty` false) get a "Getting to the venue" section —
   where the events are, shuttles + "you can also book an Uber — {travel}", and a directions link (the resort's map link
   when the hotel has none). Copy: `ui.accommodation.venue*`.
-- **Party & arrival**: guests have `partyName`, `partySize`, `partyAdults`, `partyKids` and `accommodation.extraBed`
-  (admin form, upsert parameters of the same names, `extraBed`). Adults / kids are nullable smallint columns
-  `party_adults` / `party_kids` with `CHECK (>= 0)` (drizzle/0010, hand-written, idempotent, **no backfill**: existing
-  guests keep `party_size` with an unknown split); the guests trigger from 0002 already bumps the `guests` stamp. The
-  upsert procedure keeps `party_size` = adults + kids whenever the split is set (see **Guest upsert procedure**).
-  Display: /accommodation's Party row appends the split when known ("The Sharma family · 4 people · 2 adults, 2 kids";
-  "1 adult" / "1 kid" singular, a zero side left out; copy `content/ui.json` → `accommodation.partyAdult(s)` /
-  `partyKid(s)` / `partySplit`) and is unchanged ("… · 4 people") when it isn't; the admin Guests row shows the same line
-  and the By party card adds "(2 adults, 2 kids)" after "party size 4" (members-on-list vs. size comparison unchanged). Guests enter their own flight + landing time at Chennai (MAA, in IST) on /travel
-  (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built), or tap **"We'll get there ourselves"** on the home
-  banner (`guests.arrival_self_arranged`, drizzle/0007): no flight needed. Per guest the two are exclusive — saving a
-  flight clears "own way" and vice versa (app rule; no DB constraint, so code still running without the column keeps
-  working; readers let a flight win if both are ever set). Members of a party share its name (compared ignoring case and
-  extra spaces, `partyKey()` in `src/lib/arrival.ts`): once **any** member has a flight **or** is making their own way,
-  the party is done (`partyArrivalFor`; who counts: the guest's own answer, else the latest member flight, else a member
-  making their own way). No party name = a party of one. While the party isn't done, the home page shows an "Important" banner at
-  the very top linking to `/travel#arrival` (admins too, for their own party); /travel shows "You told us you'll make your own way"
-  with Undo, or which party member answered.
+- **Party & arrival**: guests have `partyName`, `partyAdults`, `partyKids` (a party fact, see **Guest upsert
+  procedure**; `partySize` in records = their sum) and the room need `needsExtraBed`. Display: /accommodation's Party
+  row "The Sharma family · 4 people · 2 adults, 2 kids" ("1 adult" / "1 kid" singular, a zero side left out; copy
+  `content/ui.json` → `accommodation.partyAdult(s)` / `partyKid(s)` / `partySplit`); the admin Guests row shows the same
+  line and the By party card adds "(2 adults, 2 kids)" after "party size 4". Guests enter a flight + landing time at
+  Chennai (MAA, in IST) on /travel (`ArrivalForm` → `/api/me/arrival`; the page stays pre-built), or tap **"We'll get
+  there ourselves"** on the home banner (`guests.arrival_self_arranged`, drizzle/0007): no flight needed. Per guest the
+  two are exclusive — saving a flight clears "own way" and vice versa.
+  **Answers are per person** (drizzle/0020): each guest has their own answer, and `guests.arrival_by` records who gave
+  it (the guest, or a party member who answered for them; trigger `guests_arrival_owner` keeps it right for writes from
+  anywhere: no answer → null, a changed answer without a new `arrival_by` → the guest's own). On /travel, "Who is this
+  for?" lists the party (members with their status: not added yet / making their own way / added by X) with the guest
+  and every member without an answer ticked (and anyone whose answer the guest gave); the PUT sends `applyTo` (ids —
+  each must be in the guest's party, else `400`). The banner's "We'll get there ourselves" sends `applyTo:
+  "unanswered"` (the guest + members without an answer). When someone else gave the guest's answer, /travel shows it
+  read-only ("Ravi Ram added your arrival: …" / "… told us you'll make your own way") with **Change mine** to override.
+  Admins do the same in the guest form ("Also for (same answer)" → `arrivalAlsoFor`; an answer given by someone else is
+  locked until "Change theirs"). 0020 copied each party's one answer once to members without one; nothing is copied
+  automatically since. The home "Important" banner shows while the guest's **own** answer is missing (admins too);
+  "missing" is per person everywhere (`partyArrivalFor`, `missingArrivalParties` in `src/lib/arrival.ts`).
 - **Admin Guests tab** (all from the cached `listGuests()`; helpers in `src/lib/guest-groups.ts`): each row's arrival
-  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" for party members, "not entered yet") and
+  ("Arrival: EK 544 · …", "making their own way", "(entered by / set by X)" when a member gave it, "not entered yet") and
   invitations as chips (`guest-invitations`; "No invitation set → reception only"; keys not on the list flagged);
   an **Invitation** filter (any / one key / "No invitation set", exact) and the search also matches invitation keys
   and labels;
-  "N parties haven't added arrival details" (`missingArrivalParties`) with **Remind missing guests**; "N of M guests have
+  "N guests in M parties have no arrival details yet" (`missingArrivalParties`) with **Remind missing guests**; "N of M guests have
   notifications on" (≥1 push subscription; every guest counts, test accounts included — they're deleted before launch);
   filters "Show only missing arrival" and "Show only guests with no devices" (combine with each other and the search,
   which also matches the arrival line, e.g. "own way" or a flight number); a **By party** view (one card per party —
   guests without a party name are their own one-person cards, marked "(no party name)" — with members, "N on the list ·
-  party size S" flagged "size differs" when they disagree (informative only), extra beds, the party's arrival and how many
-  members have notifications on, and its **rooms** with an "Edit rooms" / "Add rooms" editor — see **Party rooms**; a
+  party size S" flagged "size differs" when they disagree (informative only), extra-bed needs, each member's arrival and how many
+  members have notifications on, and the rooms its members are in (read-only, `PartyRooms`; rooms are assigned in the
+  **Rooms** tab or the guest form's Room field — see **Rooms (one per guest)**); a
   party is shown when any member matches the filters). The guest form's party field
   suggests existing parties ("The Sharma family (2)") and says "Joins …" / "Will join …" (different capitalisation →
   saved with the existing spelling) or "New party" so typos stand out.
-- **Arrival reminder**: recipients are the guests of parties that aren't done — admins are treated like everyone else
-  (reminded only when their own party is missing; no admin copy). The inbox entry carries
+- **Arrival reminder**: recipients are the guests whose own arrival answer is missing — admins are treated like everyone else
+  (reminded only when their own answer is missing; no admin copy). The inbox entry carries
   `notifications.recipient_guest_ids` (drizzle/0007): a guest's inbox shows a notification when its audience matches
   **and** the recipient list is empty or contains the guest — so admins don't see reminders addressed to others in their
   inbox (Admin → Notify → Notifications → *All notifications* lists everything, and filtering by a guest shows the
@@ -564,8 +504,9 @@ reminders addressed to them). The guest inbox cache is therefore keyed per guest
   still recorded with `recipients: 0`) and the route catches any other failure, so the guest's save never fails.
   Admin → Notify → Notifications lists them as "Arrival update" (*All notifications*, and *My notifications* for an
   admin who was one at send time).
-- **Rooms** on /accommodation: when the guest's party has party rooms, the card lists all of them ("Your party's
-  rooms", copy in `content/ui.json` → `accommodation`) instead of the guest's own Room / Sharing with / Extra bed lines.
+- **Rooms** on /accommodation: the card shows the guest's own room (from the room list) and "Sharing with" the other
+  guests in it; below, "Your party's rooms" lists every room a party member is in plus members without a room yet
+  (copy in `content/ui.json` → `accommodation`).
 - **Check-out** on /accommodation shows the date plus `checkOutTime` from `content/site.json` (11:00 AM).
 - **Times** display in Asia/Kolkata (IST), with a subtle "Seattle: …" secondary time.
 
@@ -597,4 +538,4 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
 - Server data is read through a version-checked in-memory cache (`src/server/cache.ts`): each entry records the
   `data_versions` stamps (Postgres triggers bump them on any write, including direct SQL) and a max age per policy.
   One small query per request validates entries. A new deployment starts with empty caches. Tracked tables: `events`,
-  `guests`, `hotels`, `notifications`, `party_rooms`, `push_subscriptions`.
+  `guests`, `hotels`, `notifications`, `push_subscriptions`.

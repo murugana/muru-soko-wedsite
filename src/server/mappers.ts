@@ -26,28 +26,26 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     role: g.role,
     invitations: g.invitations ?? [],
     partyName: g.partyName,
-    partySize: g.partySize,
+    partySize: g.partyAdults == null && g.partyKids == null ? null : (g.partyAdults ?? 0) + (g.partyKids ?? 0) || null,
     partyAdults: g.partyAdults ?? null,
     partyKids: g.partyKids ?? null,
     accommodation: {
       hotelName: g.hotelName,
       hotel: hotel ? toHotel(hotel) : null,
       stayingOnProperty: g.stayingOnProperty,
-      roomNumber: g.roomNumber,
-      roommates: g.roommates,
+      room: g.roomLabel,
       checkIn: g.checkIn,
       checkOut: g.checkOut,
-      extraBed: g.extraBed,
       notes: g.accommodationNotes,
     },
+    // The guest's answer, whoever gave it (arrival_by). A flight wins if both are ever set.
     arrival: toArrival(g),
-    // A flight wins if both are ever set (no DB constraint, see schema).
     arrivalSelfArranged: !toArrival(g) && !!g.arrivalSelfArranged,
     kid: !!g.kid,
   };
 }
 
-/** The guest's own arrival details, or null when not (fully) entered. */
+/** The stored arrival details, or null when not (fully) entered. */
 export function toArrival(g: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arrivalUpdatedAt">): Arrival | null {
   if (!g.arrivalFlight || !g.arrivalAt) return null;
   return { flightNumber: g.arrivalFlight, arrivalAt: g.arrivalAt.toISOString(), updatedAt: iso(g.arrivalUpdatedAt) };
@@ -56,10 +54,12 @@ export function toArrival(g: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arr
 export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRow | null = null): GuestRecord {
   return {
     ...toGuestProfile(g, hotel),
+    arrivalBy: g.arrivalBy ?? null,
     phone: g.phone,
     floorNeed: g.floorNeed === "ground" || g.floorNeed === "first" ? g.floorNeed : null,
     separateBeds: !!g.separateBeds,
-    roomsWith: g.roomsWith ?? null,
+    needsExtraBed: !!g.needsExtraBed,
+    roomsWith: g.roomsWith ?? [],
     createdAt: g.createdAt.toISOString(),
     lastLoginAt: iso(g.lastLoginAt),
     pushSubscriptions,

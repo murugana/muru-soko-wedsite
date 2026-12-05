@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
-import { expect, loginViaApi, test } from "./support/fixtures";
+import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
 /** Menu pages straight from content/pages (title, summary, first heading / first sentence of the body). */
 const PAGES = fs
@@ -97,12 +97,14 @@ test.describe("menu", () => {
     await expect(page.getByRole("region", { name: "Inbox" })).toBeVisible();
   });
 
-  test("accommodation shows this guest's own hotel, room, roommates and dates", async ({ page, makeGuest }) => {
+  test("accommodation shows this guest's own hotel, room, who shares it and dates", async ({ page, admin, makeGuest }) => {
+    const label = `M${uid()}`.slice(0, 20);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, roomNumber: "214" }] } })).status()).toBe(200);
+    const mate = await makeGuest({ firstName: "Sample", partyName: `Roommates ${uid()}`, room: label });
     const g = await makeGuest({
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty: true,
-      roomNumber: "214",
-      roommates: "Sample Roommate, Second Person",
+      room: label,
       checkIn: "2026-12-08",
       checkOut: "2026-12-11",
       notes: "Sea-view room",
@@ -112,15 +114,17 @@ test.describe("menu", () => {
     const d = page.getByTestId("accommodation-details");
     await expect(d.getByRole("heading", { name: "Fortune Beach Resort, ECR Chennai" })).toBeVisible();
     await expect(d).toContainText("214");
-    await expect(d).toContainText("Sample Roommate, Second Person");
+    await expect(d).toContainText(`Sample ${mate.lastName}`);
     await expect(d).toContainText("Tuesday, December 8");
     await expect(d).toContainText("Friday, December 11");
     await expect(d).toContainText("Sea-view room");
     await expect(d).toContainText("At the wedding resort");
   });
 
-  test("accommodation for an off-property guest mentions shuttles", async ({ page, makeGuest }) => {
-    const g = await makeGuest({ hotelName: "Nearby Inn", stayingOnProperty: false, roomNumber: "509" });
+  test("accommodation for an off-property guest mentions shuttles", async ({ page, admin, makeGuest }) => {
+    const label = `N${uid()}`.slice(0, 20);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, hotelName: "Nearby Inn", roomNumber: "509" }] } })).status()).toBe(200);
+    const g = await makeGuest({ hotelName: "Nearby Inn", stayingOnProperty: false, room: label });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     const d = page.getByTestId("accommodation-details");

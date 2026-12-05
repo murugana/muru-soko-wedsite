@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { GuestManager } from "@/components/admin/GuestAdmin";
 import { GuestTable } from "@/components/admin/GuestTable";
 import { ApiTokens } from "@/components/admin/ApiTokens";
-import type { ApiTokenRecord, GuestRecord, GuestUpsertResponse } from "@/lib/types";
+import type { ApiTokenRecord, GuestRecord, GuestUpsertResponse, Room } from "@/lib/types";
 import { nav, resetNav } from "./nav-mock";
 
 vi.mock("next/navigation", async () => (await import("./nav-mock")).navigationMock());
@@ -30,7 +30,7 @@ const ASHA: GuestRecord = {
   partySize: null,
   partyAdults: null,
   partyKids: null,
-  accommodation: { hotelName: HOTEL, stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+  accommodation: { hotelName: HOTEL, stayingOnProperty: true, room: "214", checkIn: null, checkOut: null, notes: null },
   arrival: null,
   arrivalSelfArranged: false,
   phone: "+919840012345",
@@ -52,11 +52,11 @@ const DRY: GuestUpsertResponse = {
         lastName: { from: null, to: "Raman" },
         phone: { from: null, to: "+91 98400 12345" },
         hotelName: { from: null, to: HOTEL },
-        roomNumber: { from: null, to: "12" },
+        room: { from: null, to: "12" },
         invitations: { from: null, to: ["mehendi", "marriage"] },
       },
     },
-    { index: 1, action: "update", guestId: "g2", login: { lastName: "Guest", phoneLast4: "0000" }, changes: { roomNumber: { from: "101", to: "214" } } },
+    { index: 1, action: "update", guestId: "g2", login: { lastName: "Guest", phoneLast4: "0000" }, changes: { room: { from: "101", to: "214" } } },
   ],
   summary: { created: 1, updated: 1, unchanged: 0, errors: 0 },
 };
@@ -79,7 +79,7 @@ describe("GuestTable (add guests in a table)", () => {
     expect(headers.at(-1)).toHaveTextContent("Row actions");
     expect(rowsOf()).toHaveLength(3);
     expect(cell(1, "Role").tagName).toBe("SELECT");
-    expect(cell(2, "Extra bed")).toHaveAttribute("type", "checkbox");
+    expect(cell(2, "Needs extra bed")).toHaveAttribute("type", "checkbox");
     expect(cell(3, "Check-in")).toHaveAttribute("type", "date");
     expect(cell(1, "Lands (IST)")).toHaveAttribute("type", "datetime-local");
     expect(cell(1, "Hotel")).toHaveAttribute("list", "guest-table-hotels");
@@ -108,15 +108,15 @@ describe("GuestTable (add guests in a table)", () => {
     expect(sent).toEqual({
       dryRun: true,
       guests: [
-        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, stayingOnProperty: true, roomNumber: "12", invitations: ["mehendi", "marriage"] },
-        { lastName: "Guest", phone: "0000", roomNumber: "214" },
+        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, stayingOnProperty: true, room: "12", invitations: ["mehendi", "marriage"] },
+        { lastName: "Guest", phone: "0000", room: "214" },
       ],
     });
     const rows = rowsOf();
     expect(rows.map((r) => r.getAttribute("data-status"))).toEqual(["create", "update", "none"]);
     expect(within(rows[0]).getByTestId("guest-row-status")).toHaveTextContent("New");
     expect(within(rows[1]).getByTestId("guest-row-status")).toHaveTextContent("Update");
-    const room = rows[1].querySelector('td[data-field="roomNumber"]')!;
+    const room = rows[1].querySelector('td[data-field="room"]')!;
     expect(room).toHaveAttribute("data-changed", "true");
     expect(room).toHaveTextContent("was: 101");
     expect(rows[1].querySelector('td[data-field="firstName"]')).not.toHaveAttribute("data-changed");
@@ -137,7 +137,7 @@ describe("GuestTable (add guests in a table)", () => {
     const user = userEvent.setup();
     render(<GuestTable />);
     const block = [
-      ["firstName", "lastName", "phone", "hotelName", "roomNumber", "tags", "extraBed"].join(T),
+      ["firstName", "lastName", "phone", "hotelName", "room", "tags", "needsExtraBed"].join(T),
       ["Asha", "Raman", "+91 98400 12345", HOTEL, "12", "mehendi; marriage", "yes"].join(T),
       ["", "Guest", "0000", "", "214", "", ""].join(T),
       ["Ravi", "Kumar", "5555", "", "", "", "no"].join(T),
@@ -147,22 +147,22 @@ describe("GuestTable (add guests in a table)", () => {
     expect(rowsOf()).toHaveLength(4);
     expect(cell(1, "Hotel")).toHaveValue(HOTEL);
     expect(cell(1, "Invitation")).toHaveValue("mehendi, marriage");
-    expect(cell(1, "Extra bed")).toBeChecked();
+    expect(cell(1, "Needs extra bed")).toBeChecked();
     expect(cell(2, "Room")).toHaveValue("214");
     expect(cell(4, "First name")).toHaveValue("Anu");
     expect(screen.getByRole("status")).toHaveTextContent("Pasted 4 rows (columns matched by the header row).");
 
     // Without a header: fills rightwards from the cell, in column order.
-    pasteInto(cell(3, "Room"), `301${T}Anu, Ravi`);
+    pasteInto(cell(3, "Room"), `301${T}2026-12-09`);
     expect(cell(3, "Room")).toHaveValue("301");
-    expect(cell(3, "Roommates")).toHaveValue("Anu, Ravi");
+    expect(cell(3, "Check-in")).toHaveValue("2026-12-09");
 
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     await screen.findByTestId("guest-preview-summary");
     expect(bodyOf(0).guests).toEqual([
-      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, roomNumber: "12", invitations: ["mehendi", "marriage"], extraBed: true },
-      { lastName: "Guest", phone: "0000", roomNumber: "214" },
-      { firstName: "Ravi", lastName: "Kumar", phone: "5555", roomNumber: "301", roommates: "Anu, Ravi", extraBed: false },
+      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, room: "12", invitations: ["mehendi", "marriage"], needsExtraBed: true },
+      { lastName: "Guest", phone: "0000", room: "214" },
+      { firstName: "Ravi", lastName: "Kumar", phone: "5555", room: "301", checkIn: "2026-12-09", needsExtraBed: false },
       { firstName: "Anu", lastName: "Kumar", phone: "6666" },
     ]);
   });
@@ -301,7 +301,7 @@ describe("GuestTable (add guests in a table)", () => {
     fetchMock.mockResolvedValueOnce(
       reply({
         dryRun: true,
-        results: [{ index: 0, action: "update", guestId: "g1", login: { lastName: "Raman", phoneLast4: "2345" }, changes: { roomNumber: { from: "214", to: "301" } } }],
+        results: [{ index: 0, action: "update", guestId: "g1", login: { lastName: "Raman", phoneLast4: "2345" }, changes: { room: { from: "214", to: "301" } } }],
         summary: { created: 0, updated: 1, unchanged: 0, errors: 0 },
       }),
     );
@@ -315,7 +315,7 @@ describe("GuestTable (add guests in a table)", () => {
     setCell(1, "Room", "301");
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     await screen.findByTestId("guest-preview-summary");
-    expect(bodyOf(0)).toEqual({ dryRun: true, guests: [{ id: "g1", roomNumber: "301" }] });
+    expect(bodyOf(0)).toEqual({ dryRun: true, guests: [{ id: "g1", room: "301" }] });
     // Loading again doesn't duplicate.
     await user.click(screen.getByRole("button", { name: "Load existing guests" }));
     expect(rowsOf()).toHaveLength(1);
@@ -334,6 +334,7 @@ describe("GuestTable (add guests in a table)", () => {
 });
 
 describe("GuestManager (Edit)", () => {
+  const room = (label: string): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null });
   const asha: GuestRecord = {
     id: "g1",
     firstName: "Asha",
@@ -344,7 +345,7 @@ describe("GuestManager (Edit)", () => {
     partySize: null,
     partyAdults: null,
     partyKids: null,
-    accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, roomNumber: "214", roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+    accommodation: { hotelName: "Fortune Beach Resort, ECR Chennai", stayingOnProperty: true, room: "214", checkIn: null, checkOut: null, notes: null },
     arrival: null,
     arrivalSelfArranged: false,
     phone: "+919840012345",
@@ -355,29 +356,28 @@ describe("GuestManager (Edit)", () => {
 
   it("Edit loads the guest into the form; Save sends id + changed fields only", async () => {
     const user = userEvent.setup();
-    render(<GuestManager guests={[asha]} />);
+    render(<GuestManager guests={[asha]} rooms={[room("214"), room("301")]} />);
     expect(screen.getByRole("heading", { name: "Add a guest" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Edit Asha Raman" }));
     expect(screen.getByRole("heading", { name: "Edit Asha Raman" })).toBeInTheDocument();
     const form = screen.getByRole("form", { name: "Edit Asha Raman" });
-    expect(within(form).getByLabelText("Room number")).toHaveValue("214");
+    expect(within(form).getByLabelText("Room")).toHaveValue("214");
 
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
     expect(await within(form).findByRole("status")).toHaveTextContent("No changes to save.");
     expect(fetchMock).not.toHaveBeenCalled();
 
     fetchMock.mockResolvedValueOnce(
-      reply({ dryRun: false, results: [{ index: 0, action: "update", guestId: "g1", login: { lastName: "Raman", phoneLast4: "2345" }, changes: { roomNumber: { from: "214", to: "301" } } }], summary: { created: 0, updated: 1, unchanged: 0, errors: 0 } }),
+      reply({ dryRun: false, results: [{ index: 0, action: "update", guestId: "g1", login: { lastName: "Raman", phoneLast4: "2345" }, changes: { room: { from: "214", to: "301" } } }], summary: { created: 0, updated: 1, unchanged: 0, errors: 0 } }),
     );
-    await user.clear(within(form).getByLabelText("Room number"));
-    await user.type(within(form).getByLabelText("Room number"), "301");
+    await user.selectOptions(within(form).getByLabelText("Room"), "301");
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
     expect(await within(form).findByText("Saved Asha Raman.")).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ guests: [{ id: "g1", roomNumber: "301" }] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ guests: [{ id: "g1", room: "301" }] });
 
     await user.click(screen.getByRole("button", { name: "+ Add instead" }));
     expect(screen.getByRole("heading", { name: "Add a guest" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Room number")).toHaveValue("");
+    expect(screen.getByLabelText("Room")).toHaveValue("");
   });
 });
 

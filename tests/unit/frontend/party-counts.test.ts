@@ -1,17 +1,16 @@
 /** Adults / kids in a party: the total rules (resolvePartyCounts), labels (plurals) and the admin form / table helpers. */
 import { describe, expect, it } from "vitest";
 import { partyLabel } from "@/lib/arrival";
-import { buildGuestPayload, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, partySizeFromCounts } from "@/lib/admin-forms";
+import { buildGuestPayload, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm } from "@/lib/admin-forms";
 import { groupByParty } from "@/lib/guest-groups";
 import { guestToRow, rowToUpsert } from "@/lib/guest-table";
 import { cellValue, parseGuestTsv } from "@/lib/guest-tsv";
-import { DEFAULT_PARTY_COUNTS_COPY, PARTY_SIZE_MISMATCH, partyCountsLabel, resolvePartyCounts, type PartyCounts } from "@/lib/party-counts";
+import { DEFAULT_PARTY_COUNTS_COPY, partyCountsLabel, partySizeOf, resolvePartyCounts, type PartyCounts } from "@/lib/party-counts";
 import type { GuestRecord } from "@/lib/types";
 import ui from "../../../content/ui.json";
 
-const none: PartyCounts = { partySize: null, partyAdults: null, partyKids: null };
-const legacy: PartyCounts = { partySize: 4, partyAdults: null, partyKids: null };
-const split: PartyCounts = { partySize: 4, partyAdults: 2, partyKids: 2 };
+const none: PartyCounts = { partyAdults: null, partyKids: null };
+const split: PartyCounts = { partyAdults: 2, partyKids: 2 };
 
 describe("resolvePartyCounts", () => {
   it("nothing given → nothing changes", () => {
@@ -19,38 +18,31 @@ describe("resolvePartyCounts", () => {
     expect(resolvePartyCounts({}, undefined)).toEqual({ set: {} });
   });
 
-  it("adults + kids set the total", () => {
-    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2 }, none)).toEqual({ set: { partyAdults: 2, partyKids: 2, partySize: 4 } });
-    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2 }, undefined)).toEqual({ set: { partyAdults: 2, partyKids: 2, partySize: 4 } });
-    // A consistent partySize is fine.
-    expect(resolvePartyCounts({ partyAdults: 3, partyKids: 1, partySize: 4 }, legacy)).toEqual({ set: { partyAdults: 3, partyKids: 1, partySize: 4 } });
+  it("adults + kids set both", () => {
+    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2 }, none)).toEqual({ set: { partyAdults: 2, partyKids: 2 } });
+    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2 }, undefined)).toEqual({ set: { partyAdults: 2, partyKids: 2 } });
   });
 
   it("kids default to 0 when only adults are given (and none are stored)", () => {
-    expect(resolvePartyCounts({ partyAdults: 2 }, none)).toEqual({ set: { partyAdults: 2, partyKids: 0, partySize: 2 } });
-    expect(resolvePartyCounts({ partyAdults: 3 }, legacy)).toEqual({ set: { partyAdults: 3, partyKids: 0, partySize: 3 } });
+    expect(resolvePartyCounts({ partyAdults: 2 }, none)).toEqual({ set: { partyAdults: 2, partyKids: 0 } });
   });
 
   it("an omitted side keeps its stored value", () => {
-    expect(resolvePartyCounts({ partyAdults: 3 }, split)).toEqual({ set: { partyAdults: 3, partyKids: 2, partySize: 5 } });
-    expect(resolvePartyCounts({ partyKids: 0 }, split)).toEqual({ set: { partyAdults: 2, partyKids: 0, partySize: 2 } });
+    expect(resolvePartyCounts({ partyAdults: 3 }, split)).toEqual({ set: { partyAdults: 3, partyKids: 2 } });
+    expect(resolvePartyCounts({ partyKids: 0 }, split)).toEqual({ set: { partyAdults: 2, partyKids: 0 } });
   });
 
   it("kids alone need adults (given or stored)", () => {
-    expect(resolvePartyCounts({ partyKids: 2 }, legacy)).toEqual({ errors: { partyAdults: expect.stringMatching(/adults is required/) } });
+    expect(resolvePartyCounts({ partyKids: 2 }, none)).toEqual({ errors: { partyAdults: expect.stringMatching(/adults is required/) } });
     expect(resolvePartyCounts({ partyKids: 2 }, undefined)).toHaveProperty("errors.partyAdults");
   });
 
-  it("null on one side next to a number counts as 0", () => {
-    expect(resolvePartyCounts({ partyAdults: 2, partyKids: null }, split)).toEqual({ set: { partyAdults: 2, partyKids: 0, partySize: 2 } });
-    expect(resolvePartyCounts({ partyAdults: null, partyKids: 1 }, split)).toEqual({ set: { partyAdults: 0, partyKids: 1, partySize: 1 } });
+  it("null on one side next to a number counts as 0; null for both clears them", () => {
+    expect(resolvePartyCounts({ partyAdults: 2, partyKids: null }, split)).toEqual({ set: { partyAdults: 2, partyKids: 0 } });
+    expect(resolvePartyCounts({ partyAdults: null, partyKids: 1 }, split)).toEqual({ set: { partyAdults: 0, partyKids: 1 } });
     expect(resolvePartyCounts({ partyAdults: null, partyKids: 0 }, split)).toEqual({ errors: { partyKids: expect.stringMatching(/at least 1/) } });
-  });
-
-  it("partySize that doesn't add up is an error on partySize", () => {
-    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2, partySize: 5 }, none)).toEqual({ errors: { partySize: PARTY_SIZE_MISMATCH } });
-    expect(resolvePartyCounts({ partyAdults: 2, partySize: 4 }, none)).toEqual({ errors: { partySize: "Party size must equal adults + kids" } });
-    expect(resolvePartyCounts({ partyAdults: 2, partyKids: 2, partySize: null }, none)).toEqual({ errors: { partySize: PARTY_SIZE_MISMATCH } });
+    expect(resolvePartyCounts({ partyAdults: null, partyKids: null }, split)).toEqual({ set: { partyAdults: null, partyKids: null } });
+    expect(resolvePartyCounts({ partyAdults: null }, split)).toEqual({ set: { partyAdults: null, partyKids: null } });
   });
 
   it("the total must be 1–50", () => {
@@ -58,18 +50,10 @@ describe("resolvePartyCounts", () => {
     expect(resolvePartyCounts({ partyAdults: 30, partyKids: 30 }, none)).toEqual({ errors: { partyAdults: expect.stringMatching(/at most 50/) } });
   });
 
-  it("partySize alone keeps a split that still adds up, clears one that doesn't", () => {
-    expect(resolvePartyCounts({ partySize: 4 }, split)).toEqual({ set: { partySize: 4 } });
-    expect(resolvePartyCounts({ partySize: 5 }, split)).toEqual({ set: { partySize: 5, partyAdults: null, partyKids: null } });
-    expect(resolvePartyCounts({ partySize: null }, split)).toEqual({ set: { partySize: null, partyAdults: null, partyKids: null } });
-    // No split stored: just the total (legacy behaviour).
-    expect(resolvePartyCounts({ partySize: 3 }, legacy)).toEqual({ set: { partySize: 3, partyAdults: null, partyKids: null } });
-  });
-
-  it("null clears the split; the total stays unless given", () => {
-    expect(resolvePartyCounts({ partyAdults: null, partyKids: null }, split)).toEqual({ set: { partyAdults: null, partyKids: null, partySize: 4 } });
-    expect(resolvePartyCounts({ partyAdults: null }, split)).toEqual({ set: { partyAdults: null, partyKids: null, partySize: 4 } });
-    expect(resolvePartyCounts({ partyKids: null, partySize: 6 }, split)).toEqual({ set: { partyAdults: null, partyKids: null, partySize: 6 } });
+  it("the party's size is adults + kids (not stored)", () => {
+    expect(partySizeOf(split)).toBe(4);
+    expect(partySizeOf({ partyAdults: 3, partyKids: null })).toBe(3);
+    expect(partySizeOf(none)).toBeNull();
   });
 });
 
@@ -114,7 +98,7 @@ const guest = (over: Partial<GuestRecord> = {}): GuestRecord => ({
   partySize: 4,
   partyAdults: 2,
   partyKids: 2,
-  accommodation: { hotelName: null, stayingOnProperty: true, roomNumber: null, roommates: null, checkIn: null, checkOut: null, extraBed: false, notes: null },
+  accommodation: { hotelName: null, stayingOnProperty: true, room: null, checkIn: null, checkOut: null, notes: null },
   arrival: null,
   arrivalSelfArranged: false,
   phone: "+919840012345",
@@ -127,23 +111,13 @@ const guest = (over: Partial<GuestRecord> = {}): GuestRecord => ({
 describe("admin guest form", () => {
   const filled = { ...EMPTY_GUEST_FORM, firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345" };
 
-  it("keeps Number of people = adults + kids while typing", () => {
-    expect(partySizeFromCounts({ partySize: "", partyAdults: "2", partyKids: "" })).toBe("2");
-    expect(partySizeFromCounts({ partySize: "2", partyAdults: "2", partyKids: "2" })).toBe("4");
-    expect(partySizeFromCounts({ partySize: "4", partyAdults: "", partyKids: "" })).toBe("4");
-    expect(partySizeFromCounts({ partySize: "4", partyAdults: "two", partyKids: "1" })).toBe("4");
-    expect(partySizeFromCounts({ partySize: "4", partyAdults: "0", partyKids: "0" })).toBe("4");
-  });
-
-  it("sends adults / kids (blank side = 0) with the total", () => {
-    expect(buildGuestPayload({ ...filled, partyAdults: "2", partyKids: "2" }).payload).toMatchObject({ partySize: 4, partyAdults: 2, partyKids: 2 });
-    expect(buildGuestPayload({ ...filled, partyAdults: "2", partySize: "2" }).payload).toMatchObject({ partySize: 2, partyAdults: 2, partyKids: 0 });
-    expect(buildGuestPayload({ ...filled, partySize: "3" }).payload).toMatchObject({ partySize: 3, partyAdults: null, partyKids: null });
-    expect(buildGuestUpsert({ ...filled, partyAdults: "2", partyKids: "2" }).item).toMatchObject({ partySize: 4, partyAdults: 2, partyKids: 2 });
+  it("sends adults / kids (blank side = 0)", () => {
+    expect(buildGuestPayload({ ...filled, partyAdults: "2", partyKids: "2" }).payload).toMatchObject({ partyAdults: 2, partyKids: 2 });
+    expect(buildGuestPayload({ ...filled, partyAdults: "2" }).payload).toMatchObject({ partyAdults: 2, partyKids: 0 });
+    expect(buildGuestUpsert({ ...filled, partyAdults: "2", partyKids: "2" }).item).toMatchObject({ partyAdults: 2, partyKids: 2 });
   });
 
   it("validates the counts and the total", () => {
-    expect(buildGuestPayload({ ...filled, partyAdults: "2", partyKids: "2", partySize: "5" }).errors).toEqual({ partySize: PARTY_SIZE_MISMATCH });
     expect(buildGuestPayload({ ...filled, partyAdults: "-1" }).errors.partyAdults).toMatch(/whole number from 0/);
     expect(buildGuestPayload({ ...filled, partyKids: "1.5", partyAdults: "1" }).errors.partyKids).toMatch(/whole number from 0/);
     expect(buildGuestPayload({ ...filled, partyAdults: "0", partyKids: "0" }).errors.partyAdults).toMatch(/at least 1/);
@@ -153,8 +127,8 @@ describe("admin guest form", () => {
   it("editing sends only the counts that changed; clearing both sends null", () => {
     const g = guest();
     const original = { id: g.id, values: guestToForm(g) };
-    expect(original.values).toMatchObject({ partySize: "4", partyAdults: "2", partyKids: "2" });
-    expect(buildGuestUpsert({ ...original.values, partyAdults: "3", partySize: "5" }, original).item).toEqual({ id: "g1", partyAdults: 3, partySize: 5 });
+    expect(original.values).toMatchObject({ partyAdults: "2", partyKids: "2" });
+    expect(buildGuestUpsert({ ...original.values, partyAdults: "3" }, original).item).toEqual({ id: "g1", partyAdults: 3 });
     expect(buildGuestUpsert({ ...original.values, partyAdults: "", partyKids: "" }, original).item).toEqual({ id: "g1", partyAdults: null, partyKids: null });
   });
 });
@@ -171,8 +145,8 @@ describe("guest table and spreadsheet", () => {
 
   it("loads the split into its cells and sends only changed cells", () => {
     const row = guestToRow(guest(), "Asia/Kolkata");
-    expect(row.cells).toMatchObject({ partySize: "4", partyAdults: "2", partyKids: "2" });
-    expect(rowToUpsert({ ...row, cells: { ...row.cells, partyKids: "1" } })).toEqual({ id: "g1", partyKids: 1 });
+    expect(row.cells).toMatchObject({ partyAdults: "2", partyKids: "2" });
+    expect(rowToUpsert({ ...row, cells: { ...row.cells, partyKids: "1" } })).toEqual({ id: "g1", partyAdults: 2, partyKids: 1 });
     expect(guestToRow(guest({ partyAdults: null, partyKids: null }), "Asia/Kolkata").cells).toMatchObject({ partyAdults: "", partyKids: "" });
   });
 });

@@ -1,14 +1,17 @@
 import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
 test.describe("party, accommodation and arrival details", () => {
-  test("the accommodation card shows party, people, extra bed and check-out date + time", async ({ page, makeGuest }) => {
+  test("the accommodation card shows party, people, room, extra bed and check-out date + time", async ({ page, admin, makeGuest }) => {
     const party = `The Sharma family ${uid()}`;
-    const g = await makeGuest({ partyName: party, partySize: 2, extraBed: true, roomNumber: "305", checkIn: "2026-12-08", checkOut: "2026-12-11" });
+    const label = `A${uid()}`.slice(0, 20);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, extraBeds: 1, roomNumber: "305" }] } })).status()).toBe(200);
+    const g = await makeGuest({ partyName: party, partyAdults: 2, needsExtraBed: true, room: label, checkIn: "2026-12-08", checkOut: "2026-12-11" });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     const d = page.getByTestId("accommodation-details");
     await expect(d).toContainText("Party");
     await expect(d).toContainText(`${party} · 2 people`);
+    await expect(d).toContainText("305");
     await expect(d).toContainText("Extra bed");
     await expect(d.getByText("Yes", { exact: true })).toBeVisible();
     await expect(d).toContainText("Friday, December 11, 11:00 AM");
@@ -17,7 +20,7 @@ test.describe("party, accommodation and arrival details", () => {
   });
 
   test("no extra bed row unless one is arranged", async ({ page, makeGuest }) => {
-    const g = await makeGuest({ partySize: 1 });
+    const g = await makeGuest({ partyAdults: 1 });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
     const d = page.getByTestId("accommodation-details");
@@ -25,10 +28,10 @@ test.describe("party, accommodation and arrival details", () => {
     await expect(d).not.toContainText("Extra bed");
   });
 
-  test("home banner asks for flight details until someone in the party adds them on /travel", async ({ page, browser, baseURL, makeGuest }) => {
+  test("home banner asks for flight details until someone in the party adds them for them on /travel", async ({ page, browser, baseURL, makeGuest }) => {
     const party = `The Rao family ${uid()}`;
-    const first = await makeGuest({ firstName: "Anil", partyName: party, partySize: 2 });
-    const second = await makeGuest({ firstName: "Bina", partyName: party.toUpperCase(), partySize: 2 });
+    const first = await makeGuest({ firstName: "Anil", partyName: party, partyAdults: 2 });
+    const second = await makeGuest({ firstName: "Bina", partyName: party.toUpperCase(), partyAdults: 2 });
     const other = await makeGuest({ firstName: "Chitra", partyName: `Someone else ${uid()}` });
 
     await loginViaApi(page, first.lastName, first.last4);
@@ -44,6 +47,11 @@ test.describe("party, accommodation and arrival details", () => {
     await form.getByLabel(/^Flight number/).fill("ek 544");
     await form.getByLabel(/^Arrival date/).fill("2026-12-08");
     await form.getByLabel(/^Landing time/).fill("03:35");
+    // Who is this for: Anil and Bina (no answer yet) are both ticked.
+    const who = form.getByTestId("arrival-who-for");
+    await expect(who).toContainText("Who is this for?");
+    await expect(who.getByRole("checkbox", { name: /^You/ })).toBeChecked();
+    await expect(who.getByRole("checkbox", { name: new RegExp(`^Bina ${second.lastName}`) })).toBeChecked();
     await form.getByRole("button", { name: "Save arrival details" }).click();
     await expect(card.getByRole("status")).toHaveText("Thank you! Your arrival details are saved.");
     await expect(card.getByTestId("arrival-summary-flight")).toHaveText("EK 544 · Tue, Dec 8, 3:35 AM IST");
@@ -60,7 +68,7 @@ test.describe("party, accommodation and arrival details", () => {
     await expect(page.getByText(`Vanakkam, ${first.firstName}`)).toBeVisible();
     await expect(page.getByTestId("arrival-banner")).toHaveCount(0);
 
-    // Another member of the same party: no banner; /travel says who added the party's arrival.
+    // Bina: no banner; /travel says who added her arrival, and she can change hers.
     const ctx2 = await browser.newContext({ baseURL });
     const p2 = await ctx2.newPage();
     await loginViaApi(p2, second.lastName, second.last4);
@@ -68,7 +76,8 @@ test.describe("party, accommodation and arrival details", () => {
     await expect(p2.getByText(`Vanakkam, ${second.firstName}`)).toBeVisible();
     await expect(p2.getByTestId("arrival-banner")).toHaveCount(0);
     await p2.goto("/travel");
-    await expect(p2.getByTestId("arrival-party-done")).toContainText(`Anil ${first.lastName} has already added your party's arrival: EK 544 · Tue, Dec 8, 3:35 AM IST`);
+    await expect(p2.getByTestId("arrival-party-done")).toContainText(`Anil ${first.lastName} added your arrival: EK 544 · Tue, Dec 8, 3:35 AM IST`);
+    await expect(p2.getByTestId("arrival-summary").getByRole("button", { name: "Change mine" })).toBeVisible();
     await ctx2.close();
 
     // A guest from a different party still sees the banner.
@@ -141,7 +150,8 @@ test.describe("party, accommodation and arrival details", () => {
     const gctx = await browser.newContext({ baseURL });
     const res = await gctx.request.post("/api/auth/login", { data: { lastName: filler.lastName, phoneLast4: filler.last4 } });
     expect(res.status()).toBe(200);
-    const put = await gctx.request.put("/api/me/arrival", { data: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z" } });
+    // Deepa adds it for herself and everyone in her party without an answer (Esha).
+    const put = await gctx.request.put("/api/me/arrival", { data: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", applyTo: "unanswered" } });
     expect(put.status()).toBe(200);
     await gctx.close();
 

@@ -11,7 +11,7 @@ import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
-import { RoomsAdmin, type RoomsTabParty } from "@/components/admin/RoomsAdmin";
+import { RoomsAdmin } from "@/components/admin/RoomsAdmin";
 import { SupportQueue } from "@/components/admin/SupportQueue";
 import { ReadOnlyProvider } from "@/components/admin/ReadOnly";
 import { TestTools } from "@/components/admin/TestTools";
@@ -19,12 +19,10 @@ import { PageHeader } from "@/components/SiteChrome";
 import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
 import { buildDirectory } from "@/lib/guest-directory";
-import { partyInfoFrom } from "@/lib/party-rooms";
-import { roomsWithParties } from "@/lib/rooms";
+import { roomPlan, unroomedParties } from "@/lib/rooms";
 import { requireStaff } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
-import { listPartyRooms, listRoomLinks } from "@/server/party-rooms";
 import { listRooms } from "@/server/rooms";
 import { listSupportForStaff } from "@/server/support";
 import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
@@ -75,7 +73,7 @@ export default async function AdminPage() {
   const [site, ui, invitations] = await Promise.all([getSite(), getUi(), getInvitations()]);
   // Each database-backed section loads on its own: if one fails, the rest of the page still renders (that section
   // shows empty) and the failure is logged with its name and stack, instead of the whole page erroring.
-  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, partyRooms, roomLinks, roomList, support] = await Promise.all([
+  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, roomList, support] = await Promise.all([
     section("events", listAllEvents(), []),
     section("guests", listGuests(), []),
     section("hotels", listHotels(), []),
@@ -85,35 +83,19 @@ export default async function AdminPage() {
     section("myDevices", countDevices(admin.id), 0),
     section("totalDevices", countAllDevices(), 0),
     readOnly ? Promise.resolve([]) : section("apiTokens", listApiTokens(), []),
-    section("partyRooms", listPartyRooms(), {}),
-    section("roomLinks", listRoomLinks(), { list: [], shares: {} }),
     section("rooms", listRooms(), []),
     section("support", listSupportForStaff(admin.id), []),
   ]);
 
-  // Rooms tab: each room-list room with its party rooms; every party (for assigning), from the cached guest list.
-  const rooms = computed("rooms", () => roomsWithParties(roomList, roomLinks.list), []);
-  const roomParties: RoomsTabParty[] = computed(
-    "roomParties",
-    () =>
-      Object.entries(partyInfoFrom(guests.map((g) => ({ partyName: g.partyName, hotelName: g.accommodation.hotelName }))))
-        .map(([key, info]) => ({
-          key,
-          name: info.name,
-          rooms: partyRooms[key] ?? [],
-          members: guests.filter((g) => (g.partyName ?? "").trim().replace(/\s+/g, " ").toLowerCase() === key).map((g) => `${g.firstName} ${g.lastName}`),
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [],
-  );
+  // Rooms tab: each room-list room with the guests in it, and the guests still to be roomed (cached guest list).
+  const rooms = computed("rooms", () => roomPlan(roomList, guests), []);
+  const unroomed = computed("unroomed", () => unroomedParties(guests), []);
 
   const openSupport = support.filter((r) => r.status === "open").length;
 
   // Directory tab: every guest with their room, extra bed, floor and hotel (from the same cached data).
   const directory = computed("directory", () => buildDirectory({
     guests,
-    partyRooms,
-    shares: roomLinks.shares,
     rooms: roomList,
     resortNames: [site.venue.name, site.venue.shortName],
     resortLabel: site.venue.shortName,
@@ -188,22 +170,21 @@ export default async function AdminPage() {
                     hotelNames={hotels.map((h) => h.name)}
                     timeZone={site.timezone}
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
-                    partyRooms={partyRooms}
-                    roomLinks={roomLinks}
+                    rooms={roomList}
                   />
                   {readOnly ? null : (
                   <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">
                       Add guests (table)
                     </h2>
-                    <GuestTable guests={guests} invitations={invitations} hotelNames={hotels.map((h) => h.name)} timeZone={site.timezone} example={example} />
+                    <GuestTable guests={guests} invitations={invitations} hotelNames={hotels.map((h) => h.name)} roomLabels={roomList.map((r) => r.label)} timeZone={site.timezone} example={example} />
                   </section>
                   )}
                 </div>
               ),
             },
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
-            { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} parties={roomParties} /> },
+            { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} unroomed={unroomed} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
             ...(readOnly
               ? []

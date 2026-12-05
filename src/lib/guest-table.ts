@@ -29,7 +29,7 @@ export interface GuestTableRow {
   cells: GuestCells;
 }
 
-export const EMPTY_CELLS: GuestCells = Object.fromEntries(TABLE_FIELDS.map((f) => [f, ""])) as GuestCells;
+export const EMPTY_CELLS: GuestCells = Object.fromEntries(GUEST_UPSERT_FIELDS.map((f) => [f, ""])) as GuestCells;
 
 let nextKey = 1;
 export function emptyRow(): GuestTableRow {
@@ -78,6 +78,11 @@ export function rowToUpsert(row: GuestTableRow): GuestUpsertInput | null {
       if (row.original && same(now, valueOf(f, row.original[f]))) continue;
       g[f] = now;
     }
+    // Adults and kids go together (the size is their sum), so changing one sends both.
+    if ("partyAdults" in g || "partyKids" in g) {
+      g.partyAdults = valueOf("partyAdults", row.cells.partyAdults);
+      g.partyKids = valueOf("partyKids", row.cells.partyKids);
+    }
   } else {
     for (const f of TABLE_FIELDS) {
       if (row.cells[f].trim() === "") continue;
@@ -102,8 +107,9 @@ export function rowsToUpsert(rows: readonly GuestTableRow[]): { guests: GuestUps
 
 const yesNo = (b: boolean) => (b ? "yes" : "no");
 
-/** An existing guest → a table row (landing time shown in `timeZone`, the wedding's IST). */
-export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
+/** An existing guest → a table row (landing time shown in `timeZone`, the wedding's IST; "rooms with" as full names
+ *  via `nameOf`, else ids). */
+export function guestToRow(g: GuestRecord, timeZone: string, nameOf: (id: string) => string | undefined = () => undefined): GuestTableRow {
   const a = g.accommodation;
   const cells: GuestCells = {
     firstName: g.firstName,
@@ -113,23 +119,21 @@ export function guestToRow(g: GuestRecord, timeZone: string): GuestTableRow {
     invitations: g.invitations.join(", "),
     hotelName: a.hotelName ?? "",
     stayingOnProperty: yesNo(a.stayingOnProperty),
-    roomNumber: a.roomNumber ?? "",
-    roommates: a.roommates ?? "",
+    room: a.room ?? "",
     checkIn: a.checkIn ?? "",
     checkOut: a.checkOut ?? "",
     notes: a.notes ?? "",
     partyName: g.partyName ?? "",
-    partySize: g.partySize == null ? "" : String(g.partySize),
-    partyAdults: g.partyAdults == null ? "" : String(g.partyAdults),
-    partyKids: g.partyKids == null ? "" : String(g.partyKids),
-    extraBed: yesNo(a.extraBed),
+    partyAdults: g.partyAdults != null ? String(g.partyAdults) : "",
+    partyKids: g.partyKids != null ? String(g.partyKids) : "",
     arrivalFlight: g.arrival?.flightNumber ?? "",
     arrivalAt: g.arrival ? utcIsoToZonedLocal(g.arrival.arrivalAt, timeZone) : "",
     arrivalSelfArranged: yesNo(g.arrivalSelfArranged),
     kid: yesNo(!!g.kid),
     floorNeed: g.floorNeed ?? "",
     separateBeds: yesNo(!!g.separateBeds),
-    roomsWith: g.roomsWith ?? "",
+    needsExtraBed: yesNo(!!g.needsExtraBed),
+    roomsWith: (g.roomsWith ?? []).map((id) => nameOf(id) ?? id).join(", "),
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };
 }

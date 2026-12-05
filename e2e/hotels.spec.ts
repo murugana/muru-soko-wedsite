@@ -17,7 +17,7 @@ test.describe("hotels", () => {
     await expect(page.getByRole("button", { name: `Edit ${name}` })).toBeVisible();
 
     // Guest imported with a differently-cased hotel name is linked to that hotel.
-    const g = await makeGuest({ hotelName: name.toUpperCase(), stayingOnProperty: false, roomNumber: "12" });
+    const g = await makeGuest({ hotelName: name.toUpperCase(), stayingOnProperty: false });
     const ctx = await browser.newContext({ baseURL });
     const gp = await ctx.newPage();
     await loginViaApi(gp, g.lastName, g.last4);

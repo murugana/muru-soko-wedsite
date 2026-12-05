@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { arrivalSchema, guestCreateSchema, guestPatchSchema, guestUpsertItemSchema } from "@/server/validation";
 
 describe("arrivalSchema", () => {
+  it("takes who it is for: guest ids or \"unanswered\"", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(arrivalSchema.parse({ selfArranged: true, applyTo: "unanswered" })).toEqual({ selfArranged: true, applyTo: "unanswered" });
+    expect(arrivalSchema.parse({ selfArranged: true, applyTo: [id, id] })).toEqual({ selfArranged: true, applyTo: [id] });
+    expect(arrivalSchema.safeParse({ selfArranged: true, applyTo: [] }).success).toBe(false);
+    expect(arrivalSchema.safeParse({ selfArranged: true, applyTo: ["nope"] }).success).toBe(false);
+  });
+
   it("normalises the flight number and the time to UTC", () => {
     const r = arrivalSchema.safeParse({ flightNumber: " ek  544 ", arrivalAt: "2026-12-08T03:35:00+05:30" });
     expect(r.success && r.data).toEqual({ flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z" });
@@ -33,20 +41,19 @@ describe("arrivalSchema", () => {
 describe("guest schemas: party fields", () => {
   const base = { firstName: "A", lastName: "B", phone: "1234" };
 
-  it("accepts and normalises party name, size and extra bed", () => {
-    const g = guestCreateSchema.parse({ ...base, partyName: "  The  Sharma family ", partySize: 2, accommodation: { extraBed: true } });
-    expect(g).toMatchObject({ partyName: "The Sharma family", partySize: 2, accommodation: { extraBed: true } });
+  it("accepts and normalises party name and counts", () => {
+    const g = guestCreateSchema.parse({ ...base, partyName: "  The  Sharma family ", partyAdults: 2 });
+    expect(g).toMatchObject({ partyName: "The Sharma family", partyAdults: 2 });
     expect(guestCreateSchema.parse({ ...base, partyName: "   " }).partyName).toBeNull();
   });
 
   it("leaves missing fields undefined on PATCH and allows clearing with null", () => {
     expect(guestPatchSchema.parse({})).toEqual({});
-    expect(guestPatchSchema.parse({ partyName: null, partySize: null })).toEqual({ partyName: null, partySize: null });
+    expect(guestPatchSchema.parse({ partyName: null, partyAdults: null })).toEqual({ partyName: null, partyAdults: null });
   });
 
-  it("validates the party size", () => {
-    for (const partySize of [0, 2.5, 51, "2"]) expect(guestCreateSchema.safeParse({ ...base, partySize }).success, String(partySize)).toBe(false);
-    expect(guestCreateSchema.safeParse({ ...base, accommodation: { extraBed: "yes" } }).success).toBe(false);
+  it("validates the counts", () => {
+    for (const partyAdults of [-1, 2.5, 51, "2"]) expect(guestCreateSchema.safeParse({ ...base, partyAdults }).success, String(partyAdults)).toBe(false);
   });
 });
 
@@ -54,17 +61,29 @@ describe("guestUpsertItemSchema: party fields", () => {
   const base = { firstName: "A", lastName: "B", phone: "1234" };
 
   it("normalises the party name and keeps omitted fields omitted", () => {
-    const g = guestUpsertItemSchema.parse({ ...base, partyName: "  The Raman  family", partySize: 3, extraBed: true });
-    expect(g).toMatchObject({ partyName: "The Raman family", partySize: 3, extraBed: true });
+    const g = guestUpsertItemSchema.parse({ ...base, partyName: "  The Raman  family", partyAdults: 3, needsExtraBed: true, room: " 7 " });
+    expect(g).toMatchObject({ partyName: "The Raman family", partyAdults: 3, needsExtraBed: true, room: "7" });
     const omitted = guestUpsertItemSchema.parse(base);
     expect(omitted).not.toHaveProperty("partyName");
-    expect(omitted).not.toHaveProperty("partySize");
-    expect(omitted).not.toHaveProperty("extraBed");
-    expect(guestUpsertItemSchema.parse({ ...base, partyName: null, partySize: null, extraBed: null })).toMatchObject({ partyName: null, partySize: null, extraBed: null });
+    expect(omitted).not.toHaveProperty("partyAdults");
+    expect(omitted).not.toHaveProperty("needsExtraBed");
+    expect(omitted).not.toHaveProperty("arrivalAlsoFor");
+    expect(guestUpsertItemSchema.parse({ ...base, partyName: null, partyAdults: null, needsExtraBed: null, room: null })).toMatchObject({
+      partyName: null,
+      partyAdults: null,
+      needsExtraBed: null,
+      room: null,
+    });
   });
 
-  it("rejects bad party sizes and extra-bed values", () => {
-    for (const partySize of [0, 2.5, 51, "two"]) expect(guestUpsertItemSchema.safeParse({ ...base, partySize }).success, String(partySize)).toBe(false);
-    expect(guestUpsertItemSchema.safeParse({ ...base, extraBed: "maybe" }).success).toBe(false);
+  it("rejects bad counts, extra-bed values and removed fields", () => {
+    for (const partyAdults of [-1, 2.5, 51, "two"]) expect(guestUpsertItemSchema.safeParse({ ...base, partyAdults }).success, String(partyAdults)).toBe(false);
+    expect(guestUpsertItemSchema.safeParse({ ...base, needsExtraBed: "maybe" }).success).toBe(false);
+    for (const gone of ["partySize", "roomNumber", "roommates", "extraBed"]) expect(guestUpsertItemSchema.safeParse({ ...base, [gone]: 1 }).success, gone).toBe(false);
+  });
+
+  it("arrivalAlsoFor is a list of guests", () => {
+    expect(guestUpsertItemSchema.parse({ ...base, arrivalAlsoFor: [" Anu Rao "] }).arrivalAlsoFor).toEqual(["Anu Rao"]);
+    expect(guestUpsertItemSchema.safeParse({ ...base, arrivalAlsoFor: "Anu" }).success).toBe(false);
   });
 });

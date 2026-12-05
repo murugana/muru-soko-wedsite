@@ -1,20 +1,21 @@
-import { roomsWithParties } from "@/lib/rooms";
+import { roomPlan } from "@/lib/rooms";
 import { requireAdmin, requireStaff } from "@/server/auth";
+import { listGuestsDb } from "@/server/guests";
 import { handle, json, parseBody } from "@/server/http";
-import { loadRoomLinksDb } from "@/server/party-rooms";
 import { listRoomsDb, roomsBodySchema, setRooms } from "@/server/rooms";
 
 export const dynamic = "force-dynamic";
 
 /**
- * The room list, read fresh: `{ rooms: RoomWithParties[] }` — each room with the party rooms assigned to it.
- * Admin session or admin API token.
+ * The room list, read fresh: `{ rooms: RoomWithGuests[] }` — each room with the guests in it, adults / kids against
+ * its maximum occupancy, needs it doesn't meet and "rooms with" it splits. Staff session or admin API token.
+ * Guests are put in rooms through the guest upsert procedure (`room`).
  */
 export const GET = handle(async (req: Request) => {
   const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
-  const [rooms, links] = await Promise.all([listRoomsDb(), loadRoomLinksDb()]);
-  return json({ rooms: roomsWithParties(rooms, links.list) });
+  const [rooms, guests] = await Promise.all([listRoomsDb(), listGuestsDb()]);
+  return json({ rooms: roomPlan(rooms, guests) });
 });
 
 /**

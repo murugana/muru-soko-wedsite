@@ -50,18 +50,15 @@ export function toUpsertItem(input: GuestCreateInput | GuestPatchInput): GuestUp
   put("role", input.role);
   put("invitations", input.invitations);
   put("partyName", input.partyName);
-  put("partySize", input.partySize);
   put("partyAdults", input.partyAdults);
   put("partyKids", input.partyKids);
   put("kid", input.kid);
   const a = input.accommodation ?? {};
   put("hotelName", a.hotelName);
   put("stayingOnProperty", a.stayingOnProperty);
-  put("roomNumber", a.roomNumber);
-  put("roommates", a.roommates);
+  put("room", a.room);
   put("checkIn", a.checkIn);
   put("checkOut", a.checkOut);
-  put("extraBed", a.extraBed);
   put("notes", a.notes);
   return out;
 }

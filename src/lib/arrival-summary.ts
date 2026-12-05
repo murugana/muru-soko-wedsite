@@ -33,9 +33,10 @@ export interface ArrivalSummaryCopy {
 }
 
 /**
- * What the /travel card shows once the guest's party has an arrival answer (null = nothing yet → the empty form).
- * - `by: "you"`: the guest's own flight (`kind: "flight"`, editable) or "own way" (`kind: "self"`, editable + undo);
- * - `by: "party"`: another party member answered (the guest can still add their own flight).
+ * What the /travel card shows once the guest has an arrival answer (null = nothing yet → the empty form).
+ * - `by: "you"`: the guest gave it — their flight (`kind: "flight"`, editable) or "own way" (`kind: "self"`, editable
+ *   + undo);
+ * - `by: "party"`: another party member gave it for them (read-only, with "Change mine" to override).
  */
 export type ArrivalSummary =
   | { by: "you"; kind: "flight"; text: string; byline: string }
@@ -44,18 +45,17 @@ export type ArrivalSummary =
 
 export function arrivalSummary(data: ArrivalResponse, timeZone: string, copy: ArrivalSummaryCopy): ArrivalSummary | null {
   const by = data.party.filledBy;
-  const name = by ? `${by.firstName} ${by.lastName}` : "";
-  const byline = (updatedAt: string | null | undefined) =>
-    updatedAt ? fillTemplate(copy.summaryBy, { name, when: formatSavedAt(updatedAt, timeZone) }) : fillTemplate(copy.summaryByNoDate, { name });
-  // The guest's own answer always wins for their party, so `filledBy` is the guest themself here.
-  if (data.arrival) {
-    return { by: "you", kind: "flight", text: formatArrival(data.arrival, timeZone), byline: by ? byline(data.arrival.updatedAt ?? by.updatedAt) : "" };
+  if (!by || (!data.arrival && !data.selfArranged)) return null;
+  const name = `${by.firstName} ${by.lastName}`;
+  const selfId = data.members?.find((m) => m.you)?.guestId;
+  const byline = by.updatedAt ? fillTemplate(copy.summaryBy, { name, when: formatSavedAt(by.updatedAt, timeZone) }) : fillTemplate(copy.summaryByNoDate, { name });
+  if (selfId && by.guestId !== selfId) {
+    return data.arrival
+      ? { by: "party", kind: "flight", text: fillTemplate(copy.partyDone, { name, flight: formatArrival(data.arrival, timeZone) }), byline: null }
+      : { by: "party", kind: "self", text: fillTemplate(copy.partyDoneSelf, { name }), byline: null };
   }
-  if (data.selfArranged) return { by: "you", kind: "self", text: copy.selfArranged, byline: by ? byline(by.updatedAt) : "" };
-  if (!by) return null;
-  return by.arrival
-    ? { by: "party", kind: "flight", text: fillTemplate(copy.partyDone, { name, flight: formatArrival(by.arrival, timeZone) }), byline: null }
-    : { by: "party", kind: "self", text: fillTemplate(copy.partyDoneSelf, { name }), byline: null };
+  if (data.arrival) return { by: "you", kind: "flight", text: formatArrival(data.arrival, timeZone), byline };
+  return { by: "you", kind: "self", text: copy.selfArranged, byline };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

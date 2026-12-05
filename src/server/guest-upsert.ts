@@ -22,12 +22,20 @@
  * - Party names join an existing party's spelling (case / extra spaces ignored) and are reported as
  *   `party: { name, status: "existing" | "new", members }`, so typos that would start a new party stand out.
  * - Arrival parameters (arrivalFlight, arrivalAt, arrivalSelfArranged) follow the guest form's rules (resolveArrival).
- * - Party counts (partySize, partyAdults, partyKids) follow resolvePartyCounts (src/lib/party-counts.ts): adults/kids
- *   set partySize = adults + kids; a partySize that doesn't add up is an error; partySize alone clears a split that no
- *   longer matches it.
+ *   Answers are per person; `arrivalAlsoFor` (party members, by id or full name) gives the row's resulting answer to
+ *   them too, recorded as given by this guest (arrival_by). Someone outside the party, or a member whose own row in the
+ *   request also sets an arrival, is an error.
+ * - Party counts (partyAdults, partyKids) follow resolvePartyCounts (src/lib/party-counts.ts). They are a party fact:
+ *   the database (trigger guests_party_sync, drizzle/0020) gives every member the same counts. The plan reports those
+ *   members (and the `arrivalAlsoFor` ones) as `alsoUpdates`; two rows giving one party different counts is an error.
+ * - `room` is a room-list room (label, any case). Prechecked against the room's maximum occupancy with everyone in it
+ *   after the whole request (the deferred trigger guests_room_capacity enforces it again at commit); a need the room
+ *   doesn't meet (floor, separate beds) is a warning.
+ * - `roomsWith` entries must each be exactly one guest (the trigger guests_rooms_with_check refuses unknown ids).
  */
-import { findGuestByName, fullName } from "@/lib/room-needs";
-import { eq } from "drizzle-orm";
+import { findGuestByName, fullName, overCapacity, unmetNeeds } from "@/lib/room-needs";
+import { findRoom } from "@/lib/rooms";
+import { eq, inArray } from "drizzle-orm";
 import type { ZodError } from "zod";
 import { normalizePartyName, partyKey } from "@/lib/arrival";
 import { partyOptions } from "@/lib/guest-groups";
@@ -35,7 +43,7 @@ import { PARTY_COUNT_FIELDS, resolvePartyCounts } from "@/lib/party-counts";
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertResponse, type GuestUpsertResult } from "@/lib/types";
 import { getDb, type Db } from "./db";
 import { HttpError } from "./http";
-import { guests, hotels, type GuestRow } from "./db/schema";
+import { guests, hotels, rooms, type GuestRow } from "./db/schema";
 import { normalizeLastName, phoneLast4 } from "./normalize";
 import { guestUpsertItemSchema, type GuestUpsertItem } from "./validation";
 
@@ -70,35 +78,34 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   invitations: "invitations",
   hotelName: "hotelName",
   stayingOnProperty: "stayingOnProperty",
-  roomNumber: "roomNumber",
-  roommates: "roommates",
+  room: "roomLabel",
   checkIn: "checkIn",
   checkOut: "checkOut",
   notes: "accommodationNotes",
   partyName: "partyName",
-  partySize: "partySize",
   partyAdults: "partyAdults",
   partyKids: "partyKids",
-  extraBed: "extraBed",
   arrivalFlight: "arrivalFlight",
   arrivalAt: "arrivalAt",
   arrivalSelfArranged: "arrivalSelfArranged",
   kid: "kid",
   floorNeed: "floorNeed",
   separateBeds: "separateBeds",
+  needsExtraBed: "needsExtraBed",
   roomsWith: "roomsWith",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   invitations: [],
   stayingOnProperty: false,
-  extraBed: false,
   role: "guest",
   arrivalSelfArranged: false,
   kid: false,
   separateBeds: false,
+  needsExtraBed: false,
+  roomsWith: [],
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
-/** Resolved together by resolvePartyCounts (partySize = partyAdults + partyKids). */
+/** Resolved together by resolvePartyCounts. */
 const PARTY_FIELDS = new Set<GuestUpsertField>(PARTY_COUNT_FIELDS);
 
 /** Stored value of a field as the procedure reports it (timestamps as UTC ISO strings). */
@@ -171,6 +178,10 @@ interface Plan {
   code?: UpsertErrorCode;
   existing?: GuestRow;
   write?: Partial<GuestInsert>;
+  /** "Rooms with" naming guests this request adds ("@row:<index>"): written once those rows have ids. */
+  roomsWithRefs?: string[];
+  /** `arrivalAlsoFor`: existing guests who get this row's resulting arrival answer. */
+  arrivalAlso?: { ids: string[]; set: { arrivalFlight: string | null; arrivalAt: string | null; arrivalSelfArranged: boolean } };
 }
 
 export async function upsertGuests(input: readonly unknown[], opts: UpsertOptions = {}): Promise<UpsertOutcome> {
@@ -181,9 +192,20 @@ export async function upsertGuests(input: readonly unknown[], opts: UpsertOption
   } catch (err) {
     // A concurrent write took the same login key between planning and writing.
     if (isUniqueViolation(err)) throw new HttpError(409, "Another guest has the same last name and phone ending — try again");
+    // A database guard (drizzle/0020): room capacity or "rooms with" naming a guest that no longer exists.
+    const guard = guardMessage(err);
+    if (guard) throw new HttpError(409, guard);
     throw err;
   }
 }
+
+/** The message of a database guard (check / foreign-key violation raised by a trigger), if that's what `err` is. */
+const guardMessage = (err: unknown): string | null => {
+  const e = err as { code?: string; message?: string; cause?: unknown } | null;
+  if (!e) return null;
+  if ((e.code === "23514" || e.code === "23503") && e.message) return `${e.message} — nothing was saved`;
+  return e.cause ? guardMessage(e.cause) : null;
+};
 
 const isUniqueViolation = (err: unknown): boolean => {
   const e = err as { code?: string; cause?: unknown } | null;
@@ -196,6 +218,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     const byId = new Map(allGuests.map((g) => [g.id, g]));
     const byKey = new Map(allGuests.map((g) => [rowKey(g), g]));
     const hotelRows = await tx.select({ name: hotels.name }).from(hotels);
+    const roomList = await tx.select().from(rooms);
     const hotelByLower = new Map(hotelRows.map((h) => [h.name.toLowerCase(), h.name]));
 
     const seenKeys = new Map<string, number>();
@@ -223,11 +246,30 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     /** Existing members of a party (excluding `selfId`), as stored before this request. */
     const membersOf = (k: string, selfId?: string) => allGuests.filter((g) => g.id !== selfId && partyKey(g.partyName) === k).length;
 
-    // Guests this request adds or renames, by row, so "rooms with" can name someone added in the same request.
-    const requestNames = input.flatMap((raw, index) => {
+    // "Rooms with" candidates: every guest by their name after this request (a row that renames a guest counts under
+    // its new name), plus guests this request adds (they have no id yet: "@row:<index>", filled in after the insert).
+    const requestRows = input.map((raw, index) => {
       const p = guestUpsertItemSchema.safeParse(raw);
-      return p.success && p.data.firstName && p.data.lastName ? [{ index, firstName: p.data.firstName, lastName: p.data.lastName }] : [];
+      if (!p.success) return null;
+      const g = p.data.id
+        ? byId.get(p.data.id.toLowerCase())
+        : p.data.lastName && p.data.phone !== undefined
+          ? byKey.get(loginKeyOf(p.data.lastName, p.data.phone, p.data.firstName))
+          : undefined;
+      const firstName = p.data.firstName ?? g?.firstName;
+      const lastName = p.data.lastName ?? g?.lastName;
+      return firstName && lastName ? { index, ref: g?.id ?? `@row:${index}`, firstName, lastName } : null;
     });
+    const touched = new Set(requestRows.flatMap((r) => (r && !r.ref.startsWith("@") ? [r.ref] : [])));
+    const candidates = [
+      ...allGuests.filter((g) => !touched.has(g.id)).map((g) => ({ index: -1, ref: g.id, firstName: g.firstName, lastName: g.lastName })),
+      ...requestRows.filter((r): r is NonNullable<typeof r> => !!r),
+    ];
+    const nameOfRef = (ref: string) => {
+      const c = candidates.find((x) => x.ref === ref);
+      return c ? fullName(c) : (byId.get(ref) ? fullName(byId.get(ref)!) : ref);
+    };
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const plans: Plan[] = input.map((raw, index): Plan => {
       const fail = (errors: Record<string, string>, code: UpsertErrorCode, login: GuestUpsertResult["login"] = null): Plan => ({
         result: { index, action: "error", login, errors },
@@ -312,17 +354,39 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         const members = membersOf(k, existing?.id);
         party = { name: desired.partyName as string, status: members > 0 ? "existing" : "new", members };
       }
-      if (typeof desired.roomsWith === "string") {
-        // Another guest, by full name: on the list (or added by this request), exactly one, not themselves.
-        const self = existing ? fullName(existing) : fullName({ firstName: item.firstName ?? "", lastName });
-        const other = findGuestByName([...allGuests, ...requestNames.filter((n) => n.index !== index)], desired.roomsWith);
-        if (!other) {
-          const any = [...allGuests, ...requestNames].some((g) => fullName(g).toLowerCase() === (desired.roomsWith as string).trim().replace(/\s+/g, " ").toLowerCase());
-          return fail({ roomsWith: any ? `More than one guest is called "${desired.roomsWith}" — or that's this guest` : `No guest called "${desired.roomsWith}" — use their first and last name` }, "invalid", login);
+      if (Array.isArray(desired.roomsWith)) {
+        // Other guests, each by id or full name: exactly one guest (on the list or added by this request), not themselves.
+        const selfRef = existing?.id ?? `@row:${index}`;
+        const refs: string[] = [];
+        for (const want of desired.roomsWith as string[]) {
+          const found = UUID.test(want) ? candidates.filter((c) => c.ref === want.toLowerCase()) : candidates.filter((c) => findGuestByName([c], want));
+          if (found.length === 0)
+            return fail({ roomsWith: UUID.test(want) ? `No guest with id ${want}` : `No guest called "${want}" — use their first and last name` }, "invalid", login);
+          if (found.length > 1) return fail({ roomsWith: `More than one guest is called "${want}" — use their id` }, "invalid", login);
+          if (found[0].ref === selfRef) return fail({ roomsWith: "A guest can't share a room with themselves" }, "invalid", login);
+          if (!refs.includes(found[0].ref)) refs.push(found[0].ref);
         }
-        if (fullName(other).toLowerCase() === self.toLowerCase() && (!existing || ("id" in other && other.id === existing.id)))
-          return fail({ roomsWith: "A guest can't room with themselves" }, "invalid", login);
-        desired.roomsWith = fullName(other);
+        desired.roomsWith = refs;
+      }
+      let arrivalAlso: Plan["arrivalAlso"];
+      if (item.arrivalAlsoFor?.length) {
+        const ids: string[] = [];
+        for (const want of item.arrivalAlsoFor) {
+          const pool = candidates.filter((c) => !c.ref.startsWith("@"));
+          const found = UUID.test(want) ? pool.filter((c) => c.ref === want.toLowerCase()) : pool.filter((c) => findGuestByName([c], want));
+          if (found.length === 0)
+            return fail({ arrivalAlsoFor: UUID.test(want) ? `No guest with id ${want}` : `No guest called "${want}" — use their first and last name` }, "invalid", login);
+          if (found.length > 1) return fail({ arrivalAlsoFor: `More than one guest is called "${want}" — use their id` }, "invalid", login);
+          if (found[0].ref !== existing?.id && !ids.includes(found[0].ref)) ids.push(found[0].ref);
+        }
+        const now = resolveArrival(item, existing);
+        if (ids.length && "set" in now)
+          arrivalAlso = { ids, set: { arrivalFlight: now.set.arrivalFlight ?? null, arrivalAt: now.set.arrivalAt ?? null, arrivalSelfArranged: !!now.set.arrivalSelfArranged } };
+      }
+      if (typeof desired.room === "string") {
+        const room = findRoom(roomList, desired.room);
+        if (!room) return fail({ room: `There is no room "${desired.room}" on the room list` }, "invalid", login);
+        desired.room = room.label;
       }
       if (typeof desired.hotelName === "string") {
         const canonical = hotelByLower.get(desired.hotelName.toLowerCase());
@@ -332,13 +396,17 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
 
       const changes: GuestUpsertResult["changes"] = {};
       const write: Partial<GuestInsert> = {};
+      let roomsWithRefs: string[] | undefined;
       for (const f of GUEST_UPSERT_FIELDS) {
         if (!(f in desired)) continue;
         const to = desired[f];
         const from = existing ? storedValue(existing, f) : null;
         if (existing ? same(from, to) : to === null || same(to, CLEARED[f] ?? null)) continue;
-        changes[f] = { from: from ?? null, to };
-        (write as Record<string, unknown>)[COLUMN[f]] = f === "arrivalAt" && typeof to === "string" ? new Date(to) : to;
+        changes[f] =
+          f === "roomsWith" ? { from: ((from as string[] | null) ?? []).map(nameOfRef), to: (to as string[]).map(nameOfRef) } : { from: from ?? null, to };
+        (write as Record<string, unknown>)[COLUMN[f]] =
+          f === "arrivalAt" && typeof to === "string" ? new Date(to) : f === "roomsWith" ? (to as string[]).filter((r) => !r.startsWith("@")) : to;
+        if (f === "roomsWith" && (to as string[]).some((r) => r.startsWith("@"))) roomsWithRefs = to as string[];
       }
       if ([...ARRIVAL_FIELDS].some((f) => f in changes))
         write.arrivalUpdatedAt = desired.arrivalFlight || desired.arrivalSelfArranged ? new Date() : null;
@@ -351,7 +419,7 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           lastNameNormalized: normalizeLastName(lastName),
           phoneLast4: login?.phoneLast4 ?? null,
         });
-        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write };
+        return { result: { index, action: "create", login, changes, ...(hotel ? { hotel } : {}), ...(party ? { party } : {}) }, write, roomsWithRefs, arrivalAlso };
       }
       if (keyChanged) {
         write.lastNameNormalized = normalizeLastName(lastName);
@@ -372,8 +440,12 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         },
         existing,
         write: changed ? write : undefined,
+        roomsWithRefs,
+        arrivalAlso,
       };
     });
+
+    wholeRequestChecks(plans, allGuests, roomList);
 
     const errorCount = plans.filter((p) => p.result.action === "error").length;
     const saved = !dryRun && errorCount === 0;
@@ -386,6 +458,26 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
           const [row] = await tx.insert(guests).values(p.write as GuestInsert).returning({ id: guests.id });
           p.result.guestId = row.id;
         }
+      }
+      for (const p of plans) {
+        if (!p.roomsWithRefs) continue;
+        const ids = p.roomsWithRefs.map((r) => (r.startsWith("@row:") ? plans[Number(r.slice(5))].result.guestId! : r));
+        await tx.update(guests).set({ roomsWith: ids }).where(eq(guests.id, p.result.guestId ?? p.existing!.id));
+      }
+      for (const p of plans) {
+        if (!p.arrivalAlso?.ids.length) continue;
+        const { arrivalFlight, arrivalAt, arrivalSelfArranged } = p.arrivalAlso.set;
+        const answered = !!(arrivalFlight && arrivalAt) || arrivalSelfArranged;
+        await tx
+          .update(guests)
+          .set({
+            arrivalFlight,
+            arrivalAt: arrivalAt ? new Date(arrivalAt) : null,
+            arrivalSelfArranged,
+            arrivalUpdatedAt: answered ? new Date() : null,
+            arrivalBy: answered ? (p.result.guestId ?? p.existing!.id) : null,
+          })
+          .where(inArray(guests.id, p.arrivalAlso.ids));
       }
     }
 
@@ -400,4 +492,154 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       response.error = `Nothing was saved: ${errorCount} guest${errorCount === 1 ? " has" : "s have"} errors`;
     return { response, codes: plans.map((p) => p.code), saved };
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Checks across the whole request: room capacity, room needs, party counts, and the party members a row also changes.
+
+type RoomRow = typeof rooms.$inferSelect;
+/** A guest as they will be after the request. */
+type Final = Pick<
+  GuestRow,
+  "firstName" | "lastName" | "partyName" | "roomLabel" | "kid" | "floorNeed" | "separateBeds" | "needsExtraBed" | "partyAdults" | "partyKids" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged"
+> & {
+  id: string | null;
+  plan?: Plan;
+};
+
+const failPlan = (p: Plan, errors: Record<string, string>) => {
+  p.result = { index: p.result.index, action: "error", login: p.result.login, errors };
+  p.code = "invalid";
+  p.write = undefined;
+};
+const touches = (p: Plan, ...cols: (keyof GuestInsert)[]) => !!p.write && cols.some((c) => c in p.write!);
+const ARRIVAL_COLUMNS: (keyof GuestInsert)[] = ["arrivalFlight", "arrivalAt", "arrivalSelfArranged"];
+
+function wholeRequestChecks(plans: Plan[], allGuests: readonly GuestRow[], roomList: readonly RoomRow[]) {
+  const ok = () => plans.filter((p) => p.result.action !== "error");
+  const finals = new Map<string, Final>(allGuests.map((g) => [g.id, { ...g }]));
+  for (const p of ok()) {
+    const ref = p.existing?.id ?? `@row:${p.result.index}`;
+    const base: Final = finals.get(ref) ?? {
+      id: null,
+      firstName: "",
+      lastName: "",
+      partyName: null,
+      roomLabel: null,
+      kid: false,
+      floorNeed: null,
+      separateBeds: false,
+      needsExtraBed: false,
+      partyAdults: null,
+      partyKids: null,
+      arrivalFlight: null,
+      arrivalAt: null,
+      arrivalSelfArranged: false,
+    };
+    finals.set(ref, { ...base, ...(p.write as Partial<Final>), plan: p });
+  }
+  const all = [...finals.values()];
+  const nameOf = (f: Final) => fullName(f);
+
+  // Party counts: a guest joining a party without counts of their own takes the party's.
+  for (const p of ok()) {
+    if (!touches(p, "partyName") || touches(p, "partyAdults", "partyKids")) continue;
+    const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
+    const k = partyKey(me.partyName);
+    const from = k ? all.find((f) => f !== me && partyKey(f.partyName) === k && (f.partyAdults != null || f.partyKids != null)) : undefined;
+    if (!from || (from.partyAdults === me.partyAdults && from.partyKids === me.partyKids)) continue;
+    p.result.changes = {
+      ...p.result.changes,
+      partyAdults: { from: p.existing?.partyAdults ?? null, to: from.partyAdults },
+      partyKids: { from: p.existing?.partyKids ?? null, to: from.partyKids },
+    };
+    Object.assign(p.write!, { partyAdults: from.partyAdults, partyKids: from.partyKids });
+    Object.assign(me, { partyAdults: from.partyAdults, partyKids: from.partyKids });
+    if (p.result.action === "unchanged") p.result.action = "update";
+  }
+  // Two rows giving one party different counts.
+  const countsBy = new Map<string, Plan>();
+  for (const p of ok()) {
+    if (!touches(p, "partyAdults", "partyKids")) continue;
+    const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
+    const k = partyKey(me.partyName);
+    if (!k) continue;
+    const earlier = countsBy.get(k);
+    if (!earlier) {
+      countsBy.set(k, p);
+      continue;
+    }
+    const e = finals.get(earlier.existing?.id ?? `@row:${earlier.result.index}`)!;
+    if (e.partyAdults !== me.partyAdults || e.partyKids !== me.partyKids)
+      failPlan(p, { partyAdults: `Row ${earlier.result.index + 1} gives this party different adults / kids (they are the same for the whole party)` });
+  }
+
+  // Room capacity, with everyone in each room after the request.
+  const byLabel = new Map(roomList.map((r) => [r.label, r]));
+  for (const [label, room] of byLabel) {
+    const inRoom = all.filter((f) => f.roomLabel === label);
+    const kids = inRoom.filter((f) => f.kid).length;
+    const over = overCapacity(inRoom.length - kids, kids, room);
+    if (!over) continue;
+    for (const f of inRoom) if (f.plan && f.plan.result.action !== "error" && touches(f.plan, "roomLabel", "kid")) failPlan(f.plan, { room: `Room ${label} is full: ${over}` });
+  }
+  // Needs the room doesn't meet: a warning, not an error.
+  for (const p of ok()) {
+    const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
+    const room = me.roomLabel ? byLabel.get(me.roomLabel) : undefined;
+    if (!room || !touches(p, "roomLabel", "floorNeed", "separateBeds", "needsExtraBed")) continue;
+    const unmet = unmetNeeds([{ ...me, id: me.id ?? "", floorNeed: me.floorNeed === "ground" || me.floorNeed === "first" ? me.floorNeed : null }], room);
+    if (unmet.length) p.result.warnings = { ...p.result.warnings, room: unmet.join("; ") };
+  }
+
+  // `arrivalAlsoFor`: party members only, and not ones whose own row sets an arrival.
+  for (const p of ok()) {
+    if (!p.arrivalAlso) continue;
+    const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
+    const k = partyKey(me.partyName);
+    for (const id of p.arrivalAlso.ids) {
+      const f = finals.get(id);
+      if (!f) continue;
+      if (!k || partyKey(f.partyName) !== k) {
+        failPlan(p, { arrivalAlsoFor: `${nameOf(f)} isn't in ${nameOf(me) || "this guest"}'s party` });
+        break;
+      }
+      if (f.plan && f.plan.result.action !== "error" && touches(f.plan, ...ARRIVAL_COLUMNS)) {
+        failPlan(p, { arrivalAlsoFor: `Row ${f.plan.result.index + 1} sets ${nameOf(f)}'s own arrival` });
+        break;
+      }
+    }
+  }
+
+  // Party members (not in the request) whose counts the database will bring in line with this row, and those who get
+  // this row's arrival answer (arrivalAlsoFor).
+  const inRequest = new Set(ok().flatMap((p) => (p.existing ? [p.existing.id] : [])));
+  for (const p of ok()) {
+    const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
+    const k = partyKey(me.partyName);
+    if (!k) continue;
+    const others = all.filter((f) => f !== me && f.id && !inRequest.has(f.id) && partyKey(f.partyName) === k);
+    const also = new Map<string, { guestId: string; name: string; fields: GuestUpsertField[] }>();
+    const add = (f: Final, fields: GuestUpsertField[]) => {
+      const e = also.get(f.id!) ?? { guestId: f.id!, name: nameOf(f), fields: [] };
+      for (const x of fields) if (!e.fields.includes(x)) e.fields.push(x);
+      also.set(f.id!, e);
+    };
+    if (touches(p, "partyAdults", "partyKids") && !touches(p, "partyName"))
+      for (const f of others) if (f.partyAdults !== me.partyAdults || f.partyKids !== me.partyKids) add(f, ["partyAdults", "partyKids"]);
+    if (p.arrivalAlso) {
+      const want = p.arrivalAlso.set;
+      for (const id of p.arrivalAlso.ids) {
+        const f = finals.get(id);
+        if (!f) continue;
+        const differs =
+          (f.arrivalFlight ?? null) !== want.arrivalFlight ||
+          (f.arrivalAt ? f.arrivalAt.toISOString() : null) !== (want.arrivalAt ? new Date(want.arrivalAt).toISOString() : null) ||
+          !!f.arrivalSelfArranged !== want.arrivalSelfArranged;
+        if (differs) add(f, ["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
+      }
+      if (also.size && p.result.action === "unchanged") p.result.action = "update";
+    }
+    if (also.size) p.result.alsoUpdates = [...also.values()];
+  }
 }

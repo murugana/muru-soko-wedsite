@@ -2,16 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, partySizeFromCounts, type GuestFormValues } from "@/lib/admin-forms";
+import { apiErrorMessage, buildGuestUpsert, EMPTY_GUEST_FORM, guestToForm, type GuestFormValues } from "@/lib/admin-forms";
 import { partyHint, partyOptions, type PartyOption } from "@/lib/guest-groups";
-import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, PartyRoom, RoomListEntry, RoomShares } from "@/lib/types";
+import type { GuestRecord, GuestUpsertInput, GuestUpsertResponse, Room } from "@/lib/types";
 import type { ReminderDefaults } from "./ArrivalReminder";
 import { GuestList } from "./GuestList";
 import { InvitationPicker } from "./InvitationPicker";
+import { RoomsWithPicker } from "./RoomsWithPicker";
 import { useReadOnly } from "./ReadOnly";
 import { INVITATIONS, type Invitation } from "@/lib/invitations";
 import { arrivalToAdminForm, buildArrivalUpsert, EMPTY_ARRIVAL_FORM, type ArrivalFormValues, type ArrivalMode } from "@/lib/admin-arrival-form";
-import { arrivalLine } from "@/lib/arrival";
+import { answeredBy, arrivalLine, partyKey } from "@/lib/arrival";
 import siteJson from "../../../content/site.json";
 
 export { GuestList };
@@ -41,8 +42,7 @@ export function GuestManager({
   hotelNames = [],
   timeZone = "Asia/Kolkata",
   reminderDefaults,
-  partyRooms,
-  roomLinks,
+  rooms = [],
 }: {
   guests: GuestRecord[];
   /** The invitation list (content/invitations.json). */
@@ -51,16 +51,14 @@ export function GuestManager({
   timeZone?: string;
   /** Default title / message of "Remind missing guests" (content/ui.json). */
   reminderDefaults?: ReminderDefaults;
-  /** Every party's rooms by party key ("By party" view). */
-  partyRooms?: Record<string, PartyRoom[]>;
-  /** Rooms linked across parties: shared-room badges ("By party") and the "Room list" view. */
-  roomLinks?: { list: RoomListEntry[]; shares: RoomShares };
+  /** The room list: the guest form's "Room" choice and the rooms shown on party cards. */
+  rooms?: Room[];
 }) {
   // null = the form adds a new guest; otherwise it edits this one.
   const [editing, setEditing] = useState<GuestRecord | null>(null);
   const readOnly = useReadOnly();
   if (readOnly) {
-    return <GuestList guests={guests} invitations={invitations} timeZone={timeZone} reminderDefaults={reminderDefaults} partyRooms={partyRooms} roomLinks={roomLinks} />;
+    return <GuestList guests={guests} invitations={invitations} timeZone={timeZone} reminderDefaults={reminderDefaults} rooms={rooms} />;
   }
   return (
     <>
@@ -69,8 +67,7 @@ export function GuestManager({
         invitations={invitations}
         timeZone={timeZone}
         reminderDefaults={reminderDefaults}
-        partyRooms={partyRooms}
-        roomLinks={roomLinks}
+        rooms={rooms}
         onEdit={(g) => {
           setEditing(g);
           document.getElementById("guest-form-section")?.scrollIntoView?.();
@@ -90,7 +87,7 @@ export function GuestManager({
             </button>
           ) : null}
         </div>
-        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} invitations={invitations} timeZone={timeZone} />
+        <GuestForm key={editing ? editing.id : "new"} hotelNames={hotelNames} guest={editing} guests={guests} invitations={invitations} timeZone={timeZone} rooms={rooms} />
       </section>
     </>
   );
@@ -103,8 +100,11 @@ export function GuestForm({
   guests = [],
   invitations = INVITATIONS,
   timeZone = siteJson.timezone,
+  rooms = [],
 }: {
   hotelNames?: string[];
+  /** The room list: "Room" offers its rooms (with who is already in each). */
+  rooms?: Room[];
   /** The wedding's time zone: the landing time is typed and shown in it (IST). */
   timeZone?: string;
   /** The invitation list (content/invitations.json): one checkbox each. */
@@ -120,6 +120,14 @@ export function GuestForm({
   // Arrival in Chennai: the guest's own answer (flight, own way or none yet), saved with the rest of the form.
   const [arr, setArr] = useState<ArrivalFormValues>(() => (guest ? arrivalToAdminForm(guest, timeZone) : EMPTY_ARRIVAL_FORM));
   const [arrOriginal, setArrOriginal] = useState<ArrivalFormValues | undefined>(() => (guest ? arrivalToAdminForm(guest, timeZone) : undefined));
+  // "Also for": other members of the party who get the same answer (ticked by default: those without one yet). Only
+  // sent when the answer changed or the admin changed the ticks.
+  const partyMembers = useMemo(() => {
+    const k = partyKey(v.partyName);
+    return k ? guests.filter((g) => g.id !== guest?.id && partyKey(g.partyName) === k) : [];
+  }, [guests, guest?.id, v.partyName]);
+  const [alsoFor, setAlsoFor] = useState<string[] | null>(null);
+  const alsoForIds = alsoFor ?? partyMembers.filter((m) => !m.arrival && !m.arrivalSelfArranged).map((m) => m.id);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -135,7 +143,9 @@ export function GuestForm({
     const { params: arrivalParams, errors: arrErrs } = buildArrivalUpsert(arr, timeZone, arrOriginal);
     setErrors({ ...guestErrs, ...arrErrs });
     if (!base || Object.keys(arrErrs).length) return;
-    const item: GuestUpsertInput = { ...base, ...arrivalParams };
+    const also = alsoForIds.filter((id) => partyMembers.some((m) => m.id === id));
+    const sendAlso = also.length > 0 && (Object.keys(arrivalParams).length > 0 || alsoFor !== null);
+    const item: GuestUpsertInput = { ...base, ...arrivalParams, ...(sendAlso ? { arrivalAlsoFor: also } : {}) };
     if (editing && Object.keys(item).length === 1) return setMsg({ kind: "ok", text: "No changes to save." });
     setSaving(true);
     try {
@@ -152,6 +162,7 @@ export function GuestForm({
         setMsg({ kind: "ok", text: r.action === "unchanged" ? "No changes to save." : `Saved ${name}.` });
         setOriginal({ id: original!.id, values: v });
         setArrOriginal(arr);
+        setAlsoFor(null);
       } else {
         setMsg({
           kind: "ok",
@@ -159,6 +170,7 @@ export function GuestForm({
         });
         setV(EMPTY_GUEST_FORM);
         setArr(EMPTY_ARRIVAL_FORM);
+        setAlsoFor(null);
       }
       router.refresh();
     } catch {
@@ -183,22 +195,10 @@ export function GuestForm({
     </label>
   );
 
-  // Adults / kids: typing one keeps "Number of people" equal to adults + kids (partySizeFromCounts).
-  const countField = (k: "partyAdults" | "partyKids", label: string) =>
-    text(k, label, {
-      type: "number",
-      inputMode: "numeric",
-      min: 0,
-      max: 50,
-      step: 1,
-      onChange: (e) => {
-        const val = e.target.value;
-        setV((s) => {
-          const next = { ...s, [k]: val };
-          return { ...next, partySize: partySizeFromCounts(next) };
-        });
-      },
-    });
+  // Adults / kids: the party's size is their sum (saved on every member of the party).
+  const countField = (k: "partyAdults" | "partyKids", label: string) => text(k, label, { type: "number", inputMode: "numeric", min: 0, max: 50, step: 1 });
+  // Who is already in each room (not counting this guest), for the Room choice.
+  const occupants = (label: string) => guests.filter((g) => g.id !== guest?.id && g.accommodation.room === label).map((g) => `${g.firstName} ${g.lastName}`);
 
   return (
     <form
@@ -229,7 +229,6 @@ export function GuestForm({
           parties={parties}
           currentPartyName={original ? original.values.partyName : null}
         />
-        {text("partySize", "Number of people in the party", { type: "number", inputMode: "numeric", min: 1, max: 50, step: 1 })}
         <div className="grid grid-cols-2 gap-5 sm:col-span-2" data-testid="party-counts">
           {countField("partyAdults", "Adults in the party")}
           {countField("partyKids", "Kids in the party")}
@@ -240,8 +239,22 @@ export function GuestForm({
             <option key={n} value={n} />
           ))}
         </datalist>
-        {text("roomNumber", "Room number")}
-        {text("roommates", "Roommates")}
+        <label className="field">
+          <span>Room</span>
+          <select className="input" name="room" value={v.room} onChange={(e) => set("room", e.target.value)} aria-invalid={errors.room ? true : undefined}>
+            <option value="">Not roomed yet</option>
+            {v.room && !rooms.some((r) => r.label === v.room) ? <option value={v.room}>Room {v.room}</option> : null}
+            {rooms.map((r) => {
+              const who = occupants(r.label);
+              return (
+                <option key={r.label} value={r.label}>
+                  {[`Room ${r.label}`, r.hotelName, r.roomNumber ? `hotel no. ${r.roomNumber}` : null, who.length ? `with ${who.join(", ")}` : "free"].filter(Boolean).join(" · ")}
+                </option>
+              );
+            })}
+          </select>
+          {errors.room ? <span className="error-text">{errors.room}</span> : null}
+        </label>
         {text("checkIn", "Check-in", { type: "date" })}
         {text("checkOut", "Check-out", { type: "date" })}
       </div>
@@ -260,10 +273,6 @@ export function GuestForm({
         Staying at the resort
       </label>
       <label className="check">
-        <input type="checkbox" checked={v.extraBed} onChange={(e) => set("extraBed", e.target.checked)} />
-        Extra bed
-      </label>
-      <label className="check">
         <input type="checkbox" name="kid" checked={v.kid} onChange={(e) => set("kid", e.target.checked)} />
         Kid (counted as a child in rooms and the party)
       </label>
@@ -279,21 +288,26 @@ export function GuestForm({
               <option value="ground">Ground floor (no stairs)</option>
             </select>
           </label>
-          {text("roomsWith", "Rooms with (another guest)", { list: "guest-full-names", autoComplete: "off", placeholder: "First and last name" })}
         </div>
-        <datalist id="guest-full-names">
-          {guests
-            .filter((g) => g.id !== guest?.id)
-            .map((g) => (
-              <option key={g.id} value={`${g.firstName} ${g.lastName}`} />
-            ))}
-        </datalist>
+        <RoomsWithPicker value={v.roomsWith} onChange={(ids) => set("roomsWith", ids)} guests={guests} selfId={guest?.id} error={errors.roomsWith} />
         <label className="check">
           <input type="checkbox" name="separateBeds" checked={v.separateBeds} onChange={(e) => set("separateBeds", e.target.checked)} />
           Separate beds
         </label>
+        <label className="check">
+          <input type="checkbox" name="needsExtraBed" checked={v.needsExtraBed} onChange={(e) => set("needsExtraBed", e.target.checked)} />
+          Extra bed in their room
+        </label>
       </fieldset>
-      <ArrivalFields value={arr} onChange={setArr} errors={errors} covered={guest && arrOriginal?.mode === "none" ? arrivalLine(guest, guests, timeZone) : null} />
+      <ArrivalFields
+        value={arr}
+        onChange={setArr}
+        errors={errors}
+        setBy={guest ? answeredBy(guest, guests) : null}
+        members={partyMembers.map((m) => ({ id: m.id, name: `${m.firstName} ${m.lastName}`, status: arrivalLine(m, guests, timeZone).text.replace(/^Arrival: /, "") }))}
+        alsoFor={alsoForIds}
+        onAlsoFor={setAlsoFor}
+      />
       {editing ? <p className="text-sm text-ink-soft">Changing the last name or phone ending signs this guest out on their devices.</p> : null}
       {msg ? (
         <p role={msg.kind === "error" ? "alert" : "status"} className={msg.kind === "error" ? "error-text" : "text-ocean-deep"}>
@@ -367,25 +381,45 @@ const ARRIVAL_MODES: [ArrivalMode, string][] = [
 ];
 
 /**
- * "Arrival in Chennai" in the guest form: the guest's own answer. Any member's answer covers the whole party (the
- * "missing arrival" list and the guest's home-page banner follow it); `covered` notes another member's answer.
+ * "Arrival in Chennai" in the guest form: the guest's answer. When another party member gave it (`setBy`), the fields
+ * are locked with "Change theirs" to override. "Also for" lists the other members of the party: ticked ones get the
+ * same answer (recorded as given by this guest).
  */
 function ArrivalFields({
   value,
   onChange,
   errors,
-  covered,
+  setBy,
+  members,
+  alsoFor,
+  onAlsoFor,
 }: {
   value: ArrivalFormValues;
   onChange: (v: ArrivalFormValues) => void;
   errors: Record<string, string>;
-  covered: { text: string; status: "flight" | "self" | "missing" } | null;
+  setBy: { firstName: string; lastName: string } | null;
+  members: { id: string; name: string; status: string }[];
+  alsoFor: string[];
+  onAlsoFor: (ids: string[]) => void;
 }) {
+  const [unlocked, setUnlocked] = useState(false);
+  const locked = !!setBy && !unlocked;
   const set = <K extends keyof ArrivalFormValues>(k: K, val: ArrivalFormValues[K]) => onChange({ ...value, [k]: val });
   const err = (k: string) => errors[k] ?? errors[k === "flightNumber" ? "arrivalFlight" : k === "landsAt" ? "arrivalAt" : "arrivalSelfArranged"];
   return (
-    <fieldset className="grid gap-3" data-testid="guest-arrival" data-mode={value.mode}>
+    <fieldset className="grid gap-3" data-testid="guest-arrival" data-mode={value.mode} data-locked={locked ? "true" : undefined}>
       <legend className="mb-1 text-[0.72rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">Arrival in Chennai</legend>
+      {setBy ? (
+        <p className="text-sm text-ink-soft" data-testid="guest-arrival-set-by">
+          Added by {setBy.firstName} {setBy.lastName} for them.{" "}
+          {locked ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUnlocked(true)}>
+              Change theirs
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      <fieldset disabled={locked} className="grid gap-3">
       <div role="radiogroup" aria-label="Arrival" className="flex flex-wrap gap-x-5 gap-y-1">
         {ARRIVAL_MODES.map(([mode, label]) => (
           <label key={mode} className="check">
@@ -424,11 +458,25 @@ function ArrivalFields({
         </div>
       ) : null}
       {err("self") ? <span className="error-text">{err("self")}</span> : null}
-      <p className="text-sm text-ink-soft">
-        {covered && covered.status !== "missing"
-          ? `Their party is already covered — ${covered.text.replace(/^Arrival: /, "")}.`
-          : "One answer covers the whole party: it takes them off the missing-arrival list and removes the arrival banner from their home page."}
-      </p>
+      {members.length ? (
+        <div className="grid gap-1" role="group" aria-label="Also for" data-testid="guest-arrival-also">
+          <span className="text-sm">Also for (same answer):</span>
+          {members.map((m) => (
+            <label key={m.id} className="check">
+              <input
+                type="checkbox"
+                name="arrivalAlsoFor"
+                value={m.id}
+                checked={alsoFor.includes(m.id)}
+                onChange={(e) => onAlsoFor(e.target.checked ? [...alsoFor, m.id] : alsoFor.filter((id) => id !== m.id))}
+              />
+              {m.name} <span className="text-sm text-ink-soft">· {m.status}</span>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {errors.arrivalAlsoFor ? <span className="error-text">{errors.arrivalAlsoFor}</span> : null}
+      </fieldset>
     </fieldset>
   );
 }

@@ -53,8 +53,8 @@ describe("guest upsert procedure", () => {
     const { status, body } = await call({
       dryRun: true,
       guests: [
-        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi", "marriage"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" },
-        { lastName: "guest", phone: "0000", roomNumber: "999", hotelName: HOTEL.toUpperCase() },
+        { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi", "marriage"], hotelName: "Brand New Lodge, ECR", notes: "Late checkout" },
+        { lastName: "guest", phone: "0000", notes: "Sea view", hotelName: HOTEL.toUpperCase() },
         { lastName: "Admin", phone: "+10000000000" },
       ],
     });
@@ -67,11 +67,11 @@ describe("guest upsert procedure", () => {
       action: "create",
       login: { lastName: "Raman", phoneLast4: "2345" },
       hotel: { name: "Brand New Lodge, ECR", status: "new" },
-      changes: { firstName: { from: null, to: "Asha" }, invitations: { from: null, to: ["mehendi", "marriage"] }, roomNumber: { from: null, to: "12" } },
+      changes: { firstName: { from: null, to: "Asha" }, invitations: { from: null, to: ["mehendi", "marriage"] }, notes: { from: null, to: "Late checkout" } },
     });
     expect(created.guestId).toBeUndefined();
     expect(updated).toMatchObject({ action: "update", login: { lastName: "Guest", phoneLast4: "0000" }, hotel: { name: HOTEL, status: "existing" } });
-    expect(updated.changes).toEqual({ roomNumber: { from: null, to: "999" } }); // the hotel (other case) is already theirs
+    expect(updated.changes).toEqual({ notes: { from: "Test account", to: "Sea view" } }); // the hotel (other case) is already theirs
     expect(unchanged).toMatchObject({ action: "unchanged", login: { lastName: "Admin", phoneLast4: "0000" } });
     expect(unchanged.changes).toBeUndefined();
     expect(await snapshot()).toEqual(before);
@@ -79,14 +79,14 @@ describe("guest upsert procedure", () => {
 
   it("applies the same plan for real; a hotel name with a comma round-trips exactly", async () => {
     const { status, body } = await call({
-      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi"], hotelName: "Brand New Lodge, ECR", roomNumber: "12" }],
+      guests: [{ firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", invitations: ["Mehendi"], hotelName: "Brand New Lodge, ECR", notes: "Late checkout" }],
     });
     expect(status).toBe(200);
     expect(body.results[0]).toMatchObject({ action: "create", hotel: { status: "new" } });
     expect(body.results[0].guestId).toMatch(/^[0-9a-f-]{36}$/);
     const cookie = await loginAs("raman", "2345");
     const profile = (await (await me(req("GET", "/x", { cookie }))).json()).guest;
-    expect(profile.accommodation).toMatchObject({ hotelName: "Brand New Lodge, ECR", roomNumber: "12", stayingOnProperty: false });
+    expect(profile.accommodation).toMatchObject({ hotelName: "Brand New Lodge, ECR", notes: "Late checkout", stayingOnProperty: false });
     expect((await snapshot()).hotels.map((h) => h.name)).toContain("Brand New Lodge, ECR");
     // Same again → unchanged, nothing written.
     const before = await snapshot();
@@ -118,16 +118,17 @@ describe("guest upsert procedure", () => {
   });
 
   it("partial update changes only the fields present; null clears", async () => {
-    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", roommates: "Jo, Sam", partySize: 3, roomNumber: null, invitations: null }] });
+    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", needsExtraBed: true, partyAdults: 3, notes: null, invitations: null }] });
     expect(body.results[0].action).toBe("update");
     expect(body.results[0].changes).toEqual({
       invitations: { from: ["mehendi"], to: [] },
-      roomNumber: { from: "12", to: null },
-      roommates: { from: null, to: "Jo, Sam" },
-      partySize: { from: null, to: 3 },
+      notes: { from: "Late checkout", to: null },
+      needsExtraBed: { from: false, to: true },
+      partyAdults: { from: null, to: 3 },
+      partyKids: { from: null, to: 0 },
     });
     const g = (await all()).find((x) => x.lastName === "Raman")!;
-    expect(g).toMatchObject({ firstName: "Asha", invitations: [], partySize: 3, accommodation: { hotelName: "Brand New Lodge, ECR", roomNumber: null, roommates: "Jo, Sam" } });
+    expect(g).toMatchObject({ firstName: "Asha", invitations: [], partyAdults: 3, partySize: 3, needsExtraBed: true, accommodation: { hotelName: "Brand New Lodge, ECR", notes: null } });
   });
 
   it("rows colliding on one login key → error on the later row; any error saves nothing (400)", async () => {
@@ -135,7 +136,7 @@ describe("guest upsert procedure", () => {
     const { status, body } = await call({
       guests: [
         { firstName: "Ben", lastName: "Lee", phone: "+1 206 555 0100" },
-        { firstName: "Bea", lastName: "lee", phone: "0100", roomNumber: "3" },
+        { firstName: "Bea", lastName: "lee", phone: "0100", notes: "3" },
         { firstName: "Ok", lastName: "Fine", phone: "+1 206 555 0199" },
       ],
     });
@@ -158,7 +159,7 @@ describe("guest upsert procedure", () => {
         { firstName: "A", lastName: "B", phone: "1234", hotel: "X", stayingOnProperty: "maybe", checkIn: "12/08/2026", role: "boss" },
         { firstName: "No", phone: "5555" },
         { lastName: "Newperson", phone: "5556" },
-        { id: "00000000-0000-4000-8000-000000000000", roomNumber: "1" },
+        { id: "00000000-0000-4000-8000-000000000000", notes: "1" },
       ],
     });
     expect(body.results[0].errors).toMatchObject({
@@ -213,7 +214,8 @@ describe("guest upsert procedure", () => {
     expect(visitor).toMatchObject({
       invitations: ["mehendi", "marriage"],
       partySize: 3,
-      accommodation: { hotelName: "Placeholder Nearby Hotel", stayingOnProperty: false, extraBed: true, notes: "Shuttle pickups from your hotel lobby, 9 AM" },
+      needsExtraBed: true,
+      accommodation: { hotelName: "Placeholder Nearby Hotel", stayingOnProperty: false, notes: "Shuttle pickups from your hotel lobby, 9 AM" },
     });
     expect((await all()).find((x) => x.lastName === "Admin")!.role).toBe("admin");
   });
@@ -262,26 +264,38 @@ describe("guest upsert procedure", () => {
     expect((await loginRoute(req("POST", "/api/auth/login", { body: { lastName: "Nologin", phoneLast4: "5123" } }))).status).toBe(200);
   });
 
-  it("room needs: floor and separate beds are saved; rooms with names exactly one other guest (normalized)", async () => {
-    const party = { partyName: "Needs Test", partySize: 2 };
+  it("room needs: floor and separate beds are saved; rooms with = several guests by name or id, stored as ids", async () => {
+    const party = { partyName: "Needs Test", partyAdults: 2 };
+    // Sahana names Madhuri (added in the same request, after her) and Anu (comma-separated string form).
     const made = await call({
       guests: [
-        { firstName: "Sahana", lastName: "Needtest", phone: "+91 90000 71001", floorNeed: "First", separateBeds: true, roomsWith: "  madhuri   needpair ", ...party },
+        { firstName: "Sahana", lastName: "Needtest", phone: "+91 90000 71001", floorNeed: "First", separateBeds: true, roomsWith: "  madhuri   needpair , Anu Needthree", ...party },
         { firstName: "Madhuri", lastName: "Needpair", phone: "+91 90000 71002", ...party },
+        { firstName: "Anu", lastName: "Needthree", phone: "+91 90000 71003" },
       ],
     });
-    expect(made.body.results.map((r) => r.errors ?? null)).toEqual([null, null]);
+    expect(made.body.results.map((r) => r.errors ?? null)).toEqual([null, null, null]);
+    expect(made.body.results[0].changes?.roomsWith).toEqual({ from: [], to: ["Madhuri Needpair", "Anu Needthree"] });
     expect(made.status).toBe(200);
-    const sahana = (await all()).find((g) => g.lastName === "Needtest")!;
-    expect(sahana).toMatchObject({ floorNeed: "first", separateBeds: true, roomsWith: "Madhuri Needpair" });
-    // Unknown name, themselves, a bad floor → errors; nothing saved.
+    const list = await all();
+    const [sahana, madhuri, anu] = ["Needtest", "Needpair", "Needthree"].map((l) => list.find((g) => g.lastName === l)!);
+    expect(sahana).toMatchObject({ floorNeed: "first", separateBeds: true, roomsWith: [madhuri.id, anu.id] });
+    // By id works too; re-sending the same is unchanged.
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: [madhuri.id, "Anu Needthree"] }] })).body.results[0].action).toBe("unchanged");
+    // Unknown name, unknown id, themselves, a bad floor → errors; nothing saved.
     const before = await snapshot();
-    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Nobody Here" }] })).body.results[0].errors?.roomsWith).toMatch(/No guest called/);
-    expect((await call({ guests: [{ id: sahana.id, roomsWith: "Sahana Needtest" }] })).body.results[0].errors?.roomsWith).toMatch(/can't room with themselves/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["Madhuri Needpair", "Nobody Here"] }] })).body.results[0].errors?.roomsWith).toMatch(/No guest called "Nobody Here"/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["00000000-0000-4000-8000-000000000000"] }] })).body.results[0].errors?.roomsWith).toMatch(/No guest with id/);
+    expect((await call({ guests: [{ id: sahana.id, roomsWith: ["Sahana Needtest"] }] })).body.results[0].errors?.roomsWith).toMatch(/can't share a room with themselves/);
     expect((await call({ guests: [{ id: sahana.id, floorNeed: "third" }] })).status).toBe(400);
     expect(await snapshot()).toEqual(before);
-    // null clears.
+    // Renaming a guest keeps the link (it's an id); null clears.
+    await call({ guests: [{ id: anu.id, firstName: "Anusha" }] });
+    expect((await call({ dryRun: true, guests: [{ id: sahana.id, roomsWith: ["Madhuri Needpair"] }] })).body.results[0].changes?.roomsWith).toEqual({
+      from: ["Madhuri Needpair", "Anusha Needthree"],
+      to: ["Madhuri Needpair"],
+    });
     await call({ guests: [{ id: sahana.id, floorNeed: null, separateBeds: null, roomsWith: null }] });
-    expect((await all()).find((g) => g.id === sahana.id)).toMatchObject({ floorNeed: null, separateBeds: false, roomsWith: null });
+    expect((await all()).find((g) => g.id === sahana.id)).toMatchObject({ floorNeed: null, separateBeds: false, roomsWith: [] });
   });
 });

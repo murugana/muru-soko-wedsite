@@ -9,7 +9,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
     phone: "+91 98400 12345",
     invitations: ["mehendi", "marriage"],
     hotelName: "Fortune Beach Resort, ECR Chennai",
-    roomNumber: "12",
+    room: "12",
     stayingOnProperty: true,
   };
 
@@ -23,15 +23,15 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       invitations: ["marriage", "mehendi"],
       hotelName: "Fortune Beach Resort, ECR Chennai",
       stayingOnProperty: true,
-      roomNumber: "12",
+      room: "12",
     });
   });
 
   it("editing: id + only the changed fields; a cleared field becomes null", () => {
     const original = { id: "g1", values: filled };
     expect(buildGuestUpsert(filled, original).item).toEqual({ id: "g1" });
-    const { item } = buildGuestUpsert({ ...filled, roomNumber: "", roommates: "Jo, Sam", extraBed: true, invitations: ["marriage", "mehendi"] }, original);
-    expect(item).toEqual({ id: "g1", roomNumber: null, roommates: "Jo, Sam", extraBed: true });
+    const { item } = buildGuestUpsert({ ...filled, room: "", needsExtraBed: true, invitations: ["marriage", "mehendi"] }, original);
+    expect(item).toEqual({ id: "g1", room: null, needsExtraBed: true });
   });
 
   it("invitations: no invitation is left out when adding; editing them sends the new list (in list order)", () => {
@@ -55,9 +55,10 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       invitations: ["mehendi", "family"],
       partyName: "The Ramans",
       partySize: 3,
-      partyAdults: null,
-      partyKids: null,
-      accommodation: { hotelName: "Taj", stayingOnProperty: false, roomNumber: "4", roommates: null, checkIn: "2026-12-08", checkOut: null, extraBed: true, notes: null },
+      partyAdults: 3,
+      partyKids: 0,
+      needsExtraBed: true,
+      accommodation: { hotelName: "Taj", stayingOnProperty: false, room: "4", checkIn: "2026-12-08", checkOut: null, notes: null },
       arrival: null,
       arrivalSelfArranged: false,
       phone: "+919840012345",
@@ -66,7 +67,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       pushSubscriptions: 0,
     };
     const v = guestToForm(g);
-    expect(v).toMatchObject({ invitations: ["mehendi"], partySize: "3", hotelName: "Taj", roommates: "", checkIn: "2026-12-08", extraBed: true, stayingOnProperty: false });
+    expect(v).toMatchObject({ invitations: ["mehendi"], partyAdults: "3", partyKids: "0", hotelName: "Taj", room: "4", checkIn: "2026-12-08", needsExtraBed: true, stayingOnProperty: false });
     expect(buildGuestUpsert(v, { id: "g1", values: v }).item).toEqual({ id: "g1" });
   });
 });

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { arrivalToFormValues, buildArrivalPayload, type ArrivalFormErrors, type ArrivalFormValues } from "@/lib/arrival";
 import { arrivalSummary } from "@/lib/arrival-summary";
-import type { ArrivalResponse } from "@/lib/types";
+import { fillTemplate } from "@/lib/arrival-summary";
+import type { ArrivalMember, ArrivalResponse } from "@/lib/types";
 
 export interface ArrivalCopy {
   title: string;
@@ -23,7 +24,18 @@ export interface ArrivalCopy {
   summaryEdit: string;
   summaryAddOwn: string;
   summaryCancel: string;
+  /** "Who is this for?" checklist (parties of more than one). */
+  whoFor: string;
+  whoForYou: string;
+  whoForNotYet: string;
+  whoForOwnWay: string;
+  whoForAddedBy: string;
+  whoForPickOne: string;
 }
+
+/** Ticked by default: the guest, members without an answer, and members whose answer the guest gave. */
+const defaultWhoFor = (members: readonly ArrivalMember[]) =>
+  members.filter((m) => m.you || m.by === "you" || (!m.arrival && !m.selfArranged)).map((m) => m.guestId);
 
 type Load = { kind: "loading" } | { kind: "ready"; data: ArrivalResponse } | { kind: "error" };
 type FocusTarget = "summary" | "edit" | "flight" | null;
@@ -33,9 +45,12 @@ const EMPTY: ArrivalFormValues = { flightNumber: "", date: "", time: "" };
  * Guest's own flight + landing time at Chennai (on the static /travel page): loads and saves through
  * GET/PUT /api/me/arrival, so the page itself stays pre-built. Times are entered and shown in IST.
  *
- * Once the party has an arrival answer it's shown as a settled, read-only summary (flight, landing time, who added it
- * and when) with "Edit" (→ the form, pre-filled; "Cancel" goes back without saving) — or "Undo" for "own way". With
- * nothing entered yet the empty form is shown. Confirmations go to a polite live region.
+ * Answers are per person. Once the guest has one it's shown as a settled, read-only summary (flight, landing time, who
+ * added it and when) with "Edit" (→ the form, pre-filled; "Cancel" goes back without saving) — or "Undo" for "own
+ * way"; when another party member added it, the summary says so with "Change mine". With nothing entered yet the empty
+ * form is shown. In a party of more than one the form asks "Who is this for?" (the guest, members without an answer
+ * and those the guest answered for are ticked) and saves the answer for everyone ticked. Confirmations go to a polite
+ * live region.
  */
 export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: string }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -45,6 +60,7 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [focus, setFocus] = useState<FocusTarget>(null);
+  const [whoFor, setWhoFor] = useState<string[]>([]);
   // Until hydrated, a submit would fall back to a native GET.
   const [hydrated, setHydrated] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -61,6 +77,7 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
         if (cancelled) return;
         setLoad({ kind: "ready", data });
         setV(arrivalToFormValues(data.arrival, timeZone));
+        setWhoFor(defaultWhoFor(data.members ?? []));
       })
       .catch(() => !cancelled && setLoad({ kind: "error" }));
     return () => {
@@ -87,6 +104,7 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     setErrors({});
     // Editing the guest's own flight starts from it; otherwise (own way, or another member answered) from blank.
     setV(arrivalToFormValues(data?.arrival ?? null, timeZone));
+    setWhoFor(defaultWhoFor(data?.members ?? []));
     setEditing(true);
     setFocus("flight");
   }
@@ -104,12 +122,15 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     const { payload, errors: errs } = buildArrivalPayload(v, timeZone);
     setErrors(errs);
     if (!payload) return;
+    const members = data?.members ?? [];
+    const applyTo = members.length > 1 ? whoFor.filter((id) => members.some((m) => m.guestId === id)) : null;
+    if (applyTo && applyTo.length === 0) return setMsg({ kind: "error", text: copy.whoForPickOne });
     setSaving(true);
     try {
       const res = await fetch("/api/me/arrival", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(applyTo ? { ...payload, applyTo } : payload),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string; issues?: Record<string, string> };
@@ -120,6 +141,7 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
       const data = (await res.json()) as ArrivalResponse;
       setLoad({ kind: "ready", data });
       setV(arrivalToFormValues(data.arrival, timeZone));
+      setWhoFor(defaultWhoFor(data.members ?? []));
       setEditing(false);
       setMsg({ kind: "ok", text: copy.saved });
       setFocus("summary");
@@ -130,20 +152,22 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
     }
   }
 
-  /** Undo "We'll get there ourselves". */
+  /** Undo "We'll get there ourselves" — for the guest and the members they said it for. */
   async function undoSelfArranged() {
     setMsg(null);
     setSaving(true);
+    const applyTo = (data?.members ?? []).filter((m) => m.selfArranged && (m.you || m.by === "you")).map((m) => m.guestId);
     try {
       const res = await fetch("/api/me/arrival", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selfArranged: false }),
+        body: JSON.stringify(applyTo.length > 1 ? { selfArranged: false, applyTo } : { selfArranged: false }),
       });
       if (!res.ok) return setMsg({ kind: "error", text: res.status === 401 ? "Please log in again." : "Something went wrong. Please try again." });
       const data = (await res.json()) as ArrivalResponse;
       setLoad({ kind: "ready", data });
       setV(arrivalToFormValues(data.arrival, timeZone));
+      setWhoFor(defaultWhoFor(data.members ?? []));
       setEditing(false);
       setMsg({ kind: "ok", text: copy.selfArrangedUndone });
       setFocus("flight");
@@ -257,6 +281,26 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
             {field("date", "Arrival date", { type: "date" })}
             {field("time", "Landing time (IST)", { type: "time" })}
           </div>
+          {(data?.members?.length ?? 0) > 1 ? (
+            <fieldset className="grid gap-2" data-testid="arrival-who-for">
+              <legend className="mb-1 font-medium">{copy.whoFor}</legend>
+              {data!.members.map((m) => (
+                <label key={m.guestId} className="check" data-testid="arrival-who-for-member">
+                  <input
+                    type="checkbox"
+                    name="applyTo"
+                    value={m.guestId}
+                    checked={whoFor.includes(m.guestId)}
+                    onChange={(e) => setWhoFor((w) => (e.target.checked ? [...w, m.guestId] : w.filter((id) => id !== m.guestId)))}
+                  />
+                  <span>
+                    {m.you ? copy.whoForYou : `${m.firstName} ${m.lastName}`}
+                    {m.you ? null : <span className="text-sm text-ink-soft"> · {memberStatus(m, copy)}</span>}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           {msg?.kind === "error" ? (
             <p role="alert" className="error-text">
               {msg.text}
@@ -280,4 +324,11 @@ export function ArrivalForm({ copy, timeZone }: { copy: ArrivalCopy; timeZone: s
       </p>
     </section>
   );
+}
+
+/** A party member's answer on the checklist: "EK 544 · added by Ram", "making their own way", "not added yet". */
+function memberStatus(m: ArrivalMember, copy: ArrivalCopy): string {
+  const answer = m.arrival ? m.arrival.flightNumber : m.selfArranged ? copy.whoForOwnWay : copy.whoForNotYet;
+  const by = m.by && (m.arrival || m.selfArranged) ? fillTemplate(copy.whoForAddedBy, { name: m.by === "you" ? copy.whoForYou.toLowerCase() : m.by }) : null;
+  return by ? `${answer} · ${by}` : answer;
 }

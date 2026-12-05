@@ -5,6 +5,7 @@
  * other guests never see it. A save that changes nothing notifies nobody. Admin edits through the guest upsert
  * procedure don't call this. Self-contained on purpose (only uses recordNotification + sendToGuests).
  */
+import { partySizeOf } from "@/lib/party-counts";
 import { eq } from "drizzle-orm";
 import { arrivalNotice, arrivalStateOf } from "@/lib/arrival-summary";
 import { getSite, getUi } from "@/lib/content";
@@ -29,12 +30,13 @@ export async function notifyAdminsOfArrivalChange(
 ): Promise<BroadcastNotification | null> {
   const [site, ui] = await Promise.all([getSite(), getUi()]);
   const db = await getDb();
-  const [guest] = await db
-    .select({ firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName, partySize: guests.partySize })
+  const [row] = await db
+    .select({ firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName, adults: guests.partyAdults, kids: guests.partyKids })
     .from(guests)
     .where(eq(guests.id, guestId))
     .limit(1);
-  if (!guest) return null;
+  if (!row) return null;
+  const guest = { ...row, partySize: partySizeOf({ partyAdults: row.adults, partyKids: row.kids }) };
   const notice = arrivalNotice({ guest, before: arrivalStateOf(before), after: arrivalStateOf(after), timeZone: site.timezone, copy: ui.arrival });
   if (!notice) return null;
   const adminIds = (await db.select({ id: guests.id }).from(guests).where(eq(guests.role, "admin"))).map((r) => r.id);

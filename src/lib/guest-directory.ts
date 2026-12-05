@@ -1,12 +1,16 @@
 /**
  * Admin → Directory: every guest in one place — party, name, room (shared or not), extra bed, first floor, hotel —
  * with pivots by party / room / hotel and a search over every field. Pure: built from data /admin already loads
- * (cached guest list, party rooms, room links, room list). No DB access.
+ * (cached guest list and room list). No DB access. A guest's room is their room-list room; "shared" = other guests are
+ * in it, or (not roomed yet) they room with someone ("rooms with").
  */
 import { partyArrivalFor, partyKey } from "./arrival";
+import { partyOptions } from "./guest-groups";
+import { partyCountsLabel } from "./party-counts";
+import { fullName, sharesWith } from "./room-needs";
+import { findRoom } from "./rooms";
 import { dayKey, tzAbbreviation } from "./time";
-import { hotelKey, ownRoomIndex, partyInfoFrom, roomNumberKey, shareText } from "./party-rooms";
-import type { GuestRecord, PartyRoom, Room, RoomShares } from "./types";
+import type { GuestRecord, Room } from "./types";
 
 /** One guest as the directory shows it. */
 export interface DirectoryRow {
@@ -16,14 +20,14 @@ export interface DirectoryRow {
   partyName: string | null;
   /** Party key (party name ignoring case / spaces); null = no party name. */
   partyKey: string | null;
+  /** The party's declared size: "2 adults" / "2 adults, 1 kid" / "3 people"; null = not entered. */
+  partyCount: string | null;
   /** The couple's room-list label ("7") when the guest's room is on the room list. */
   roomLabel: string | null;
   /** The hotel's room number, when known. */
   roomNumber: string | null;
-  /** "Room 7 · hotel no. 214" / "Room 214" / null (not assigned or not known). */
+  /** "Room 7 · hotel no. 214" / null (not roomed yet). */
   roomText: string | null;
-  /** The party has rooms but none could be matched to this guest: "Party rooms: Room 7, Room 8". */
-  partyRoomsNote: string | null;
   /** Groups the "By room" view; null = no room. */
   roomGroup: string | null;
   /** Hotel display name (the resort's short name for the resort). */
@@ -31,9 +35,9 @@ export interface DirectoryRow {
   /** "" = the wedding resort, else the hotel name ignoring case / spaces. */
   hotelGroup: string;
   shared: boolean;
-  /** Who else is in the room (other parties, or the guest's own "Sharing with" text). */
+  /** Who else is in the room; not roomed yet: who they room with ("Madhuri Popuri (rooms with — no room yet)"). */
   sharedWith: string | null;
-  /** null = not known. */
+  /** null = not known (not roomed yet). */
   extraBed: boolean | null;
   /** 0 ground, 1 first, …; null = not known (only rooms on the room list have a floor). */
   floor: number | null;
@@ -59,6 +63,8 @@ export type DirectoryView = "party" | "room" | "hotel" | "arrival";
 export interface DirectoryGroup {
   key: string;
   title: string;
+  /** "By party": the party's declared size ("2 adults"). */
+  subtitle?: string | null;
   rows: DirectoryRow[];
 }
 
@@ -66,91 +72,60 @@ const collator = new Intl.Collator("en", {
   numeric: true,
   sensitivity: "base",
 });
-const sameHotelNumber = (room: Room, hotelGroup: string, number: string | null, resort: readonly string[]) =>
-  !!number && roomNumberKey(room.roomNumber) === roomNumberKey(number) && hotelKey(room.hotelName, resort) === hotelGroup;
+const looseHotel = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 export function buildDirectory(input: {
   guests: readonly GuestRecord[];
-  partyRooms: Readonly<Record<string, readonly PartyRoom[]>>;
-  shares: RoomShares;
   rooms: readonly Room[];
-  /** Names meaning "the wedding resort" (site.json venue name + short name); the first one… is not used for display. */
+  /** Names meaning "the wedding resort" (site.json venue name + short name). */
   resortNames: readonly string[];
   /** How the resort is shown ("Fortune Beach Resort"). */
   resortLabel: string;
   /** The wedding's time zone: arrival times and "By arrival" hours are in it. */
   timeZone: string;
 }): DirectoryRow[] {
-  const { guests, partyRooms, shares, rooms, resortNames: resort, resortLabel, timeZone } = input;
-  const parties = partyInfoFrom(
-    guests.map((g) => ({
-      partyName: g.partyName,
-      hotelName: g.accommodation.hotelName,
-    })),
-  );
-  const byLabel = new Map(rooms.map((r) => [r.label, r]));
+  const { guests, rooms, resortNames, resortLabel, timeZone } = input;
+  const partyNames = new Map(partyOptions(guests).map((o) => [o.key, o.name]));
+  const byId = new Map(guests.map((g) => [g.id, g]));
+  // "" = the wedding resort: no hotel, a resort name, or the hotel of guests "staying at the resort".
+  const resortHotels = new Set([...resortNames, ...guests.filter((g) => g.accommodation.stayingOnProperty).map((g) => g.accommodation.hotelName)].map(looseHotel).filter(Boolean));
+  const hotelGroupOf = (name: string | null | undefined) => (!looseHotel(name) || resortHotels.has(looseHotel(name)) ? "" : looseHotel(name));
+  const who = (g: GuestRecord) => {
+    const party = g.partyName?.trim();
+    return party && party.toLowerCase() !== fullName(g).toLowerCase() ? `${fullName(g)} (${party})` : fullName(g);
+  };
 
   return guests.map((g) => {
     const key = partyKey(g.partyName);
-    const party = key ? parties[key] : undefined;
-    const list = key ? (partyRooms[key] ?? []) : [];
-    let roomLabel: string | null = null;
-    let roomNumber: string | null = null;
-    let hotelName: string | null = g.accommodation.hotelName;
-    let extraBed: boolean | null = g.accommodation.extraBed;
-    let floor: number | null = null;
+    const room = findRoom(rooms, g.accommodation.room);
+    const hotelName = room ? room.hotelName : g.accommodation.hotelName;
+    const hotelGroup = hotelGroupOf(hotelName);
     let sharedWith: string | null = null;
-    let partyRoomsNote: string | null = null;
-
-    if (list.length) {
-      const idx = list.length === 1 ? 0 : ownRoomIndex(list, g);
-      if (idx >= 0) {
-        const pr = list[idx];
-        const listed = pr.room ? byLabel.get(pr.room) : undefined;
-        roomLabel = listed ? listed.label : null;
-        roomNumber = listed ? listed.roomNumber : pr.roomNumber;
-        hotelName = listed ? listed.hotelName : (pr.hotelName ?? party?.hotelName ?? g.accommodation.hotelName);
-        extraBed = pr.extraBed || (listed ? listed.extraBeds > 0 : false);
-        floor = listed?.floor ?? null;
-        const others = shares[key!]?.[idx] ?? [];
-        sharedWith = others.length ? shareText(others) : null;
-      } else {
-        extraBed = list.some((r) => r.extraBed) ? null : false;
-        partyRoomsNote = `Party rooms: ${list.map((r) => roomName(r, byLabel)).join(", ")}`;
-      }
+    if (room) {
+      const others = guests.filter((o) => o.id !== g.id && o.accommodation.room === room.label);
+      sharedWith = others.length ? others.map(who).join(", ") : null;
     } else {
-      roomNumber = g.accommodation.roomNumber;
-      sharedWith = g.accommodation.roommates?.trim() || null;
-      // A guest's own room number that is a room-list room's hotel number at the same hotel → its floor.
-      const hk = hotelKey(hotelName, resort);
-      const listed = rooms.find((r) => sameHotelNumber(r, hk, roomNumber, resort));
-      if (listed) {
-        roomLabel = listed.label;
-        floor = listed.floor;
-        if (listed.extraBeds > 0) extraBed = true;
-      }
+      const mates = sharesWith(g, guests).map((id) => byId.get(id)).filter((o): o is GuestRecord => !!o);
+      sharedWith = mates.length ? `${mates.map(who).join(", ")} (rooms with — no room yet)` : null;
     }
-
-    const hotelGroup = hotelKey(hotelName, resort);
-    const numberKey = roomNumberKey(roomNumber);
     const arrival = arrivalInfo(g, guests, timeZone);
     return {
       ...arrival,
       guestId: g.id,
-      name: `${g.firstName} ${g.lastName}`.trim(),
-      partyName: party?.name ?? null,
+      name: fullName(g),
+      partyName: key ? (partyNames.get(key) ?? g.partyName) : null,
       partyKey: key,
-      roomLabel,
-      roomNumber,
-      roomText: roomLabel ? `Room ${roomLabel}${roomNumber ? ` · hotel no. ${roomNumber}` : ""}` : roomNumber ? `Room ${roomNumber}` : null,
-      partyRoomsNote,
-      roomGroup: roomLabel ? `${hotelGroup}\u0000#${roomLabel}` : numberKey ? `${hotelGroup}\u0000${numberKey}` : null,
+      partyCount: partyCountsLabel(g.partyAdults, g.partyKids),
+      roomLabel: room?.label ?? null,
+      roomNumber: room?.roomNumber ?? null,
+      roomText: room ? `Room ${room.label}${room.roomNumber ? ` · hotel no. ${room.roomNumber}` : ""}` : null,
+      roomGroup: room ? `${hotelGroup}\u0000#${room.label}` : null,
       hotel: hotelGroup ? (hotelName ?? "").trim() : resortLabel,
       hotelGroup,
       shared: !!sharedWith,
       sharedWith,
-      extraBed,
-      floor,
+      extraBed: room ? room.extraBeds > 0 : null,
+      floor: room?.floor ?? null,
     };
   });
 }
@@ -192,11 +167,6 @@ function hourText(h: number): string {
   return `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
 }
 
-function roomName(r: PartyRoom, byLabel: Map<string, Room>): string {
-  if (r.room && byLabel.has(r.room)) return `Room ${r.room}`;
-  return r.roomNumber ? `Room ${r.roomNumber}` : "to be assigned";
-}
-
 export function floorText(floor: number | null): string {
   if (floor == null) return "Not known";
   if (floor === 0) return "Ground floor";
@@ -212,7 +182,6 @@ export function rowSearchText(r: DirectoryRow): string {
     r.roomText,
     r.roomLabel,
     r.roomNumber,
-    r.partyRoomsNote,
     r.hotel,
     r.sharedWith,
     r.shared ? "shared" : "private",
@@ -250,6 +219,7 @@ export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryVie
   const add = (key: string, title: string, sort: string, row: DirectoryRow) => {
     let g = groups.get(key);
     if (!g) groups.set(key, (g = { key, title, sort, rows: [] }));
+    if (view === "party" && row.partyKey && !g.subtitle && row.partyCount) g.subtitle = row.partyCount;
     g.rows.push(row);
   };
   const LAST = "￿";

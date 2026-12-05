@@ -40,17 +40,17 @@ describe("party fields + /api/me/arrival", () => {
 
   it("ensureTestAccounts fills an empty party but never overwrites an admin edit", async () => {
     const db = await getDb();
-    await db.update(guests).set({ partyName: null, partySize: null }).where(eq(guests.lastName, "Admin"));
-    await db.update(guests).set({ partyName: "Renamed party", partySize: 4 }).where(eq(guests.lastName, "Guest"));
+    await db.update(guests).set({ partyName: null, partyAdults: null, partyKids: null }).where(eq(guests.lastName, "Admin"));
+    await db.update(guests).set({ partyName: "Renamed party", partyAdults: 4, partyKids: 0 }).where(eq(guests.lastName, "Guest"));
     await ensureTestAccounts(db);
-    const rows = await db.select({ lastName: guests.lastName, partyName: guests.partyName, partySize: guests.partySize }).from(guests);
+    const rows = await db.select({ lastName: guests.lastName, partyName: guests.partyName, partyAdults: guests.partyAdults }).from(guests);
     expect(rows).toEqual(
       expect.arrayContaining([
-        { lastName: "Admin", partyName: "Admin", partySize: 2 },
-        { lastName: "Guest", partyName: "Renamed party", partySize: 4 },
+        { lastName: "Admin", partyName: "Admin", partyAdults: 2 },
+        { lastName: "Guest", partyName: "Renamed party", partyAdults: 4 },
       ]),
     );
-    await db.update(guests).set({ partyName: "Guest", partySize: 1 }).where(eq(guests.lastName, "Guest"));
+    await db.update(guests).set({ partyName: "Guest", partyAdults: 1 }).where(eq(guests.lastName, "Guest"));
   });
 
   it("test accounts hold every invitation: filled in where empty, admin edits kept; the e2e seed can set the Guest's", async () => {
@@ -82,7 +82,10 @@ describe("party fields + /api/me/arrival", () => {
   });
 
   it("saves, returns, and clears the guest's own arrival; the session profile follows", async () => {
-    expect(await arrivalOf(guest)).toEqual({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
+    expect(await arrivalOf(guest)).toMatchObject({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
+    expect((await arrivalOf(guest)).members).toEqual([
+      expect.objectContaining({ firstName: "Test", lastName: "Guest", you: true, kid: false, arrival: null, selfArranged: false, by: null }),
+    ]);
     const res = await putArrival(req("PUT", "/x", { cookie: guest, body: { flightNumber: "ek 544", arrivalAt: "2026-12-08T03:35:00+05:30" } }));
     expect(res.status).toBe(200);
     const data: ArrivalResponse = await res.json();
@@ -93,12 +96,13 @@ describe("party fields + /api/me/arrival", () => {
     expect((await (await me(req("GET", "/x", { cookie: guest }))).json()).guest.arrival).toMatchObject({ flightNumber: "EK 544" });
 
     const cleared = await (await putArrival(req("PUT", "/x", { cookie: guest, body: { flightNumber: null, arrivalAt: null } }))).json();
-    expect(cleared).toEqual({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
+    expect(cleared).toMatchObject({ arrival: null, selfArranged: false, party: { partyName: "Guest", filled: false, filledBy: null } });
   });
 
-  it("treats the party as done once any member (same name, any case) has entered arrival details", async () => {
-    await addGuest(admin, { firstName: "Ravi", lastName: "Sharma", phone: "+91 90000 11111", partyName: "The Sharma family", partySize: 3 });
+  it("answers are per person: a member answers for the people they pick (applyTo), recorded as given by them", async () => {
+    await addGuest(admin, { firstName: "Ravi", lastName: "Sharma", phone: "+91 90000 11111", partyName: "The Sharma family", partyAdults: 3 });
     await addGuest(admin, { firstName: "Priya", lastName: "Sharma", phone: "+91 90000 22222", partyName: "the  SHARMA family" });
+    await addGuest(admin, { firstName: "Kiran", lastName: "Sharma", phone: null, partyName: "The Sharma family", kid: true });
     await addGuest(admin, { firstName: "Solo", lastName: "Traveller", phone: "+91 90000 33333" });
     const ravi = await loginAs("Sharma", "1111");
     const priya = await loginAs("Sharma", "2222");
@@ -108,38 +112,78 @@ describe("party fields + /api/me/arrival", () => {
     expect(priyaProfile.partyName).toBe("The Sharma family"); // joins the existing party's spelling
     expect((await getPartyArrival(priyaProfile)).filled).toBe(false); // cached now
 
+    // Ravi's own answer doesn't cover Priya.
     await putArrival(req("PUT", "/x", { cookie: ravi, body: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00Z" } }));
+    expect((await getPartyArrival((await sessionOf(priya))!)).filled).toBe(false);
+    const forRavi = await arrivalOf(ravi);
+    expect(forRavi.members.map((m) => [m.firstName, m.you, m.kid, m.arrival?.flightNumber ?? null, m.by])).toEqual([
+      ["Ravi", true, false, "QR 528", "you"],
+      ["Kiran", false, true, null, null],
+      ["Priya", false, false, null, null],
+    ]);
 
+    // Ravi answers for Priya and Kiran too.
+    const ids = forRavi.members.map((m) => m.guestId);
+    const saved = await putArrival(req("PUT", "/x", { cookie: ravi, body: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00Z", applyTo: ids } }));
+    expect(saved.status).toBe(200);
     // The cached status is refreshed by the guests data_versions stamp.
     const after = await getPartyArrival((await sessionOf(priya))!);
     expect(after).toMatchObject({ filled: true, filledBy: { firstName: "Ravi", lastName: "Sharma", arrival: { flightNumber: "QR 528" } } });
-    expect((await arrivalOf(priya)).arrival).toBeNull();
+    expect((await arrivalOf(priya)).arrival).toMatchObject({ flightNumber: "QR 528" });
+    expect((await arrivalOf(priya)).members.find((m) => m.you)).toMatchObject({ by: "Ravi Sharma" });
+    expect((await (await me(req("GET", "/x", { cookie: priya }))).json()).guest.arrival).toMatchObject({ flightNumber: "QR 528" });
 
-    // Guests without a party name are a party of one; other parties are unaffected.
+    // Priya overrides hers: her own answer now; Ravi's and Kiran's stay.
+    await putArrival(req("PUT", "/x", { cookie: priya, body: { selfArranged: true } }));
+    const forPriya = await arrivalOf(priya);
+    expect(forPriya.members.map((m) => [m.firstName, m.arrival?.flightNumber ?? (m.selfArranged ? "own way" : null), m.by])).toEqual([
+      ["Priya", "own way", "you"],
+      ["Kiran", "QR 528", "Ravi Sharma"],
+      ["Ravi", "QR 528", null], // his own
+    ]);
+
+    // "unanswered" = the saver plus members without an answer; someone outside the party is refused.
+    const outside = await putArrival(req("PUT", "/x", { cookie: ravi, body: { selfArranged: true, applyTo: [(await sessionOf(solo))!.id] } }));
+    expect(outside.status).toBe(400);
+    expect((await outside.json()).error).toMatch(/people in your party/);
+
+    // Guests without a party name only answer for themselves; other parties are unaffected.
     expect((await arrivalOf(solo)).party).toEqual({ partyName: null, filled: false, filledBy: null });
     expect((await arrivalOf(guest)).party.filled).toBe(false);
     expect((await getPartyArrival((await sessionOf(admin))!)).filled).toBe(false);
   });
 
-  it("admin create / update / list carry party name, size and extra bed", async () => {
+  it("the banner's \"unanswered\" answers for the saver and every member without an answer", async () => {
+    await addGuest(admin, { firstName: "Anu", lastName: "Menon", phone: "+91 90000 88888", partyName: "The Menons" });
+    await addGuest(admin, { firstName: "Vik", lastName: "Menon", phone: "+91 90000 99999", partyName: "The Menons" });
+    const anu = await loginAs("Menon", "8888");
+    const vik = await loginAs("Menon", "9999");
+    await putArrival(req("PUT", "/x", { cookie: vik, body: { flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00Z" } }));
+    const res = await (await putArrival(req("PUT", "/x", { cookie: anu, body: { selfArranged: true, applyTo: "unanswered" } }))).json();
+    expect(res.members.map((m: { firstName: string; selfArranged: boolean; arrival: unknown }) => [m.firstName, m.selfArranged, !!m.arrival])).toEqual([
+      ["Anu", true, false],
+      ["Vik", false, true], // already answered: left alone
+    ]);
+  });
+
+  it("admin create / update / list carry party name and counts", async () => {
     const g = await addGuest(admin, {
       firstName: "Meera",
       lastName: "Iyer",
       phone: "+91 90000 44444",
       partyName: "  The Iyers ",
-      partySize: 2,
-      accommodation: { extraBed: true },
+      partyAdults: 2,
     });
-    expect(g).toMatchObject({ partyName: "The Iyers", partySize: 2, accommodation: { extraBed: true }, arrival: null });
+    expect(g).toMatchObject({ partyName: "The Iyers", partySize: 2, partyAdults: 2, partyKids: 0, arrival: null });
 
-    const upd = await (await patch(req("PATCH", "/x", { cookie: admin, body: { partySize: 4 } }), ctx(g.id))).json();
-    expect(upd.guest).toMatchObject({ partyName: "The Iyers", partySize: 4, accommodation: { extraBed: true } });
-    const cleared = await (await patch(req("PATCH", "/x", { cookie: admin, body: { partyName: null, accommodation: { extraBed: false } } }), ctx(g.id))).json();
-    expect(cleared.guest).toMatchObject({ partyName: null, partySize: 4, accommodation: { extraBed: false } });
+    const upd = await (await patch(req("PATCH", "/x", { cookie: admin, body: { partyAdults: 4 } }), ctx(g.id))).json();
+    expect(upd.guest).toMatchObject({ partyName: "The Iyers", partySize: 4 });
+    const cleared = await (await patch(req("PATCH", "/x", { cookie: admin, body: { partyName: null } }), ctx(g.id))).json();
+    expect(cleared.guest).toMatchObject({ partyName: null, partySize: 4 });
 
-    const bad = await patch(req("PATCH", "/x", { cookie: admin, body: { partySize: 0 } }), ctx(g.id));
+    const bad = await patch(req("PATCH", "/x", { cookie: admin, body: { partyAdults: -1 } }), ctx(g.id));
     expect(bad.status).toBe(400);
-    expect((await bad.json()).issues).toHaveProperty("partySize");
+    expect((await bad.json()).issues).toHaveProperty("partyAdults");
 
     const { guests: all } = await (await list(req("GET", "/x", { cookie: admin }))).json();
     expect(all.find((x: GuestRecord) => x.firstName === "Ravi").arrival).toMatchObject({ flightNumber: "QR 528" });
@@ -149,29 +193,31 @@ describe("party fields + /api/me/arrival", () => {
     const run = async (body: unknown) => (await upsert(req("POST", "/x", { cookie: admin, body }))).json();
     const first = await run({
       guests: [
-        { firstName: "Kavya", lastName: "Nair", phone: "+91 90000 55555", partyName: "  The  Nairs ", partySize: 5, extraBed: true, stayingOnProperty: false },
+        { firstName: "Kavya", lastName: "Nair", phone: "+91 90000 55555", partyName: "  The  Nairs ", partyAdults: 5, needsExtraBed: true, stayingOnProperty: false },
         { firstName: "Arun", lastName: "Nair", phone: "+91 90000 66666", partyName: "The Nairs" },
       ],
     });
     expect(first.summary).toEqual({ created: 2, updated: 0, unchanged: 0, errors: 0 });
 
-    const second = await run({ guests: [{ lastName: "Nair", phone: "+91 90000 55555", invitations: ["mehendi"], roomNumber: "12", notes: "Updated without party fields" }] });
+    const second = await run({ guests: [{ lastName: "Nair", phone: "+91 90000 55555", invitations: ["mehendi"], notes: "Updated without party fields" }] });
     expect(second.results[0]).toMatchObject({ action: "update" });
-    expect(Object.keys(second.results[0].changes).sort()).toEqual(["invitations", "notes", "roomNumber"]);
+    expect(Object.keys(second.results[0].changes).sort()).toEqual(["invitations", "notes"]);
 
     const { guests: all } = await (await list(req("GET", "/x", { cookie: admin }))).json();
     expect(all.find((x: GuestRecord) => x.firstName === "Kavya")).toMatchObject({
       invitations: ["mehendi"],
       partyName: "The Nairs",
       partySize: 5,
-      accommodation: { extraBed: true, roomNumber: "12", notes: "Updated without party fields" },
+      needsExtraBed: true,
+      accommodation: { notes: "Updated without party fields" },
     });
-    expect(all.find((x: GuestRecord) => x.firstName === "Arun")).toMatchObject({ partyName: "The Nairs", partySize: null, accommodation: { extraBed: false } });
+    // A party fact: Arun joined the party and holds its counts.
+    expect(all.find((x: GuestRecord) => x.firstName === "Arun")).toMatchObject({ partyName: "The Nairs", partySize: 5, needsExtraBed: false });
 
-    const bad = await upsert(req("POST", "/x", { cookie: admin, body: { guests: [{ firstName: "Bad", lastName: "Size", phone: "+91 90000 77777", partySize: "many" }] } }));
+    const bad = await upsert(req("POST", "/x", { cookie: admin, body: { guests: [{ firstName: "Bad", lastName: "Size", phone: "+91 90000 77777", partyAdults: "many" }] } }));
     expect(bad.status).toBe(400);
     const r = await bad.json();
     expect(r.summary.created).toBe(0);
-    expect(r.results[0].errors).toHaveProperty("partySize");
+    expect(r.results[0].errors).toHaveProperty("partyAdults");
   });
 });
