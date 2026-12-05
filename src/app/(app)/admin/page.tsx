@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { GuestRecord } from "@/lib/types";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminTabs } from "@/components/admin/AdminTabs";
@@ -50,6 +51,14 @@ async function section<T>(name: string, load: Promise<T>, fallback: T): Promise<
 }
 
 /** A section's derived data, or `fallback` (logged) if computing it throws. */
+/**
+ * Managers never get guests' phone numbers: the phone ending is the guest's login, so with it a manager could sign in
+ * as a guest and change their answers. "hidden" keeps "can log in" vs "no login" visible.
+ */
+function hidePhone(g: GuestRecord): GuestRecord {
+  return { ...g, phone: g.phone ? "hidden" : null };
+}
+
 function computed<T>(name: string, run: () => T, fallback: T): T {
   try {
     return run();
@@ -108,6 +117,7 @@ export default async function AdminPage() {
     rooms: roomList,
     resortNames: [site.venue.name, site.venue.shortName],
     resortLabel: site.venue.shortName,
+    timeZone: site.timezone,
   }), []);
 
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
@@ -125,7 +135,7 @@ export default async function AdminPage() {
         <ReadOnlyProvider readOnly={readOnly}>
         {readOnly ? (
           <p className="mb-4 text-center text-sm text-ink-soft" data-testid="admin-read-only">
-            You can see everything here and help with support requests, but not change anything else.
+            You can see everything here, remind guests about arrival details and help with support requests, but not change anything else.
           </p>
         ) : null}
         <AdminTabs
@@ -165,21 +175,19 @@ export default async function AdminPage() {
               label: openSupport ? `Support (${openSupport})` : "Support",
               content: <SupportQueue initial={support} timeZone={site.timezone} />,
             },
-            // Guest details (phones, logins, invitations, edits) are for admins only — never managers.
-            ...(readOnly
-              ? []
-              : [
+            // Managers see the guest list read-only (no edit / remove / add, and phone numbers hidden — the phone ending
+            // is a guest's login) and may send "Remind missing guests".
             {
               id: "guests",
               label: "Guests",
               content: (
                 <div className="grid gap-10">
                   <GuestManager
-                    guests={guests}
+                    guests={readOnly ? guests.map(hidePhone) : guests}
                     invitations={invitations}
                     hotelNames={hotels.map((h) => h.name)}
                     timeZone={site.timezone}
-                    reminderDefaults={readOnly ? undefined : { title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
+                    reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
                     partyRooms={partyRooms}
                     roomLinks={roomLinks}
                   />
@@ -194,7 +202,6 @@ export default async function AdminPage() {
                 </div>
               ),
             },
-                ]),
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
             { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} parties={roomParties} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },

@@ -1,5 +1,5 @@
 import { getUi } from "@/lib/content";
-import { requireAdmin } from "@/server/auth";
+import { requireStaff } from "@/server/auth";
 import { handle, json, parseBody } from "@/server/http";
 import { sendArrivalReminder } from "@/server/notifications";
 import { arrivalReminderSchema } from "@/server/validation";
@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 /**
  * "Remind missing guests": `{ title?, body?, dryRun? }` → ArrivalReminderResponse. Reaches only the guests of parties
  * with no arrival answer yet; `dryRun: true` lists them without sending. Title/body default to content/ui.json.
- * Admin session or admin API token.
+ * Admin or manager session, or admin API token (managers may remind guests, but change nothing else).
  */
 export const POST = handle(async (req: Request) => {
-  const admin = await requireAdmin(req);
+  const admin = await requireStaff(req);
   if (admin instanceof Response) return admin;
   const parsed = await parseBody(req, arrivalReminderSchema);
   if (!parsed.ok) return parsed.response;

@@ -7,6 +7,7 @@ import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { GET as listHotels, POST as createHotel } from "@/app/api/admin/hotels/route";
 import { GET as listNotifications } from "@/app/api/admin/notifications/route";
 import { POST as notify } from "@/app/api/admin/notify/route";
+import { POST as arrivalReminder } from "@/app/api/admin/notify/arrival-reminder/route";
 import { GET as getPartyRooms, POST as setPartyRooms } from "@/app/api/admin/parties/rooms/route";
 import { GET as getRooms, POST as setRooms } from "@/app/api/admin/rooms/route";
 import { GET as listTokens } from "@/app/api/admin/tokens/route";
@@ -51,6 +52,20 @@ describe("manager role (sees admin, can't change anything)", () => {
       const res = await handler(req("GET", "/api/admin/x", { cookie: manager }));
       expect(res.status, name).toBe(200);
     }
+  });
+
+  it("can remind guests who haven't added arrival details (dry run and send)", async () => {
+    const dry = await arrivalReminder(req("POST", "/x", { cookie: manager, body: { dryRun: true } }));
+    expect(dry.status, await dry.clone().text()).toBe(200);
+    const preview = await dry.json();
+    expect(preview.dryRun).toBe(true);
+    expect(preview.counts.guests).toBeGreaterThan(0);
+    const sent = await arrivalReminder(req("POST", "/x", { cookie: manager, body: {} }));
+    expect(sent.status, await sent.clone().text()).toBe(200);
+    expect((await sent.json()).notification).toMatchObject({ kind: "arrival-reminder" });
+    // Guests still can't.
+    const guest = await loginAs("Guest");
+    expect((await arrivalReminder(req("POST", "/x", { cookie: guest, body: { dryRun: true } }))).status).toBe(403);
   });
 
   it("is refused (403) on every change, and nothing is saved", async () => {

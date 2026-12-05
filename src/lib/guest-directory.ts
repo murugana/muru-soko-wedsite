@@ -3,7 +3,8 @@
  * with pivots by party / room / hotel and a search over every field. Pure: built from data /admin already loads
  * (cached guest list, party rooms, room links, room list). No DB access.
  */
-import { partyKey } from "./arrival";
+import { partyArrivalFor, partyKey } from "./arrival";
+import { dayKey, tzAbbreviation } from "./time";
 import { hotelKey, ownRoomIndex, partyInfoFrom, roomNumberKey, shareText } from "./party-rooms";
 import type { GuestRecord, PartyRoom, Room, RoomShares } from "./types";
 
@@ -36,9 +37,24 @@ export interface DirectoryRow {
   extraBed: boolean | null;
   /** 0 ground, 1 first, …; null = not known (only rooms on the room list have a floor). */
   floor: number | null;
+  /** The party's arrival (a party is covered once any member answers, as on /travel). */
+  arrivalStatus: "flight" | "self" | "missing";
+  /** Landing time, UTC ISO (status "flight"). */
+  arrivalAt: string | null;
+  arrivalFlight: string | null;
+  /** "EK 544 · Tue, Dec 8, 3:05 AM IST" / "Making their own way" / "Not entered yet". */
+  arrivalText: string;
+  /** Under a "By arrival" day + hour heading: "EK 544 · 3:05 AM" (else the same as arrivalText). */
+  arrivalShort: string;
+  /** Who entered it, when it's another member of the party. */
+  arrivalBy: string | null;
+  /** "By arrival" bucket: the landing day + hour in the wedding zone ("2026-12-08T03"); null unless a flight. */
+  arrivalHour: string | null;
+  /** That bucket's title: "Tue, Dec 8 · 3 AM – 4 AM IST". */
+  arrivalHourTitle: string | null;
 }
 
-export type DirectoryView = "party" | "room" | "hotel";
+export type DirectoryView = "party" | "room" | "hotel" | "arrival";
 
 export interface DirectoryGroup {
   key: string;
@@ -62,8 +78,10 @@ export function buildDirectory(input: {
   resortNames: readonly string[];
   /** How the resort is shown ("Fortune Beach Resort"). */
   resortLabel: string;
+  /** The wedding's time zone: arrival times and "By arrival" hours are in it. */
+  timeZone: string;
 }): DirectoryRow[] {
-  const { guests, partyRooms, shares, rooms, resortNames: resort, resortLabel } = input;
+  const { guests, partyRooms, shares, rooms, resortNames: resort, resortLabel, timeZone } = input;
   const parties = partyInfoFrom(
     guests.map((g) => ({
       partyName: g.partyName,
@@ -115,7 +133,9 @@ export function buildDirectory(input: {
 
     const hotelGroup = hotelKey(hotelName, resort);
     const numberKey = roomNumberKey(roomNumber);
+    const arrival = arrivalInfo(g, guests, timeZone);
     return {
+      ...arrival,
       guestId: g.id,
       name: `${g.firstName} ${g.lastName}`.trim(),
       partyName: party?.name ?? null,
@@ -133,6 +153,43 @@ export function buildDirectory(input: {
       floor,
     };
   });
+}
+
+function arrivalInfo(g: GuestRecord, all: readonly GuestRecord[], timeZone: string) {
+  const by = partyArrivalFor(g, all).filledBy;
+  const arrivalBy = by && by.guestId !== g.id ? `${by.firstName} ${by.lastName}`.trim() : null;
+  if (by?.arrival) {
+    const at = by.arrival.arrivalAt;
+    const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date(at))) % 24;
+    const day = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(new Date(at));
+    const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(at));
+    const tz = tzAbbreviation(at, timeZone);
+    return {
+      arrivalStatus: "flight" as const,
+      arrivalAt: at,
+      arrivalFlight: by.arrival.flightNumber,
+      arrivalText: `${by.arrival.flightNumber} · ${day}, ${time} ${tz}`,
+      arrivalShort: `${by.arrival.flightNumber} · ${time}`,
+      arrivalBy,
+      arrivalHour: `${dayKey(at, timeZone)}T${String(hour).padStart(2, "0")}`,
+      arrivalHourTitle: `${day} · ${hourText(hour)} – ${hourText((hour + 1) % 24)} ${tz}`,
+    };
+  }
+  return {
+    arrivalStatus: by ? ("self" as const) : ("missing" as const),
+    arrivalAt: null,
+    arrivalFlight: null,
+    arrivalText: by ? "Making their own way" : "Not entered yet",
+    arrivalShort: by ? "Making their own way" : "Not entered yet",
+    arrivalBy,
+    arrivalHour: null,
+    arrivalHourTitle: null,
+  };
+}
+
+/** 0 → "12 AM", 15 → "3 PM". */
+function hourText(h: number): string {
+  return `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
 }
 
 function roomName(r: PartyRoom, byLabel: Map<string, Room>): string {
@@ -163,6 +220,8 @@ export function rowSearchText(r: DirectoryRow): string {
     r.extraBed === true ? "extra bed" : "",
     floorText(r.floor),
     r.floor === 1 ? "upstairs stairs" : "",
+    r.arrivalText,
+    r.arrivalBy,
   ]
     .filter(Boolean)
     .join(" \u0001 ")
@@ -183,7 +242,8 @@ const byName = (a: DirectoryRow, b: DirectoryRow) => collator.compare(a.name, b.
 
 /**
  * Group rows for a view. Party: by party name (guests without one last, one group "No party name"); room: resort rooms
- * first, then other hotels, rooms in natural order, "No room yet" last; hotel: the resort first, then by name.
+ * first, then other hotels, rooms in natural order, "No room yet" last; hotel: the resort first, then by name;
+ * arrival: by landing day + hour (earliest first), then "Making their own way", then "Arrival not entered yet".
  */
 export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryView): DirectoryGroup[] {
   const groups = new Map<string, DirectoryGroup & { sort: string }>();
@@ -202,6 +262,10 @@ export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryVie
         const hotelSort = r.hotelGroup ? `1${r.hotelGroup}` : "0";
         add(`r:${r.roomGroup}`, `${r.roomText ?? ""}${r.hotelGroup ? ` · ${r.hotel}` : ""}`, `${hotelSort}\u0000${r.roomLabel ?? r.roomNumber ?? ""}`, r);
       } else add("r:", "No room yet", LAST, r);
+    } else if (view === "arrival") {
+      if (r.arrivalHour) add(`a:${r.arrivalHour}`, r.arrivalHourTitle ?? r.arrivalHour, `a${r.arrivalHour}`, r);
+      else if (r.arrivalStatus === "self") add("a:self", "Making their own way", "b", r);
+      else add("a:", "Arrival not entered yet", LAST, r);
     } else {
       add(`h:${r.hotelGroup}`, r.hotel, r.hotelGroup ? `1${r.hotelGroup}` : "0", r);
     }
@@ -210,6 +274,12 @@ export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryVie
     .sort((a, b) => (a.sort === LAST ? 1 : b.sort === LAST ? -1 : 0) || collator.compare(a.sort, b.sort))
     .map(({ sort: _s, ...g }) => ({
       ...g,
-      rows: [...g.rows].sort(view === "party" ? byName : (a, b) => collator.compare(a.partyName ?? LAST, b.partyName ?? LAST) || byName(a, b)),
+      rows: [...g.rows].sort(
+        view === "party"
+          ? byName
+          : view === "arrival"
+            ? (a, b) => (a.arrivalAt ?? "").localeCompare(b.arrivalAt ?? "") || collator.compare(a.partyName ?? LAST, b.partyName ?? LAST) || byName(a, b)
+            : (a, b) => collator.compare(a.partyName ?? LAST, b.partyName ?? LAST) || byName(a, b),
+      ),
     }));
 }

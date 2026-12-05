@@ -57,7 +57,7 @@ export function GuestManager({
   const [editing, setEditing] = useState<GuestRecord | null>(null);
   const readOnly = useReadOnly();
   if (readOnly) {
-    return <GuestList guests={guests} invitations={invitations} timeZone={timeZone} partyRooms={partyRooms} roomLinks={roomLinks} />;
+    return <GuestList guests={guests} invitations={invitations} timeZone={timeZone} reminderDefaults={reminderDefaults} partyRooms={partyRooms} roomLinks={roomLinks} />;
   }
   return (
     <>
