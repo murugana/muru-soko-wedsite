@@ -100,6 +100,7 @@ your flight". Confirmations go to an always-present `role="status"` live region 
 | `featured-event` | Home hero card | `data-event-slug` |
 | `countdown` | Inside featured card | `data-state`: `pending` (pre-hydration) / `counting` / `live` ("Happening now") / `over`; unit cells have `data-unit="days|hours|minutes|seconds"` |
 | `event-card` | One per event in the schedule | `data-event-slug`; element id `event-<slug>` |
+| `event-map-link` | An event card's "Open in Google Maps" link, on its own line under the venue name / address | — |
 | `site-dates` | Header date range (hidden below `sm`, still has text) | |
 | `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/transport` | event cards: `data-variant`: `coordinator` (default `ui.json` `transportNote` + "Shuttle details" + coordinator line) / `contact` (event listed in `ui.json` `transportNoteByEvent`, e.g. the Mehendi: its own note + `transportQuestions` "Questions? Contact us" + call / WhatsApp, no shuttle link or ride promise; `transportNoteFor()` in `src/lib/transport-note.ts`) |
 | `stay-scope` | /transport wrapper | `data-stay`: `resort` / `resort-away` (absent = default page) |

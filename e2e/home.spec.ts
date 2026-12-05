@@ -220,6 +220,10 @@ test.describe("Mehendi (invitation `mehendi`)", () => {
     await expect(card).toContainText("Seattle 2:30 AM Tue");
     await expect(card).toContainText("Kalaimagal Nagar");
     await expect(card.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute("href", /^https:\/\/maps\.app\.goo\.gl\//);
+    // The venue and the map link are on separate lines (not run together).
+    const venueBox = (await card.getByText("Muru's family home", { exact: true }).boundingBox())!;
+    const mapBox = (await card.getByTestId("event-map-link").boundingBox())!;
+    expect(mapBox.y).toBeGreaterThanOrEqual(venueBox.y + venueBox.height - 1);
     // Off-property → transport info even for a guest staying at the resort.
     await expect(card.getByTestId("transport-info")).toBeVisible();
     await expect(card.getByRole("link", { name: /^Add to calendar/ })).toHaveAttribute("href", "/calendar/mehendi");
