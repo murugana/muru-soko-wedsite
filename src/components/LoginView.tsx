@@ -17,7 +17,7 @@ export function LoginView({ site, ui }: { site: SiteConfig; ui: UiCopy }) {
           <div className="relative aspect-[1024/1000] w-full overflow-hidden lg:aspect-[1024/1280]">
             <Image
               src={sketch}
-              alt={`Pencil sketch: ${site.couple.displayNames} walking through a garden arch with their dog — Save the Date, ${site.weddingCity}, ${site.dates.display}`}
+              alt={`Pencil sketch: ${site.couple.displayNames} walking through a garden arch with their dog — Join us for the wedding, ${site.weddingCity}, ${site.dates.display}`}
               fill
               priority
               placeholder="blur"
