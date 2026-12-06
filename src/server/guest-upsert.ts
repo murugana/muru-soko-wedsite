@@ -44,7 +44,7 @@ import { PARTY_COUNT_FIELDS, resolvePartyCounts } from "@/lib/party-counts";
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertResponse, type GuestUpsertResult } from "@/lib/types";
 import { getDb, type Db } from "./db";
 import { HttpError } from "./http";
-import { guests, hotels, rooms, type GuestRow } from "./db/schema";
+import { events, guests, hotels, rooms, type GuestRow } from "./db/schema";
 import { normalizeLastName, phoneLast4 } from "./normalize";
 import { guestUpsertItemSchema, type GuestUpsertItem } from "./validation";
 
@@ -93,6 +93,9 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   floorNeed: "floorNeed",
   separateBeds: "separateBeds",
   roomsWith: "roomsWith",
+  noHotel: "noHotel",
+  attending: "attendingEventIds",
+  needsTransport: "needsTransport",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   invitations: [],
@@ -102,6 +105,7 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   kid: false,
   separateBeds: false,
   roomsWith: [],
+  noHotel: false,
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
 /** Resolved together by resolvePartyCounts. */
@@ -222,6 +226,8 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
     const byId = new Map(allGuests.map((g) => [g.id, g]));
     const byKey = new Map(allGuests.map((g) => [rowKey(g), g]));
     const hotelRows = await tx.select({ name: hotels.name }).from(hotels);
+    const eventRows = await tx.select({ id: events.id, slug: events.slug }).from(events);
+    const eventSlug = new Map(eventRows.map((e) => [e.id, e.slug]));
     const roomList = await tx.select().from(rooms);
     const hotelByLower = new Map(hotelRows.map((h) => [h.name.toLowerCase(), h.name]));
 
@@ -397,6 +403,23 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         desired.hotelName = canonical ?? desired.hotelName;
         hotel = { name: desired.hotelName as string, status: canonical ? "existing" : "new" };
       }
+      // "Not staying at a hotel" and a hotel exclude each other: whichever this row sets wins.
+      if (desired.noHotel === true) {
+        desired.hotelName = null;
+        desired.stayingOnProperty = false;
+      } else if (!("noHotel" in desired) && (typeof desired.hotelName === "string" || desired.stayingOnProperty === true)) {
+        desired.noHotel = false;
+      }
+      if (Array.isArray(desired.attending)) {
+        // Events by slug or id → ids (stored); reported back as slugs.
+        const ids: string[] = [];
+        for (const want of desired.attending as string[]) {
+          const e = eventRows.find((r) => r.id === want || r.slug.toLowerCase() === want);
+          if (!e) return fail({ attending: `There is no event "${want}"` }, "invalid", login);
+          if (!ids.includes(e.id)) ids.push(e.id);
+        }
+        desired.attending = ids;
+      }
 
       const changes: GuestUpsertResult["changes"] = {};
       const write: Partial<GuestInsert> = {};
@@ -406,8 +429,13 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
         const to = desired[f];
         const from = existing ? storedValue(existing, f) : null;
         if (existing ? same(from, to) : to === null || same(to, CLEARED[f] ?? null)) continue;
+        const slugs = (v: unknown) => (v == null ? null : (v as string[]).map((id) => eventSlug.get(id) ?? id));
         changes[f] =
-          f === "roomsWith" ? { from: ((from as string[] | null) ?? []).map(nameOfRef), to: (to as string[]).map(nameOfRef) } : { from: from ?? null, to };
+          f === "roomsWith"
+            ? { from: ((from as string[] | null) ?? []).map(nameOfRef), to: (to as string[]).map(nameOfRef) }
+            : f === "attending"
+              ? { from: slugs(from), to: slugs(to) }
+              : { from: from ?? null, to };
         (write as Record<string, unknown>)[COLUMN[f]] =
           f === "arrivalAt" && typeof to === "string" ? new Date(to) : f === "roomsWith" ? (to as string[]).filter((r) => !r.startsWith("@")) : to;
         if (f === "roomsWith" && (to as string[]).some((r) => r.startsWith("@"))) roomsWithRefs = to as string[];

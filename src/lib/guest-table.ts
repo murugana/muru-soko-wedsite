@@ -55,7 +55,7 @@ export function normalizeCell(field: GuestUpsertField, raw: string): string {
     return TRUE.has(l) ? "yes" : FALSE.has(l) ? "no" : v;
   }
   if (field === "role" || field === "floorNeed") return v.toLowerCase();
-  if (field === "invitations" && v !== "-") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean).join(", ");
+  if ((field === "invitations" || field === "attending") && v !== "-") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean).join(", ");
   if (field === "arrivalAt") {
     // "2026-12-08 03:35" (the spreadsheet / API form) → the datetime-local form; seconds dropped.
     const m = v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/);
@@ -108,8 +108,13 @@ export function rowsToUpsert(rows: readonly GuestTableRow[]): { guests: GuestUps
 const yesNo = (b: boolean) => (b ? "yes" : "no");
 
 /** An existing guest → a table row (landing time shown in `timeZone`, the wedding's IST; "rooms with" as full names
- *  via `nameOf`, else ids). */
-export function guestToRow(g: GuestRecord, timeZone: string, nameOf: (id: string) => string | undefined = () => undefined): GuestTableRow {
+ *  via `nameOf`, else ids; events they're coming to as slugs via `eventSlug`, else ids). */
+export function guestToRow(
+  g: GuestRecord,
+  timeZone: string,
+  nameOf: (id: string) => string | undefined = () => undefined,
+  eventSlug: (id: string) => string | undefined = () => undefined,
+): GuestTableRow {
   const a = g.accommodation;
   const cells: GuestCells = {
     firstName: g.firstName,
@@ -133,6 +138,9 @@ export function guestToRow(g: GuestRecord, timeZone: string, nameOf: (id: string
     floorNeed: g.floorNeed ?? "",
     separateBeds: yesNo(!!g.separateBeds),
     roomsWith: (g.roomsWith ?? []).map((id) => nameOf(id) ?? id).join(", "),
+    noHotel: yesNo(!!g.noHotel),
+    attending: g.attendingEventIds == null ? "" : g.attendingEventIds.length ? g.attendingEventIds.map((id) => eventSlug(id) ?? id).join(", ") : "none",
+    needsTransport: g.needsTransport == null ? "" : yesNo(g.needsTransport),
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };
 }

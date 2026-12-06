@@ -96,6 +96,14 @@ export const guests = pgTable(
     floorNeed: text("floor_need"),
     separateBeds: boolean("separate_beds").notNull().default(false),
     roomsWith: uuid("rooms_with").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Profile answers (drizzle/0023), given on /party by the guest or anyone in their party, or by an admin.
+     *  `needsTransport`: "we need transport" yes / no; null = not answered. */
+    needsTransport: boolean("needs_transport"),
+    /** The events (ids) the guest is coming to, out of the ones they are invited to; null = not answered. Ids of
+     *  deleted or no-longer-visible events are ignored when read. */
+    attendingEventIds: uuid("attending_event_ids").array(),
+    /** The guest told us they are not staying at a hotel (exclusive with hotelName / stayingOnProperty). */
+    noHotel: boolean("no_hotel").notNull().default(false),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastLoginAt: ts("last_login_at"),
@@ -199,7 +207,7 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "support-request", "support-update"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "party-update", "support-request", "support-update"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
      *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */

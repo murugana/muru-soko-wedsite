@@ -7,6 +7,7 @@
  * - Commas inside a cell are just text (only TAB separates cells). Cells that spreadsheets quote (because they
  *   contain a line break, tab or quote) are unquoted ("" → ").
  * - An empty cell leaves that field unchanged (a new guest gets the default). A cell with just "-" clears it.
+ * - attending: event slugs separated by ";" or ","; "none" = none of them; "-" = not answered.
  * - invitations (old header name: tags): keys from content/invitations.json separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
  *   partyAdults, partyKids: whole numbers (the party's size is adults + kids). A value that can't be converted is sent
  *   as typed, so the server reports it. room: a label from the room list.
@@ -20,7 +21,7 @@ export const CLEAR_MARK = "-";
 /** The header row to paste into a spreadsheet (TAB-separated). */
 export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.join("\t");
 
-const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "arrivalSelfArranged", "kid", "separateBeds"]);
+const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "arrivalSelfArranged", "kid", "separateBeds", "noHotel", "needsTransport"]);
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 
@@ -122,6 +123,8 @@ export function cellValue(field: GuestUpsertField, raw: string): unknown {
   const v = raw.trim();
   if (v === CLEAR_MARK) return null;
   if (field === "invitations") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  // Events they're coming to: slugs; "none" = none of them ("-" = not answered).
+  if (field === "attending") return v.toLowerCase() === "none" ? [] : v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean);
   if (BOOL_FIELDS.has(field)) {
     const l = v.toLowerCase();
     return TRUE.has(l) ? true : FALSE.has(l) ? false : v;

@@ -356,6 +356,9 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     floorNeed: p.floorNeed ?? null,
     separateBeds: p.separateBeds ?? false,
     roomsWith: p.roomsWith ?? [],
+    noHotel: p.noHotel ?? false,
+    attending: p.attending ?? null,
+    needsTransport: p.needsTransport ?? null,
   };
 }
 
