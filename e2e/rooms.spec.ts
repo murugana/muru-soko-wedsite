@@ -1,7 +1,7 @@
 import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
 /**
- * The room plan (admin → Rooms): rooms with floor / beds / hotel number; guests are put in rooms one by one. The extra
+ * The room plan (admin → Rooms): rooms with floor / beds / hotel number; guests are put in rooms several at a time (ticked in a picker). The extra
  * bed is the room's: needed for a 3rd adult or any kid, flagged until arranged with the hotel, and the admin can say
  * it isn't needed; a room fuller than its beds + extra bed is flagged (never refused). Guests see their room.
  */
@@ -25,27 +25,30 @@ test.describe("room list", () => {
     await expect(row).toContainText("Free");
     await expect(page.getByTestId("unroomed-party").filter({ hasText: party })).toBeVisible();
 
-    const put = async (g: { firstName: string; lastName: string }, count: number) => {
-      await row.getByLabel(`Put in room ${label}`).selectOption({ label: `${g.firstName} ${g.lastName} (${party})` });
-      await row.getByRole("button", { name: "Put in room" }).click();
-      await expect(row.getByRole("status")).toHaveText(`Put ${g.firstName} ${g.lastName} (${party}) in room ${label}.`);
+    const put = async (gs: { firstName: string; lastName: string }[], count: number) => {
+      const picker = row.getByTestId("room-put-picker");
+      await picker.locator("summary").click();
+      for (const g of gs) await picker.getByRole("checkbox", { name: `${g.firstName} ${g.lastName} (${party})`, exact: true }).check();
+      await expect(picker.getByTestId("room-put-chosen")).toHaveText(gs.map((g) => `${g.firstName} ${g.lastName}`).join(", "));
+      await row.getByRole("button", { name: "Put in room", exact: true }).click();
+      await expect(row.getByRole("status")).toHaveText(`Put ${gs.map((g) => `${g.firstName} ${g.lastName}`).join(", ")} in room ${label}.`);
       await expect(row.getByTestId("room-guest")).toHaveCount(count);
     };
-    await put(gautam, 1);
+    // Two guests in one go.
+    await put([gautam, gita], 2);
     await expect(row).toHaveAttribute("data-assigned", "true");
-    await put(gita, 2);
     // Two adults: the beds are enough.
     await expect(row).toContainText("Twin beds · no extra bed · beds for 2 adults");
     await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
 
     // A 3rd adult: an extra bed is needed, flagged until the hotel has set it up.
-    await put(gopi, 3);
+    await put([gopi], 3);
     await expect(row).toContainText("Twin beds · extra bed needed · beds for 2 adults");
     await expect(row.getByTestId("room-needs-unmet")).toHaveText("⚠ Extra bed needed — not arranged with the hotel yet");
     await expect(row.getByTestId("room-over-capacity")).toHaveCount(0);
 
     // A 4th adult is still put in (never refused), and the room is flagged.
-    await put(gowri, 4);
+    await put([gowri], 4);
     await expect(row.getByTestId("room-over-capacity")).toHaveText("⚠ 4 adults — room sleeps 2 adults + an extra bed (1 adult or 2 kids)");
     await row.getByRole("button", { name: `Take Gowri ${gowri.lastName} out of room ${label}` }).click();
     await expect(row.getByTestId("room-guest")).toHaveCount(3);

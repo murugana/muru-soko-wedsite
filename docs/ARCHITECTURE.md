@@ -210,7 +210,7 @@ were retired again in 0021: the extra bed is the room's — see below.)
 
 - **Putting guests in rooms**: the guest upsert procedure's `room` (a room-list label, matched ignoring case and
   spaces; an unknown label is an error; `null` = not roomed) — from the guest form's Room picker, the table's Room
-  column, the Rooms tab's "Put in room" / "Take out" (a "rooms with" group can be put in at once), or scripts.
+  column, the Rooms tab's "Put in room" / "Take out" (any number of ticked guests — a whole party or a "rooms with" group — at once), or scripts.
 - **Extra bed** (the room's, drizzle/0021; `extraBedAuto()` / `extraBedNeeded()` in `src/lib/room-needs.ts`): a room
   **needs** an extra bed when it has more adults than its beds sleep (`maxAdults`, default 2) — i.e. a 3rd adult — or
   any kid (guests ticked `kid`). The admin can override it per room (`rooms.extra_bed_needed`: null = automatic,
