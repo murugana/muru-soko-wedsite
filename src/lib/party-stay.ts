@@ -9,7 +9,7 @@
  *   the party is in it, and anyone else sharing it), then every member without a room yet (name, hotel, dates).
  */
 import { partyKey } from "./arrival";
-import { fullName } from "./room-needs";
+import { extraBedNeeded, fullName, headCount } from "./room-needs";
 import { findRoom, roomHotel } from "./rooms";
 import { zonedLocalToUtcIso } from "./time";
 import type { Room } from "./types";
@@ -35,6 +35,8 @@ export interface OwnStay {
   roomNumber: string | null;
   /** The room-list room the guest is in; null = not roomed yet. */
   room: Room | null;
+  /** The room's "Extra bed needed" bit (the admin's choice, else a 3rd adult or any kid); false when not roomed. */
+  extraBed: boolean;
   checkIn: string | null;
   checkOut: string | null;
 }
@@ -57,6 +59,8 @@ export type PartyStayEntry =
       /** Everyone in the room. */
       adults: number;
       kids: number;
+      /** The room's "Extra bed needed" bit. */
+      extraBed: boolean;
     }
   | { kind: "member"; guestId: string; name: string; checkIn: string | null; checkOut: string | null };
 
@@ -72,17 +76,27 @@ export function guestHotel(g: StayGuest, resortName: string): string | null {
   return g.accommodation.hotelName?.trim() || (g.accommodation.stayingOnProperty ? resortName : null);
 }
 
-/** `resortHotel`: how the wedding resort is named (resortHotelName in src/lib/rooms.ts). */
-export function ownStay(me: StayGuest, rooms: readonly Room[], resortHotel: string): OwnStay {
+/**
+ * `resortHotel`: how the wedding resort is named (resortHotelName in src/lib/rooms.ts). `everyone`: all guests, to
+ * count who is in the room for its extra bed (defaults to just the guest).
+ */
+export function ownStay(me: StayGuest, rooms: readonly Room[], resortHotel: string, everyone: readonly StayGuest[] = [me]): OwnStay {
   const a = me.accommodation;
   const room = findRoom(rooms, a.room);
   return {
     hotel: room ? roomHotel(room, resortHotel) : guestHotel(me, resortHotel),
     roomNumber: room?.roomNumber ?? null,
     room,
+    extraBed: room ? roomExtraBed(room, everyone.some((g) => g.id === me.id) ? everyone : [me, ...everyone]) : false,
     checkIn: a.checkIn,
     checkOut: a.checkOut,
   };
+}
+
+/** The room's "Extra bed needed" bit, from who is in it (`guests`: everyone, or at least the room's guests). */
+function roomExtraBed(room: Room, guests: readonly StayGuest[]): boolean {
+  const { adults, kids } = headCount(guests.filter((g) => same(g.accommodation.room, room.label)));
+  return extraBedNeeded(adults, kids, room);
 }
 
 /** Whether the guest has a stay of their own: a hotel (or the resort) or a room. */
@@ -111,7 +125,7 @@ export function mateText(mates: readonly RoomMate[]): string {
  * `everyone` = all guests (to see who else shares a party member's room). Only names and rooms are used.
  */
 export function partyStay(me: StayGuest, members: readonly StayGuest[], everyone: readonly StayGuest[], rooms: readonly Room[], resortHotel: string): PartyStayGroup[] {
-  const mine = ownStay(me, rooms, resortHotel);
+  const mine = ownStay(me, rooms, resortHotel, everyone);
   const partyHotel = mine.hotel ?? "";
   const key = partyKey(me.partyName);
   const inParty = (g: StayGuest) => g.id === me.id || (!!key && partyKey(g.partyName) === key);
@@ -140,6 +154,7 @@ export function partyStay(me: StayGuest, members: readonly StayGuest[], everyone
       others: inRoom.filter((g) => !inParty(g)).map(mate),
       adults: inRoom.length - kids,
       kids,
+      extraBed: extraBedNeeded(inRoom.length - kids, kids, room),
     });
   }
   for (const m of party) {

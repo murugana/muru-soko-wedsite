@@ -6,7 +6,7 @@ test.describe("directory, manager role, view as guest", () => {
     const id = uid();
     const label = `d${id}`;
     const party = `The Dir family ${id}`;
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, extraBeds: 1, roomNumber: `F-${id}` }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, extraBedNeeded: true, roomNumber: `F-${id}` }] } })).status()).toBe(200);
     const g = await makeGuest({ firstName: "Dina", partyName: party, room: label });
 
     await loginViaApi(page, "Admin");
@@ -18,6 +18,7 @@ test.describe("directory, manager role, view as guest", () => {
     await expect(row).toContainText(`Dina ${g.lastName}`);
     await expect(row).toContainText(`Room ${label} · hotel no. F-${id}`);
     await expect(row).toContainText("First floor");
+    await expect(row.getByTestId("directory-extra-bed")).toHaveText("Yes");
     await expect(row).toHaveAttribute("data-first-floor", "true");
     await expect(dir.getByTestId("directory-group")).toHaveAttribute("data-group", party);
 

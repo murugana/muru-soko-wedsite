@@ -16,7 +16,7 @@ export async function getGuestStay(guest: StayGuest & { partyName: string | null
   const resortHotel = resortHotelName(everyone, resortName);
   const key = partyKey(guest.partyName);
   const members = key ? everyone.filter((g) => partyKey(g.partyName) === key) : [];
-  const own = ownStay(guest, rooms, resortHotel);
+  const own = ownStay(guest, rooms, resortHotel, everyone);
   const mates = roomMates(guest, everyone);
   return {
     hotels,

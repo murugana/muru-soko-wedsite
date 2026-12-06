@@ -131,8 +131,6 @@ export const rooms = pgTable(
     floor: smallint("floor"),
     /** "king" (one king bed) or "twin" (two single beds); null = not known. */
     bedType: text("bed_type", { enum: ["king", "twin"] }),
-    /** Extra beds the hotel has set up ("arranged"); 0 = none yet. */
-    extraBeds: smallint("extra_beds").notNull().default(0),
     /** Whether the room needs an extra bed (drizzle/0021): null = automatic (a 3rd adult or any kid — see
      *  src/lib/room-needs.ts extraBedAuto); true / false = the admin's choice (e.g. a baby who doesn't need a bed). */
     extraBedNeeded: boolean("extra_bed_needed"),

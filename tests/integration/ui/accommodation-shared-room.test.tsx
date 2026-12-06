@@ -29,7 +29,7 @@ vi.mock("@/lib/session", () => ({ requireGuest: async () => me }));
 vi.mock("@/server/rooms", () => ({ listRooms: async () => state.rooms }));
 vi.mock("@/server/services", () => ({ listHotels: async () => [], listGuests: async () => state.guests }));
 
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 const guest = (id: string, firstName: string, lastName: string, partyName: string | null, roomLabel: string | null): G => ({
   id,
   firstName,

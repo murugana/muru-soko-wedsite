@@ -11,7 +11,7 @@ const guest = (id: string, firstName: string, a: Partial<StayGuest["accommodatio
   accommodation: { hotelName: RESORT, stayingOnProperty: true, room: null, checkIn: "2026-12-08", checkOut: "2026-12-11", ...a },
   ...over,
 });
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 const ROOMS = [room("12", { roomNumber: "112", floor: 1 }), room("7", { hotelName: "Palomar Inn", roomNumber: "305" })];
 
 const aparna = guest("a", "Aparna", { room: "12" });
@@ -21,9 +21,14 @@ const madhuri = { ...guest("m", "Madhuri", { room: "12" }), lastName: "Popuri", 
 
 describe("own stay (prime)", () => {
   it("is the room's hotel, hotel number and room; without a room the guest's own hotel", () => {
-    expect(ownStay(aparna, ROOMS, RESORT)).toEqual({ hotel: RESORT, roomNumber: "112", room: ROOMS[0], checkIn: "2026-12-08", checkOut: "2026-12-11" });
+    expect(ownStay(aparna, ROOMS, RESORT)).toEqual({ hotel: RESORT, roomNumber: "112", room: ROOMS[0], extraBed: false, checkIn: "2026-12-08", checkOut: "2026-12-11" });
     expect(ownStay(guest("k", "Kid", { room: "7" }), ROOMS, RESORT)).toMatchObject({ hotel: "Palomar Inn", roomNumber: "305" });
-    expect(ownStay(julieta, ROOMS, RESORT)).toEqual({ hotel: "Palomar Inn", roomNumber: null, room: null, checkIn: "2026-12-09", checkOut: "2026-12-10" });
+    // The room's extra bed: the admin's tick, else a 3rd adult or any kid in it (counted from everyone).
+    expect(ownStay(aparna, [room("12", { extraBedNeeded: true })], RESORT).extraBed).toBe(true);
+    const kidInRoom = guest("k2", "Kiddo", { room: "12" });
+    expect(ownStay(aparna, [room("12")], RESORT, [aparna, { ...kidInRoom, kid: true }]).extraBed).toBe(true);
+    expect(ownStay(aparna, [room("12")], RESORT, [aparna, kidInRoom]).extraBed).toBe(false);
+    expect(ownStay(julieta, ROOMS, RESORT)).toEqual({ hotel: "Palomar Inn", roomNumber: null, room: null, extraBed: false, checkIn: "2026-12-09", checkOut: "2026-12-10" });
     expect(ownStay(guest("x", "X", { hotelName: null }), [], RESORT).hotel).toBe(RESORT); // on the property, no hotel set
   });
 
@@ -68,7 +73,7 @@ describe("timeline check-in / check-out", () => {
   });
 
   it("nothing for a guest with no stay (no hotel, no room), even with dates set", () => {
-    const none = { hotel: null, roomNumber: null, room: null, checkIn: "2026-12-09", checkOut: "2026-12-11" };
+    const none = { hotel: null, roomNumber: null, room: null, extraBed: false, checkIn: "2026-12-09", checkOut: "2026-12-11" };
     expect(hasStay(none)).toBe(false);
     expect(stayTimeline(none, { timeZone: "Asia/Kolkata" })).toEqual([]);
     expect(hasStay({ ...none, roomNumber: "12" })).toBe(true);

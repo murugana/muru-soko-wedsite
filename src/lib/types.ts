@@ -371,8 +371,6 @@ export interface Room {
   /** 0 = ground floor, 1 = first floor, …; null = not known. */
   floor: number | null;
   bedType: BedType | null;
-  /** Extra beds the hotel has set up ("arranged"); 0 = none yet. */
-  extraBeds: number;
   /** Whether the room needs an extra bed: null = automatic (a 3rd adult or any kid); true / false = the admin's choice. */
   extraBedNeeded: boolean | null;
   /** Adults the beds sleep (default 2); the extra bed sleeps 1 more adult or 2 kids. */
@@ -382,7 +380,7 @@ export interface Room {
   notes: string | null;
 }
 
-export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "extraBedNeeded", "maxAdults", "roomNumber", "notes"] as const;
+export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBedNeeded", "maxAdults", "roomNumber", "notes"] as const;
 export type RoomField = (typeof ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/rooms: the room with this label is created or replaced (omitted fields are empty). */
@@ -431,7 +429,7 @@ export interface RoomWithGuests extends Room {
   unmet: string[];
   /** "Rooms with" that this room splits: "Sahana Naresh rooms with Madhuri Popuri, who is in room 8 / not roomed yet". */
   apart: string[];
-  /** The extra bed: `needed` (the admin's choice, else the automatic rule) and what the automatic rule says. */
+  /** The room's "Extra bed needed" bit: `needed` (the admin's choice, else the automatic rule) and what the automatic rule says. */
   extraBed: { needed: boolean; auto: boolean };
   /** "3 adults, 1 kid — room sleeps 2 adults + an extra bed (1 adult or 2 kids)" when it's fuller than that (a warning). */
   overCapacity?: string;

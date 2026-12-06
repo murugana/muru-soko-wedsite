@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDirectory, filterDirectory, groupDirectory } from "@/lib/guest-directory";
+import { buildDirectory, extraBedLabel, filterDirectory, groupDirectory } from "@/lib/guest-directory";
 import type { GuestRecord, Room } from "@/lib/types";
 
 const RESORT = ["Fortune Beach Resort, ECR Chennai", "Fortune Beach Resort"];
@@ -27,14 +27,14 @@ function guest(firstName: string, lastName: string, over: Partial<GuestRecord> =
     ...over,
   };
 }
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 
 function directory(guests: GuestRecord[], rooms: Room[]) {
   return buildDirectory({ guests, rooms, resortNames: RESORT, resortLabel: "Fortune Beach Resort", timeZone: "Asia/Kolkata" });
 }
 
 describe("guest directory", () => {
-  const rooms = [room("3", { floor: 0, roomNumber: "103" }), room("7", { floor: 1, roomNumber: "214", extraBeds: 1 }), room("12", { hotelName: "Partner Inn" })];
+  const rooms = [room("3", { floor: 0, roomNumber: "103" }), room("7", { floor: 1, roomNumber: "214", extraBedNeeded: true }), room("12", { hotelName: "Partner Inn" })];
   const ram = guest("Ram", "Sharma", { partyName: "The Sharma family" }, { room: "7" });
   const priya = guest("Priya", "Sharma", { partyName: "the  sharma FAMILY" }, { room: "7" });
   const raghavan = guest("Raghavan", "Sharma", { partyName: "The Sharma family" }, { room: "3" });
@@ -48,6 +48,18 @@ describe("guest directory", () => {
     expect(row(ram)).toMatchObject({ partyName: "The Sharma family", roomLabel: "7", roomNumber: "214", roomText: "Room 7 · hotel no. 214", floor: 1, extraBed: true, hotel: "Fortune Beach Resort" });
     expect(row(priya)).toMatchObject({ roomLabel: "7", partyName: "The Sharma family" });
     expect(row(raghavan)).toMatchObject({ roomLabel: "3", floor: 0, extraBed: false });
+  });
+
+  it("extra bed = the room's bit: automatic for a 3rd adult or any kid, else the admin's tick; every guest in the room shows it", () => {
+    const three = [guest("A", "One", {}, { room: "3" }), guest("B", "Two", {}, { room: "3" }), guest("C", "Three", {}, { room: "3" })];
+    expect(directory(three, rooms).map((r) => r.extraBed)).toEqual([true, true, true]);
+    expect(directory(three, [room("3", { extraBedNeeded: false })])[0].extraBed).toBe(false);
+    expect(directory([guest("K", "Kid", { kid: true }, { room: "3" })], rooms)[0].extraBed).toBe(true);
+    expect(directory([guest("D", "Solo", {}, { room: "3" })], [room("3", { extraBedNeeded: true })])[0].extraBed).toBe(true);
+    expect([true, false, null].map(extraBedLabel)).toEqual(["Yes", "No", "Not known"]);
+    const found = (q: string) => filterDirectory(directory(three, rooms), q).length;
+    expect(found("extra bed")).toBe(3);
+    expect(filterDirectory(directory(three, [room("3", { extraBedNeeded: false })]), "extra bed")).toEqual([]);
   });
 
   it("shared = the others in the room, any party", () => {

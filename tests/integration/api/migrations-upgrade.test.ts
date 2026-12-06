@@ -431,19 +431,20 @@ describe("drizzle migrator on an existing database", () => {
     for (const c of ["room_number", "roommates", "party_size", "extra_bed"]) expect(cols).not.toContain(c);
     expect(await rows(client, "select key from data_versions where key = 'party_rooms'")).toEqual([]);
 
-    // 0021: the extra bed is the room's. Room 7 keeps its arranged bed; the guest need and rooms.max_kids go; the
-    // database no longer refuses a full room.
+    // 0021: the extra bed is the room's (rooms.extra_bed_needed, null = automatic); the guest need and rooms.max_kids
+    // go; the database no longer refuses a full room. 0022: "arranged with the hotel" (rooms.extra_beds) goes too.
     await client.exec(`update rooms set extra_beds = 1 where label = '7'`);
     await migrate(db, { migrationsFolder: dir });
     expect(await count()).toBe(journal.entries.length);
-    expect(await rows(client, "select label, extra_beds, extra_bed_needed, max_adults from rooms order by label")).toEqual([
-      { label: "1", extra_beds: 0, extra_bed_needed: null, max_adults: 2 },
-      { label: "7", extra_beds: 1, extra_bed_needed: null, max_adults: 2 },
+    expect(await rows(client, "select label, extra_bed_needed, max_adults from rooms order by label")).toEqual([
+      { label: "1", extra_bed_needed: null, max_adults: 2 },
+      { label: "7", extra_bed_needed: null, max_adults: 2 },
     ]);
     const guestCols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'guests'")).map((c) => c.column_name);
     expect(guestCols).not.toContain("needs_extra_bed");
     const roomCols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'rooms'")).map((c) => c.column_name);
     expect(roomCols).not.toContain("max_kids");
+    expect(roomCols).not.toContain("extra_beds");
     await client.exec(`update guests set room_label = '7'`);
     expect(Number((await rows<{ n: number }>(client, "select count(*)::int as n from guests where room_label = '7'"))[0].n)).toBe(5);
     for (const f of [at0019.folder, at0020.folder]) fs.rmSync(f, { recursive: true, force: true });

@@ -28,13 +28,12 @@ export function floorText(floor: number | null): string | null {
 }
 
 /**
- * The room's extra bed: "extra bed needed" (+ "· arranged" once the hotel has set it up), "extra bed arranged" when
- * the hotel has one but it isn't needed, else "no extra bed"; "(your choice)" when the admin overrode the automatic rule.
+ * The room's "Extra bed needed" bit: "extra bed needed" / "no extra bed", plus "(your choice)" when the admin's tick
+ * differs from the automatic rule (a 3rd adult or any kid).
  */
 export function extraBedText(r: RoomWithGuests): string {
-  const arranged = r.extraBeds > 0;
-  const text = r.extraBed.needed ? `extra bed needed${arranged ? " · arranged" : ""}` : arranged ? "extra bed arranged" : "no extra bed";
-  return r.extraBedNeeded != null && r.guests.length && r.extraBedNeeded !== r.extraBed.auto ? `${text} (your choice)` : text;
+  const text = r.extraBed.needed ? "extra bed needed" : "no extra bed";
+  return r.extraBedNeeded != null && r.extraBedNeeded !== r.extraBed.auto ? `${text} (your choice)` : text;
 }
 
 /** "Room 7 · Ground floor · King bed · extra bed needed · beds for 2 adults · hotel no. 214" */
@@ -67,6 +66,12 @@ async function callRooms(body: { rooms?: RoomInput[]; remove?: string[] }): Prom
   } catch {
     return "Network error — please try again.";
   }
+}
+
+/** A room's details as POST /api/admin/rooms takes them (it replaces the whole room), with `over` changed. */
+function roomInput(r: RoomWithGuests, over: Partial<RoomInput> = {}): RoomInput {
+  const { label, hotelName, floor, bedType, extraBedNeeded, maxAdults, roomNumber, notes } = r;
+  return { label, hotelName, floor, bedType, extraBedNeeded, maxAdults, roomNumber, notes, ...over };
 }
 
 /** Put guests in a room (label) or take them out (null), through the guest upsert procedure. Error text, or null. */
@@ -110,14 +115,23 @@ export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroo
         <p className="mt-2 text-sm text-ink-soft" data-testid="room-counts">
           {counts.total} rooms · {counts.ground} ground floor · {counts.first} first floor
           {counts.otherFloor ? ` · ${counts.otherFloor} other / not known` : ""} · {counts.assigned} assigned · {counts.total - counts.assigned} free ·{" "}
-          {who(waiting)} not roomed yet · {counts.extraBedsNeeded} extra {counts.extraBedsNeeded === 1 ? "bed" : "beds"} needed
-          {counts.extraBedsToArrange ? ` (${counts.extraBedsToArrange} not arranged yet)` : ""}
+          {who(waiting)} not roomed yet · {counts.extraBedsNeeded} {counts.extraBedsNeeded === 1 ? "room needs" : "rooms need"} an extra bed
         </p>
+        {counts.extraBedsNeeded ? (
+          <p className="mt-2 text-sm text-ink-soft" data-testid="room-extra-bed-list">
+            Extra bed needed:{" "}
+            {rooms
+              .filter((r) => r.extraBed.needed)
+              .map((r) => `room ${r.label}${r.hotelName ? ` (${r.hotelName})` : ""}`)
+              .join(", ")}
+          </p>
+        ) : null}
         <p className="mt-2 text-sm text-ink-soft">
           Room 1–40 is your own numbering; the hotel&apos;s room number is added once the hotel tells you. Put guests in a room here (or with a guest&apos;s
           &ldquo;Room&rdquo;). Guests see the hotel&apos;s number, the floor (and whether there are stairs), whether there&apos;s an extra bed, and who they share
-          with. A room needs an extra bed when a 3rd adult or any kid is in it (change it under Edit, e.g. for a baby); the
-          extra bed sleeps 1 adult or 2 kids, and a fuller room is flagged.
+          with. &ldquo;Extra bed needed&rdquo; on each room ticks itself when a 3rd adult or any kid is put in it; tick or untick
+          it yourself any time (e.g. for a baby) and your choice sticks. The extra bed sleeps 1 adult or 2 kids, and a fuller
+          room is flagged.
         </p>
         <label className="mt-4 block">
           <span className="sr-only">Search rooms</span>
@@ -215,6 +229,27 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
     router.refresh();
   }
 
+  // The tick box shows the click at once (until the refreshed room list arrives with the saved value).
+  const [bedTick, setBedTick] = useState<boolean | null>(null);
+  const needed = room.extraBed.needed;
+  useEffect(() => setBedTick(null), [needed, room.extraBedNeeded]);
+
+  /** The room's "Extra bed needed" bit: true / false = the admin's choice, null = automatic again. */
+  async function setExtraBed(choice: boolean | null) {
+    setBusy(true);
+    setMsg(null);
+    setBedTick(choice ?? room.extraBed.auto);
+    const err = await callRooms({ rooms: [roomInput(room, { extraBedNeeded: choice })] });
+    setBusy(false);
+    if (err) {
+      setBedTick(null);
+      return setMsg({ kind: "error", text: err });
+    }
+    const auto = room.extraBed.auto ? "needed" : "not needed";
+    setMsg({ kind: "ok", text: choice == null ? `Room ${room.label}: extra bed is automatic again (now ${auto}).` : `Room ${room.label}: extra bed ${choice ? "needed" : "not needed"}.` });
+    router.refresh();
+  }
+
   async function remove() {
     const names = room.guests.length ? ` ${room.guests.map((g) => g.name).join(", ")} will be not roomed.` : "";
     if (!window.confirm(`Remove room ${room.label} from the room list?${names}`)) return;
@@ -295,6 +330,19 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
           ⚠ {u}
         </p>
       ))}
+      {readOnly ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="check">
+            <input type="checkbox" checked={bedTick ?? needed} disabled={busy} onChange={(e) => setExtraBed(e.target.checked)} />
+            Extra bed needed (room {room.label})
+          </label>
+          {room.extraBedNeeded != null ? (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setExtraBed(null)} aria-label={`Extra bed automatic again (room ${room.label})`}>
+              Automatic again
+            </button>
+          ) : null}
+        </div>
+      )}
       {readOnly || !unroomed.length ? null : (
         <div className="flex flex-wrap items-end gap-2">
           <div className="field min-w-[14rem] flex-1">
@@ -380,10 +428,6 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     hotelName: room?.hotelName ?? "",
     floor: room?.floor == null ? "" : String(room.floor),
     bedType: room?.bedType ?? "",
-    // "Extra bed arranged" checkbox: ticked = the hotel has set one up (keeps a count above 1 entered through the API).
-    extraBeds: (room?.extraBeds ?? 0) > 0,
-    // "Extra bed needed": "" = automatic (a 3rd adult or any kid), "yes" / "no" = the admin's choice.
-    extraBedNeeded: room?.extraBedNeeded == null ? "" : room.extraBedNeeded ? "yes" : "no",
     maxAdults: String(room?.maxAdults ?? 2),
     roomNumber: room?.roomNumber ?? "",
     notes: room?.notes ?? "",
@@ -392,12 +436,11 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
   const [busy, setBusy] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
-  const set = (k: Exclude<keyof typeof v, "extraBeds">, value: string) => setV((o) => ({ ...o, [k]: value }));
+  const set = (k: keyof typeof v, value: string) => setV((o) => ({ ...o, [k]: value }));
   const name = room ? `room ${room.label}` : "new room";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const extraBeds = v.extraBeds ? Math.max(room?.extraBeds ?? 0, 1) : 0;
     if (!v.label.trim()) return setMsg({ kind: "error", text: "Enter the room's number in your list (e.g. 41)." });
     const maxAdults = Number(v.maxAdults || "2");
     if (!Number.isInteger(maxAdults) || maxAdults < 1 || maxAdults > 10) return setMsg({ kind: "error", text: "Beds for (adults) must be a whole number from 1 to 10." });
@@ -410,8 +453,8 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
           hotelName: v.hotelName.trim() || null,
           floor: v.floor === "" ? null : Number(v.floor),
           bedType: (v.bedType || null) as BedType | null,
-          extraBeds,
-          extraBedNeeded: v.extraBedNeeded === "" ? null : v.extraBedNeeded === "yes",
+          // The "Extra bed needed" tick lives on the room row; saving the details keeps it.
+          extraBedNeeded: room?.extraBedNeeded ?? null,
           maxAdults,
           roomNumber: v.roomNumber.trim() || null,
           notes: v.notes.trim() || null,
@@ -432,7 +475,7 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
       <input className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`} {...props} />
     </label>
   );
-  const select = (k: "floor" | "bedType" | "extraBedNeeded", label: string, options: [string, string][]) => (
+  const select = (k: "floor" | "bedType", label: string, options: [string, string][]) => (
     <label className="field">
       <span>{label}</span>
       <select className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`}>
@@ -453,15 +496,6 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
         {select("floor", "Floor", FLOORS)}
         {select("bedType", "Bed type", BEDS)}
         {field("maxAdults", "Beds for (adults)", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}
-        {select("extraBedNeeded", "Extra bed needed", [
-          ["", `Automatic${room?.guests.length ? ` (now: ${room.extraBed.auto ? "needed" : "not needed"})` : ""}`],
-          ["yes", "Needed"],
-          ["no", "Not needed"],
-        ])}
-        <label className="check self-end">
-          <input type="checkbox" checked={v.extraBeds} onChange={(e) => setV((o) => ({ ...o, extraBeds: e.target.checked }))} aria-label={`Extra bed arranged with the hotel (${name})`} />
-          Extra bed arranged with the hotel
-        </label>
         {field("roomNumber", "Hotel's room number", { placeholder: "once the hotel assigns it" })}
       </div>
       {field("notes", "Notes")}

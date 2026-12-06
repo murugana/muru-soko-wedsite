@@ -7,7 +7,7 @@
 import { partyArrivalFor, partyKey } from "./arrival";
 import { partyOptions } from "./guest-groups";
 import { partyCountsLabel } from "./party-counts";
-import { fullName, sharesWith } from "./room-needs";
+import { extraBedNeeded, fullName, headCount, sharesWith } from "./room-needs";
 import { findRoom } from "./rooms";
 import { dayKey, tzAbbreviation } from "./time";
 import type { GuestRecord, Room } from "./types";
@@ -37,7 +37,7 @@ export interface DirectoryRow {
   shared: boolean;
   /** Who else is in the room; not roomed yet: who they room with ("Madhuri Popuri (rooms with — no room yet)"). */
   sharedWith: string | null;
-  /** null = not known (not roomed yet). */
+  /** The room's "Extra bed needed" bit (the admin's choice, else a 3rd adult or any kid); null = not roomed yet. */
   extraBed: boolean | null;
   /** 0 ground, 1 first, …; null = not known (only rooms on the room list have a floor). */
   floor: number | null;
@@ -124,10 +124,20 @@ export function buildDirectory(input: {
       hotelGroup,
       shared: !!sharedWith,
       sharedWith,
-      extraBed: room ? room.extraBeds > 0 : null,
+      extraBed: room ? extraBedStatus(room, guests) : null,
       floor: room?.floor ?? null,
     };
   });
+}
+
+function extraBedStatus(room: Room, guests: readonly GuestRecord[]): boolean {
+  const { adults, kids } = headCount(guests.filter((o) => o.accommodation.room === room.label));
+  return extraBedNeeded(adults, kids, room);
+}
+
+/** The directory's "Extra bed" cell: "Yes" / "No" / "Not known" (not roomed yet). */
+export function extraBedLabel(v: boolean | null): string {
+  return v == null ? "Not known" : v ? "Yes" : "No";
 }
 
 function arrivalInfo(g: GuestRecord, all: readonly GuestRecord[], timeZone: string) {
@@ -185,8 +195,8 @@ export function rowSearchText(r: DirectoryRow): string {
     r.hotel,
     r.sharedWith,
     r.shared ? "shared" : "private",
-    // No "no extra bed" text: searching "extra bed" must find only guests who have one.
-    r.extraBed === true ? "extra bed" : "",
+    // No "no extra bed" text: searching "extra bed" must find only guests whose room needs one.
+    r.extraBed ? "extra bed" : "",
     floorText(r.floor),
     r.floor === 1 ? "upstairs stairs" : "",
     r.arrivalText,
