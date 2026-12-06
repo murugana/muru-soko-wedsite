@@ -42,6 +42,7 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     arrival: toArrival(g),
     arrivalSelfArranged: !toArrival(g) && !!g.arrivalSelfArranged,
     kid: !!g.kid,
+    welcomePending: !!g.welcomePending,
   };
 }
 
@@ -55,6 +56,7 @@ export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRo
   return {
     ...toGuestProfile(g, hotel),
     arrivalBy: g.arrivalBy ?? null,
+    signupCodeId: g.signupCodeId ?? null,
     phone: g.phone,
     floorNeed: g.floorNeed === "ground" || g.floorNeed === "first" ? g.floorNeed : null,
     separateBeds: !!g.separateBeds,

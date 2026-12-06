@@ -146,6 +146,8 @@ export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd):
     upsertError(r.errors, false);
   }
   const addedId = r.guestId!;
+  // Someone who joined with a sign-up code brings the people they add under the same code (Admin → Sign-up codes).
+  if (loaded.self.signupCodeId) await (await getDb()).update(guests).set({ signupCodeId: loaded.self.signupCodeId }).where(eq(guests.id, addedId));
   if (!loaded.self.partyName?.trim()) {
     const saved = await upsertGuests([{ id: actor.id, partyName }], { actorId: actor.id });
     if (saved.response.results[0].action === "error") upsertError(saved.response.results[0].errors, false);

@@ -169,6 +169,13 @@
       "when": 1797500000000,
       "tag": "0023_profile_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0024_signup_codes",
+      "breakpoints": true
     }
   ]
 }

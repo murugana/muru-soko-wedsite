@@ -12,6 +12,7 @@ import { HotelManager } from "@/components/admin/HotelAdmin";
 import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { RoomsAdmin } from "@/components/admin/RoomsAdmin";
+import { SignupCodes } from "@/components/admin/SignupCodes";
 import { SupportQueue } from "@/components/admin/SupportQueue";
 import { ReadOnlyProvider } from "@/components/admin/ReadOnly";
 import { TestTools } from "@/components/admin/TestTools";
@@ -20,11 +21,13 @@ import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
 import { buildDirectory } from "@/lib/guest-directory";
 import { hotelChoices, roomPlan, unroomedParties } from "@/lib/rooms";
+import { summarizeSignupCodes } from "@/lib/signup-codes";
 import { requireStaff } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
 import { listRooms } from "@/server/rooms";
 import { listSupportForStaff } from "@/server/support";
+import { listSignupCodes } from "@/server/signup-codes";
 import { listAdminNotificationPage, listAllEvents, listGuests, listHotels, listNotificationPage } from "@/server/services";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -73,7 +76,7 @@ export default async function AdminPage() {
   const [site, ui, invitations] = await Promise.all([getSite(), getUi(), getInvitations()]);
   // Each database-backed section loads on its own: if one fails, the rest of the page still renders (that section
   // shows empty) and the failure is logged with its name and stack, instead of the whole page erroring.
-  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, roomList, support] = await Promise.all([
+  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, roomList, support, codes] = await Promise.all([
     section("events", listAllEvents(), []),
     section("guests", listGuests(), []),
     section("hotels", listHotels(), []),
@@ -85,7 +88,10 @@ export default async function AdminPage() {
     readOnly ? Promise.resolve([]) : section("apiTokens", listApiTokens(), []),
     section("rooms", listRooms(), []),
     section("support", listSupportForStaff(admin.id), []),
+    section("signupCodes", listSignupCodes(), []),
   ]);
+  // Guests → Sign-up codes: who joined with each code (from the cached guest list).
+  const signupCodes = computed("signupCodes", () => summarizeSignupCodes(codes, guests), []);
 
   // Rooms tab: each room-list room with the guests in it, and the guests still to be roomed (cached guest list).
   const rooms = computed("rooms", () => roomPlan(roomList, guests), []);
@@ -173,6 +179,7 @@ export default async function AdminPage() {
                     reminderDefaults={{ title: ui.arrival.reminderTitle, body: ui.arrival.reminderBody }}
                     rooms={roomList}
                   />
+                  <SignupCodes codes={signupCodes} invitations={invitations} timeZone={site.timezone} />
                   {readOnly ? null : (
                   <section className="card min-w-0 p-5 sm:p-8" aria-labelledby="bulk-title">
                     <h2 id="bulk-title" className="mb-5 text-2xl">

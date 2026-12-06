@@ -19,7 +19,7 @@ import { ROLE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, verifySession } f
 const VIEW_AS_COOKIE = "ms_view_as";
 
 /** Pages reachable without logging in. */
-const PUBLIC_PATHS = new Set(["/login", "/offline"]);
+const PUBLIC_PATHS = new Set(["/login", "/join", "/offline"]);
 const UI_COOKIES = [ROLE_COOKIE, DATES_COOKIE, STAY_COOKIE, VIEW_AS_COOKIE];
 
 export async function proxy(req: NextRequest) {

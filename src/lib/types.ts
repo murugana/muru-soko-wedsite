@@ -187,6 +187,8 @@ export interface GuestProfile {
   arrivalSelfArranged: boolean;
   /** A child: rooms and parties show adults and kids ("2 adults, 2 kids") instead of just a number of people. */
   kid?: boolean;
+  /** Joined on /join and hasn't finished the welcome questions (/welcome) yet. */
+  welcomePending?: boolean;
 }
 
 /** Floor a guest needs: "ground" = ground floor (no stairs), "first" = first floor (one flight up). */
@@ -260,6 +262,8 @@ export interface GuestRecord extends GuestProfile, GuestRoomNeeds, GuestAnswers 
   phone: string | null;
   /** Who gave the guest's arrival answer: their own id, or a party member's who answered for them; null = none. */
   arrivalBy?: string | null;
+  /** The sign-up code they joined with (or were added under by someone who did); null = added by an admin. */
+  signupCodeId?: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   pushSubscriptions: number;
@@ -525,9 +529,10 @@ export interface BroadcastNotification {
    *  "support-request" = a new support request (addressed to admins + managers); "support-update" = a reply,
    *  "arrival-member" = someone in the party gave / changed this guest's arrival (addressed to that guest only);
    *  "guest-change" = guests added / changed / removed (addressed to admins + managers, except who saved);
+   *  "guest-signup" = someone joined with a sign-up code on /join (admins + managers);
    *  "party-update" = someone in the party changed this guest's details on /party or added them (that guest only);
    *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "party-update" | "support-request" | "support-update";
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "guest-signup" | "party-update" | "support-request" | "support-update";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
@@ -642,4 +647,21 @@ export interface SupportRequest {
 export interface SupportRequestInput {
   subject: string;
   message: string;
+}
+
+/** A sign-up code (Admin → Guests → Sign-up codes; guests join with it on /join). */
+export interface SignupCode {
+  id: string;
+  code: string;
+  label: string | null;
+  /** What joiners get (content/invitations.json keys); empty = reception only. */
+  invitations: string[];
+  active: boolean;
+  createdAt: string;
+}
+
+/** A sign-up code with who joined with it, by party (Admin). */
+export interface SignupCodeSummary extends SignupCode {
+  guestCount: number;
+  parties: { name: string; members: { id: string; name: string; canLogin: boolean; joinedAt: string }[] }[];
 }

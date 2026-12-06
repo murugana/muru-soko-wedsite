@@ -247,7 +247,7 @@ function MemberCard({
   );
 }
 
-function AddMember({ copy, hydrated, onAdded }: { copy: Copy; hydrated: boolean; onAdded: (p: PartyView) => void }) {
+export function AddMember({ copy, hydrated, onAdded }: { copy: Copy; hydrated: boolean; onAdded: (p: PartyView) => void }) {
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [phone, setPhone] = useState("");
