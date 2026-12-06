@@ -60,6 +60,8 @@ export interface UpsertOptions {
   actorId?: string;
   /** Single-guest "add" (POST /api/admin/guests): a login-key match is a conflict instead of an update. */
   createOnly?: boolean;
+  /** False = don't send the "guest-change" notice (the caller sends its own, e.g. "guest-signup" for /join). */
+  notifyStaff?: boolean;
 }
 
 export interface UpsertOutcome {
@@ -193,7 +195,7 @@ export async function upsertGuests(input: readonly unknown[], opts: UpsertOption
   try {
     const outcome = await plan(db, input, opts, dryRun);
     // Admins and managers hear about every saved change (after the commit; never fails the save).
-    if (outcome.saved && (outcome.response.summary.created > 0 || outcome.response.summary.updated > 0)) {
+    if (opts.notifyStaff !== false && outcome.saved && (outcome.response.summary.created > 0 || outcome.response.summary.updated > 0)) {
       await notifyStaffOfGuestChanges(opts.actorId, await changesOfUpsert(outcome.response));
     }
     return outcome;

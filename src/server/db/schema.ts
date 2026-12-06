@@ -110,6 +110,11 @@ export const guests = pgTable(
     /** When the guest's notification backlog (their inbox so far) was pushed to their first device (drizzle/0017).
      *  Null = never: the first time they turn on notifications, what they missed is sent to that device, once. */
     pushBacklogSentAt: ts("push_backlog_sent_at"),
+    /** The sign-up code the guest joined with (drizzle/0024): set on /join, and on members a joined guest adds from
+     *  /party. Null = added by an admin. */
+    signupCodeId: uuid("signup_code_id").references((): AnyPgColumn => signupCodes.id, { onDelete: "set null" }),
+    /** Joined on /join and hasn't finished (or skipped) the welcome questions yet: the home page sends them to /welcome. */
+    welcomePending: boolean("welcome_pending").notNull().default(false),
   },
   (t) => [
     uniqueIndex("guests_login_key").on(t.lastNameNormalized, t.phoneLast4),
@@ -207,7 +212,7 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "party-update", "support-request", "support-update"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "guest-signup", "party-update", "support-request", "support-update"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
      *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */
@@ -330,3 +335,21 @@ export const dataVersions = pgTable("data_versions", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 export type DataVersionRow = typeof dataVersions.$inferSelect;
+
+/**
+ * Sign-up codes (drizzle/0024): an admin makes a code and shares the /join link; anyone with it can add themselves
+ * (and a new party) to the guest list — no approval. `invitations` are what joiners get (empty = reception only).
+ * An inactive code stops working; guests who joined with it keep it (guests.signup_code_id).
+ */
+export const signupCodes = pgTable("signup_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Upper case letters and digits; matched ignoring case. */
+  code: text("code").notNull().unique(),
+  label: text("label"),
+  invitations: text("invitations").array().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  createdBy: uuid("created_by").references((): AnyPgColumn => guests.id, { onDelete: "set null" }),
+});
+
+export type SignupCodeRow = typeof signupCodes.$inferSelect;

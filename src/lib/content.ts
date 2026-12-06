@@ -207,6 +207,46 @@ export interface UiCopy {
     noticeUpdated: string;
     noticeAdded: string;
   };
+  join: {
+    title: string;
+    intro: string;
+    code: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    phoneHelp: string;
+    partyName: string;
+    partyNameHelp: string;
+    submit: string;
+    submitting: string;
+    badCode: string;
+    loginInstead: string;
+    loginLink: string;
+    partyTaken: string;
+    tooMany: string;
+    error: string;
+    haveLogin: string;
+    noticeTitle: string;
+    noticeBody: string;
+    noticeBodyLabel: string;
+  };
+  welcome: {
+    title: string;
+    intro: string;
+    step: string;
+    stayTitle: string;
+    eventsTitle: string;
+    transportTitle: string;
+    transportHelp: string;
+    arrivalTitle: string;
+    partyTitle: string;
+    partyIntro: string;
+    next: string;
+    back: string;
+    skip: string;
+    finish: string;
+    added: string;
+  };
   support: {
     menuLabel: string;
     menuSummary: string;

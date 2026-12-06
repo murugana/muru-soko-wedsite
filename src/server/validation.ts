@@ -543,3 +543,46 @@ export const partyMemberAddSchema = z
   })
   .strict();
 export type PartyMemberAdd = z.infer<typeof partyMemberAddSchema>;
+
+/** A sign-up code: 4–20 letters / digits (stored upper case; matched ignoring case, spaces and dashes). */
+export const signupCodeText = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s-]+/g, "").toUpperCase())
+  .pipe(z.string().regex(/^[A-Z0-9]{4,20}$/, "A code is 4 to 20 letters or digits"));
+
+/** Admin → new sign-up code. No `code` = a random one. */
+export const signupCodeCreateSchema = z
+  .object({
+    code: signupCodeText.optional(),
+    label: z.string().trim().max(100).nullish().transform((v) => (v ? v : null)),
+    invitations: invitationList.optional(),
+  })
+  .strict();
+export type SignupCodeCreate = z.infer<typeof signupCodeCreateSchema>;
+
+export const signupCodePatchSchema = z
+  .object({
+    label: z.string().trim().max(100).nullish().transform((v) => (v ? v : null)),
+    invitations: invitationList,
+    active: z.boolean(),
+  })
+  .partial()
+  .strict();
+export type SignupCodePatch = z.infer<typeof signupCodePatchSchema>;
+
+/** /join: a sign-up code + who they are + a name for their (new) party. */
+export const joinSchema = z
+  .object({
+    code: z.string().trim().min(1, "Please enter your sign-up code").max(40),
+    firstName: z.string().trim().min(1, "Please enter your first name").max(100),
+    lastName: z.string().trim().min(1, "Please enter your last name").max(100),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .refine((p) => digitsOnly(p).length >= 7, "Please enter your phone number with country code"),
+    partyName: z.string().trim().min(1, "Please name your party").max(100),
+  })
+  .strict();
+export type JoinInput = z.infer<typeof joinSchema>;

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import { greetingName } from "@/lib/names";
 import { ArrivalBanner } from "@/components/ArrivalBanner";
 import { EnableNotifications } from "@/components/EnableNotifications";
@@ -18,7 +19,7 @@ import { getPartyArrival } from "@/server/arrival";
 import { getRequestNow } from "@/server/clock";
 import { datesDisplayFor, stayHintForEvents } from "@/server/guest-dates";
 import { getGuestStay } from "@/server/party-stay";
-import { listEventsForGuest } from "@/server/services";
+import { getSessionGuest, listEventsForGuest } from "@/server/services";
 import goldArt from "../../../public/images/seattle-chennai-gold.jpg";
 
 /** Soft-fade the artwork into the paper on all four sides. */
@@ -27,6 +28,8 @@ const ART_MASK =
 
 export default async function HomePage() {
   const guest = await requireGuest();
+  // Just joined with a sign-up code: the welcome questions first (not when an admin is viewing as them).
+  if (guest.welcomePending && (await getSessionGuest())?.id === guest.id) redirect("/welcome");
   const [site, ui, events, now] = await Promise.all([getSite(), getUi(), listEventsForGuest(guest), getRequestNow()]);
   const featured = pickFeaturedEvent(events, now);
   // This guest's dates (Dec 8 – 10 for Mehendi invitees, else the wedding dates); also kept in sync for the header.
