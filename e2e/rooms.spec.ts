@@ -93,42 +93,32 @@ test.describe("room list", () => {
     await expect(gp.getByTestId("party-member")).toContainText([`Gowri ${gowri.lastName}`]);
     await ctx.close();
 
-    // The admin unticks it (e.g. the 3rd is a baby): the choice sticks, and saving the room's details keeps it.
+    // The admin unticks it (e.g. the 3rd is a baby): the choice sticks; "Automatic again" goes back to the rule.
     await tick.uncheck();
     await expect(row.getByRole("status")).toHaveText(`Room ${label}: extra bed not needed.`);
     await expect(row).toContainText("Twin beds · no extra bed (your choice) · beds for 2 adults");
     await expect(tick).not.toBeChecked();
-    await row.getByRole("button", { name: `Edit room ${label}` }).click();
-    const form = row.getByTestId("room-form");
-    await expect(form).toHaveAttribute("data-hydrated", "true");
-    await form.getByLabel(`Notes (room ${label})`).fill("Quiet side");
-    await form.getByRole("button", { name: "Save room" }).click();
-    await expect(row).toContainText("Quiet side");
-    await expect(row).toContainText("no extra bed (your choice)");
-
-    // Take Gita out → two adults; tick it by hand (an extra bed anyway), then back to automatic (not needed).
-    await row.getByRole("button", { name: `Take Gita ${gita.lastName} out of room ${label}` }).click();
-    await expect(row.getByTestId("room-guest")).toHaveCount(2);
-    await tick.check();
-    await expect(row).toContainText("extra bed needed (your choice)");
     await row.getByRole("button", { name: `Extra bed automatic again (room ${label})` }).click();
-    await expect(row.getByRole("status")).toHaveText(`Room ${label}: extra bed is automatic again (now not needed).`);
-    await expect(row).toContainText("Twin beds · no extra bed · beds for 2 adults");
-    await expect(tick).not.toBeChecked();
+    await expect(row.getByRole("status")).toHaveText(`Room ${label}: extra bed is automatic again (now needed).`);
+    await expect(row).toContainText("Twin beds · extra bed needed · beds for 2 adults");
+    await expect(tick).toBeChecked();
   });
 
-  test("admin edits a room's details in the Rooms tab", async ({ page, admin }) => {
+  test("admin edits a room's details in the Rooms tab (an empty room ticked for an extra bed keeps the tick)", async ({ page, admin }) => {
     const label = `e2e${uid()}`;
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0 }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0, extraBedNeeded: true }] } })).status()).toBe(200);
     await loginViaApi(page, "Admin");
     await page.goto("/admin#rooms");
     const row = page.locator(`[data-testid="room-row"][data-label="${label}"]`);
+    await expect(row).toContainText("Ground floor · extra bed needed (your choice) · beds for 2 adults");
+    await expect(row.getByRole("checkbox", { name: `Extra bed needed (room ${label})` })).toBeChecked();
+    await expect(page.getByTestId("room-extra-bed-list")).toContainText(`room ${label}`);
     await row.getByRole("button", { name: `Edit room ${label}` }).click();
     const form = row.getByTestId("room-form");
     await expect(form).toHaveAttribute("data-hydrated", "true");
     await form.getByLabel(`Bed type (room ${label})`).selectOption("king");
     await form.getByLabel(`Hotel's room number (room ${label})`).fill("G-12");
     await form.getByRole("button", { name: "Save room" }).click();
-    await expect(row).toContainText(`Room ${label} · Ground floor · King bed · no extra bed · beds for 2 adults · hotel no. G-12`);
+    await expect(row).toContainText(`Room ${label} · Ground floor · King bed · extra bed needed (your choice) · beds for 2 adults · hotel no. G-12`);
   });
 });
