@@ -88,7 +88,7 @@ export function NotifyForm({ invitationOptions = EMPTY_INVITATION_OPTIONS }: { i
       </label>
       <label className="field">
         <span>Link (optional)</span>
-        <input className="input" name="url" placeholder="/transport" value={values.url} onChange={(e) => set("url", e.target.value)} />
+        <input className="input" name="url" placeholder="/travel#transport" value={values.url} onChange={(e) => set("url", e.target.value)} />
       </label>
       <InvitationPicker
         legend="Send to"

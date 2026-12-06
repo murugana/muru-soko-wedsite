@@ -502,7 +502,7 @@
 }
 
 /* ------------------------------------------------------------------
-   /transport for guests staying at the resort (UI-only `ms_stay` cookie → `data-stay` on <StayScope>,
+   /travel#transport for guests staying at the resort (UI-only `ms_stay` cookie → `data-stay` on <StayScope>,
    see src/lib/stay.ts). Unlayered so it beats the component/utility layers. Default: the page as before.
    ------------------------------------------------------------------ */
 .stay-note {

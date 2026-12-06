@@ -33,6 +33,7 @@
  *   warnings — never errors.
  * - `roomsWith` entries must each be exactly one guest (the trigger guests_rooms_with_check refuses unknown ids).
  */
+import { changesOfUpsert, notifyStaffOfGuestChanges } from "./guest-change-notify";
 import { findGuestByName, fullName, headCount, overCapacity, unmetNeeds } from "@/lib/room-needs";
 import { findRoom } from "@/lib/rooms";
 import { eq, inArray } from "drizzle-orm";
@@ -186,7 +187,12 @@ export async function upsertGuests(input: readonly unknown[], opts: UpsertOption
   const dryRun = !!opts.dryRun;
   const db = await getDb();
   try {
-    return await plan(db, input, opts, dryRun);
+    const outcome = await plan(db, input, opts, dryRun);
+    // Admins and managers hear about every saved change (after the commit; never fails the save).
+    if (outcome.saved && (outcome.response.summary.created > 0 || outcome.response.summary.updated > 0)) {
+      await notifyStaffOfGuestChanges(opts.actorId, await changesOfUpsert(outcome.response));
+    }
+    return outcome;
   } catch (err) {
     // A concurrent write took the same login key between planning and writing.
     if (isUniqueViolation(err)) throw new HttpError(409, "Another guest has the same last name and phone ending — try again");

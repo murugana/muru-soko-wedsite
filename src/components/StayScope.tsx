@@ -13,7 +13,7 @@ const readCookie = () => readStayCookie(document.cookie);
 const noSubscribe = () => () => {};
 
 /**
- * Wrapper on the static /transport page that carries the guest's stay hint as `data-stay` (see src/lib/stay.ts);
+ * Wrapper on the transport section of the static /travel page that carries the guest's stay hint as `data-stay` (see src/lib/stay.ts);
  * CSS in globals.css (`.stay-note`, `.stay-hide-resort`) shows the matching variant. The server renders no
  * attribute (= the default page). A tiny inline script sets it before first paint on full page loads; it is only
  * rendered for the server HTML / hydration pass (React never executes scripts it creates on the client), where the

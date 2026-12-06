@@ -41,7 +41,7 @@ export default async function HomePage() {
   return (
     <>
       {/* Important: arrival details missing. The first thing a guest sees, above the hero. */}
-      {arrivalMissing ? <ArrivalBanner copy={ui.arrival} /> : null}
+      {arrivalMissing ? <ArrivalBanner copy={ui.arrival} othersUnanswered={party.othersUnanswered ?? 0} /> : null}
       <SyncSiteDates display={dates} />
       <SyncStay hint={stayHintForEvents(guest, events)} />
       {/* Hero — echoes the gold engraved card */}

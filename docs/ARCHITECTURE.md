@@ -77,7 +77,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `POST /api/auth/logout` | any | → `204`, clears cookie |
 | `GET /api/me` | guest | → `{ guest: GuestProfile }` |
 | `GET /api/me/arrival` | guest | → `ArrivalResponse` `{ arrival: Arrival \| null, selfArranged: boolean, party: PartyArrival }` (`party.members`: each member's own answer + who gave it, `filledBy`) |
-| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo); optional `applyTo`: party member ids ("Who is this for?") or `"unanswered"` (self + members with no answer) — without it only the guest's own answer changes → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin is notified afterwards (see **Arrival updates to admins**) |
+| `PUT /api/me/arrival` | guest | `{ flightNumber, arrivalAt }` (UTC ISO; clears "own way"; both `null` clears everything), or `{ selfArranged: true }` ("We'll get there ourselves"; clears the flight) / `{ selfArranged: false }` (undo); optional `applyTo`: party member ids ("Who is this for?") or `"unanswered"` (self + members with no answer) — without it only the guest's own answer changes → `ArrivalResponse`; `400` with `issues.flightNumber` / `issues.arrivalAt` / `issues.selfArranged` (flight and `selfArranged` together). When the guest's own answer really changed, every admin and manager is notified afterwards (see **Arrival updates to admins**); other party members whose answer changed are told who did it (see **Arrival updates to party members**) |
 | `GET /api/events` | guest | → `{ events: WeddingEvent[] }` (same as `listEventsForGuest`) |
 | `GET /api/notifications` | guest | `?limit=` (≤200, default 50) → `{ notifications: BroadcastNotification[] }` (the latest only; kept for compatibility) |
 | `GET /api/me/notifications` | guest | `?before=<cursor>&limit=1–100` (default 30) → `NotificationPage` `{ notifications: BroadcastNotification[], nextCursor: string \| null }` — the guest's whole inbox, newest first, page by page (see **Notification history**); `400` (`issues.before` / `issues.limit`). Never takes a bearer token |
@@ -107,7 +107,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `DELETE /api/admin/tokens/:id` | admin (cookie only) | → `204` revoked (idempotent); `404` unknown |
 | `POST /api/admin/notify` | admin | `{ title, body, url?, audience: string[] }` → `{ notification: BroadcastNotification }`. `audience` = invitation keys, **required, at least one** (no implicit "everyone"), plus `none` for guests with no invitation set. Exact match on each guest's own keys (`mehendi` reaches only guests holding `mehendi`); push goes to those guests (+ admins) and only their inboxes show it. `400` (`issues.audience`) when it is missing / empty ("Pick at least one invitation …") or holds a key that isn't an invitation |
 | `POST /api/admin/notify/arrival-reminder` | admin / manager / token | **"Remind missing guests".** `{ title?, body?, dryRun? }` (defaults: `content/ui.json` `arrival.reminderTitle` / `reminderBody`) → `ArrivalReminderResponse` `{ dryRun, title, body, url: "/travel#arrival", parties: MissingArrivalParty[], counts: { guests, parties }, notification? }`. Recipients = every guest of a party with no arrival answer (read fresh from the DB). Dry run sends nothing; a real call pushes to exactly those guests and records a `kind: "arrival-reminder"` inbox entry addressed to them; `409` when nobody is missing |
-| `GET /api/admin/notifications` | admin / token | `?guestId=<uuid>&kind=<kind>&before=<cursor>&limit=1–100` (all optional; default 30) → `AdminNotificationPage` `{ notifications: AdminNotification[] (BroadcastNotification + recipientGuestIds + recipientNames), nextCursor, guest: { id, firstName, lastName, role } \| null }`. No filter = every stored notification; `guestId` = exactly that guest's inbox (same rule); `kind` = one of broadcast / reminder / event-update / arrival-reminder / arrival-update / support-request / support-update. `400` (`issues.guestId` / `kind` / `before` / `limit`), `404` unknown guest |
+| `GET /api/admin/notifications` | admin / token | `?guestId=<uuid>&kind=<kind>&before=<cursor>&limit=1–100` (all optional; default 30) → `AdminNotificationPage` `{ notifications: AdminNotification[] (BroadcastNotification + recipientGuestIds + recipientNames), nextCursor, guest: { id, firstName, lastName, role } \| null }`. No filter = every stored notification; `guestId` = exactly that guest's inbox (same rule); `kind` = one of broadcast / reminder / event-update / arrival-reminder / arrival-update / arrival-member / guest-change / support-request / support-update. `400` (`issues.guestId` / `kind` / `before` / `limit`), `404` unknown guest |
 | `GET /api/support` | guest | → `{ requests: SupportRequest[] }` — the guest's own help requests (open first, newest activity first), each with its messages |
 | `POST /api/support` | guest | `{ subject (≤120), message (≤4000) }` → `201 { request }`; every admin and manager is notified (`kind: "support-request"`); `400` with `issues.subject` / `issues.message` |
 | `POST /api/support/:id/messages` | guest (creator) | `{ body }` → `{ request }`; `404` if it isn't theirs; writing on a resolved request reopens it. Everyone who acted on it is notified (`support-update`) |
@@ -470,8 +470,10 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   anywhere: no answer → null, a changed answer without a new `arrival_by` → the guest's own). On /travel, "Who is this
   for?" lists the party (members with their status: not added yet / making their own way / added by X) with the guest
   and every member without an answer ticked (and anyone whose answer the guest gave); the PUT sends `applyTo` (ids —
-  each must be in the guest's party, else `400`). The banner's "We'll get there ourselves" sends `applyTo:
-  "unanswered"` (the guest + members without an answer). When someone else gave the guest's answer, /travel shows it
+  each must be in the guest's party, else `400`). The banner's "We'll get there ourselves" is party aware: when
+  others in the party have no answer (`PartyArrival.othersUnanswered`) it first asks **Just me** (no `applyTo`) or
+  **Everyone in my party who hasn't answered (n)** (`applyTo: "unanswered"`, the guest + members without an answer);
+  otherwise it saves just the guest at once. When someone else gave the guest's answer, /travel shows it
   read-only ("Ravi Ram added your arrival: …" / "… told us you'll make your own way") with **Change mine** to override.
   Admins do the same in the guest form ("Also for (same answer)" → `arrivalAlsoFor`; an answer given by someone else is
   locked until "Change theirs"). 0020 copied each party's one answer once to members without one; nothing is copied
@@ -500,13 +502,32 @@ and focuses/opens `url` on click. Expired subscriptions (404/410) are deleted se
   inbox (Admin → Notify → Notifications → *All notifications* lists everything, and filtering by a guest shows the
 reminders addressed to them). The guest inbox cache is therefore keyed per guest. `arrival-update`
   entries use the same mechanism, addressed to the admins.
+- **Guest list changes to admins and managers** (`notifyStaffOfGuestChanges`, `src/server/guest-change-notify.ts`; text
+  `guestChangeNotice` in `src/lib/guest-change-notice.ts`, copy `content/ui.json` `guestChanges`): every **saved** guest
+  add / change / removal — the upsert procedure (guest form, table, Rooms tab "Put in room", API token scripts) and
+  `DELETE /api/admin/guests/:id` — sends ONE push (`tag: guest-change-<time>`, url `/admin#guests`) and inbox entry
+  `kind: "guest-change"` per save, addressed to every admin and manager at send time **except the person who saved**.
+  E.g. "Guest list updated": "Asha Boss added Priya Sharma and Ravi Sharma. Asha Boss updated Gita Rao (room, arrival)."
+  (up to 5 names per line, then "and N more"; party members a row also changed are listed as updated). Names and
+  field names only — never values (managers never see phone numbers). Dry runs, failed (400) saves and saves that
+  change nothing notify nobody; errors are logged and never fail the save. Guest-made changes from future guest
+  pages (party page, join code) use the same function.
+- **Arrival updates to party members** (`notifyMembersOfArrivalChange`, `src/server/arrival-notify.ts`; text
+  `memberArrivalNotice` in `src/lib/arrival-summary.ts`, templates `content/ui.json` `arrival.memberNotice*`): after the
+  same PUT, every **other** party member whose answer really changed (the `applyTo` targets) gets a push
+  (`tag: arrival-member-<guestId>`, url `/travel#arrival`) and an inbox entry `kind: "arrival-member"` addressed only to
+  them — "Your arrival details": "Priya Kumar added your arrival: EK 544 · …" / "… changed your arrival to …" / "… told
+  us you'll make your own way to the venue." / "… removed your arrival details." The person who saved is never told
+  about their own change. Members with no device yet (or no login) still get the inbox entry, and it is pushed with
+  their backlog when they turn notifications on for the first time (`claimPushBacklog` / `sendPushBacklog`). Failures
+  are logged and never fail the save.
 - **Arrival updates to admins** (`notifyAdminsOfArrivalChange`, `src/server/arrival-notify.ts`; text `arrivalNotice` in
   `src/lib/arrival-summary.ts`, templates `content/ui.json` `arrival.adminNotice*`): after a guest's PUT
   `/api/me/arrival` saves, the route compares the guest's own answer before/after (flight + landing instant, "own way",
   or nothing). If it changed — first flight, changed flight, "own way" (also from the home banner), or cleared (incl.
-  **undoing "own way"**, which is announced as "Cleared their arrival details") — every admin gets a push
+  **undoing "own way"**, which is announced as "Cleared their arrival details") — every admin and manager gets a push
   (`tag: arrival-update-<guestId>`, url `/admin#guests`) and an inbox entry `kind: "arrival-update"` whose
-  `recipient_guest_ids` are the admins **at send time** (so guests never see it; a later-promoted admin doesn't see older
+  `recipient_guest_ids` are the admins and managers **at send time** (so guests never see it; a later-promoted admin doesn't see older
   ones). E.g. title "Arrival: Priya Sharma (The Sharma family, party of 4)", body "EK 544, Tue 8 Dec 3:35 AM IST" /
   "Changed to EK 546, … (was EK 544, …)" / "Will make their own way to the venue" / "Cleared their arrival details". A
   save that changes nothing notifies nobody; with no admins nothing is recorded (an empty recipient list would mean
@@ -536,13 +557,13 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   the UI-only `ms_dates` cookie: set at login, re-synced by the (dynamic) home page on every visit (so invitation/event edits
   show up), cleared at logout and by the proxy when there is no valid session. An inline script applies it before
   first paint; without the cookie the header shows `site.json` `dates.display`. Display only, never authorization.
-- Likewise the pre-built /transport page personalises for guests staying at the resort through the UI-only
+- Likewise the transport section of the pre-built Getting There page (/travel#transport) personalises for guests staying at the resort through the UI-only
   `ms_stay` cookie (`src/lib/stay.ts`): `resort` (staying on property and every event they can see is on property),
   `resort-away` (on property, but some event isn't, e.g. the Reception), absent otherwise. Set (or cleared) at login,
   re-synced by the home page (`SyncStay`), cleared at logout and by the proxy without a valid session. An inline script
   sets `data-stay` on `StayScope` before first paint; CSS picks the variant (resort guests never see the partner-hotel
   shuttles; everyone sees "Back to the airport" and the coordinator). Display only, never authorization.
-- Content pages (travel, packing, activities, gifts, transport) are pre-built at deploy time. Home, accommodation,
+- Content pages (travel with its transport section from `content/pages/transport.md` (`menu: false`), packing, activities, gifts) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).
 - Server data is read through a version-checked in-memory cache (`src/server/cache.ts`): each entry records the

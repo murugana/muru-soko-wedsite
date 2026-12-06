@@ -1,12 +1,12 @@
 /**
- * UI-only "where is this guest staying" hint for the static /transport page (pure; safe in the browser and the proxy).
+ * UI-only "where is this guest staying" hint for the transport section of the static /travel page (pure; safe in the browser and the proxy).
  *
- * /transport is pre-built and can't read the session. Guests staying at the resort should see, at the top, that the
+ * /travel is pre-built and can't read the session. Guests staying at the resort should see, at the top, that the
  * celebrations are right there, so (same pattern as `ms_dates`, see src/lib/site-dates.ts):
  * - the server works out the hint (stayHintFor) and stores it in the non-HttpOnly `ms_stay` cookie at login; the
  *   (dynamic) home page re-syncs it on every visit, so admin edits (room / hotel / events) show up; logout and the
  *   proxy (no valid session) clear it;
- * - `<StayScope>` on /transport puts the value on a wrapper (`data-stay`), before first paint via a tiny inline
+ * - `<StayScope>` on /travel puts the value on a wrapper (`data-stay`), before first paint via a tiny inline
  *   script, and CSS in globals.css shows the matching variant. No cookie = the page as everyone else sees it.
  * Display only — never used for authorization or to decide what data a guest gets.
  *
@@ -17,7 +17,7 @@
  */
 
 export const STAY_COOKIE = "ms_stay";
-/** Fired on window when the home page updates the cookie, so a mounted /transport re-reads it. */
+/** Fired on window when the home page updates the cookie, so a mounted /travel re-reads it. */
 export const STAY_CHANGE_EVENT = "ms-stay-change";
 export const STAY_HINTS = ["resort", "resort-away"] as const;
 export type StayHint = (typeof STAY_HINTS)[number];

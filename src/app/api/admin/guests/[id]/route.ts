@@ -25,6 +25,6 @@ export const DELETE = handle(async (req: Request, ctx: Ctx) => {
   if (admin instanceof Response) return admin;
   const id = (await ctx.params).id;
   if (id === admin.id) return errorResponse(400, "You can't delete your own account");
-  const ok = await deleteGuest(id);
+  const ok = await deleteGuest(id, admin.id);
   return ok ? noContent() : errorResponse(404, "Guest not found");
 });

@@ -199,7 +199,7 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "support-request", "support-update"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "support-request", "support-update"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
      *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */

@@ -1,6 +1,6 @@
 import { expect, loginViaApi, test, toUpsertGuests, uid } from "./support/fixtures";
 
-const STATIC_PAGES = ["/travel", "/packing", "/activities", "/gifts", "/transport"];
+const STATIC_PAGES = ["/travel", "/packing", "/activities", "/gifts"];
 
 test.describe("static content pages + login gate", () => {
   test("content pages are served pre-built; personal pages are rendered per request", async ({ page }) => {

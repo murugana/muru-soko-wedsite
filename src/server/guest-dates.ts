@@ -1,6 +1,6 @@
 /**
  * UI hints for the pre-built pages: the guest's own date line (header / home page; see guestDatesDisplay in
- * src/lib/events.ts and src/lib/site-dates.ts) and where they stay (/transport; see src/lib/stay.ts).
+ * src/lib/events.ts and src/lib/site-dates.ts) and where they stay (/travel#transport; see src/lib/stay.ts).
  */
 import { getSite } from "@/lib/content";
 import { guestDatesDisplay } from "@/lib/events";
@@ -42,7 +42,7 @@ export function stayHintForEvents(guest: Pick<GuestProfile, "accommodation">, ev
   return stayHintFor(guest, events.filter((e) => !isTestEvent(e)));
 }
 
-/** UI-only cookie with the guest's stay hint (not HttpOnly: static /transport reads it); `null` clears it. */
+/** UI-only cookie with the guest's stay hint (not HttpOnly: static /travel reads it); `null` clears it. */
 export function stayCookieHeader(hint: StayHint | null, opts: { secure: boolean }): string {
   const parts = hint
     ? [`${STAY_COOKIE}=${hint}`, "Path=/", "SameSite=Lax", `Max-Age=${SESSION_MAX_AGE_SECONDS}`]

@@ -1,7 +1,7 @@
 import { arrivalStateOf, sameArrivalState } from "@/lib/arrival-summary";
 import type { ArrivalResponse } from "@/lib/types";
 import { getArrivalResponse, setArrival } from "@/server/arrival";
-import { notifyAdminsOfArrivalChange } from "@/server/arrival-notify";
+import { notifyAdminsOfArrivalChange, notifyMembersOfArrivalChange } from "@/server/arrival-notify";
 import { requireGuest } from "@/server/auth";
 import { errorResponse, handle, json, parseBody } from "@/server/http";
 import { arrivalSchema } from "@/server/validation";
@@ -18,9 +18,10 @@ export const GET = handle(async (req: Request) => {
 
 /**
  * `{ flightNumber, arrivalAt }` (UTC ISO), or both null to clear, or `{ selfArranged }`, with `applyTo` (who in the
- * party it is for) → ArrivalResponse. When an answer really changed, every admin is notified ("arrival-update") after
- * the save — about the guest, or the first other person when the guest's own answer didn't change; a failure there is
- * logged and never fails the guest's save.
+ * party it is for) → ArrivalResponse. When an answer really changed, every admin and manager is notified ("arrival-update") after
+ * the save — about the guest, or the first other person when the guest's own answer didn't change — and every other
+ * party member whose answer changed is told who did it ("arrival-member"). A failure there is logged and never fails
+ * the guest's save.
  */
 export const PUT = handle(async (req: Request) => {
   const guest = await requireGuest(req);
@@ -40,6 +41,10 @@ export const PUT = handle(async (req: Request) => {
         console.error("[arrival-update] admin notification failed:", (err as Error)?.message ?? err),
       );
     }
+    const members = changed.filter((id) => id !== guest.id).map((id) => ({ guestId: id, before: stateOf(before, id), after: stateOf(data, id) }));
+    await notifyMembersOfArrivalChange(guest.id, members).catch((err) =>
+      console.error("[arrival-member] party notification failed:", (err as Error)?.message ?? err),
+    );
   }
   return json(data);
 });
