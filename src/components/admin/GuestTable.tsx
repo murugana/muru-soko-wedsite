@@ -37,6 +37,9 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   floorNeed: { label: "Floor needed", help: "first / ground; empty = any", kind: "text", width: 7 },
   separateBeds: { label: "Separate beds", help: "Tick if needed", kind: "check", width: 6.5 },
   roomsWith: { label: "Rooms with", help: "Pick other guests (shares a room with them)", kind: "guests", width: 14 },
+  noHotel: { label: "No hotel", help: "Not staying at a hotel", kind: "check", width: 6 },
+  attending: { label: "Coming to", help: "Event slugs, comma separated; none = none; empty = not answered", kind: "text", width: 12 },
+  needsTransport: { label: "Needs transport", help: "Empty = not answered", kind: "check", width: 7 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };
@@ -75,6 +78,7 @@ export function GuestTable({
   roomLabels = [],
   timeZone = "Asia/Kolkata",
   example = "",
+  events = [],
 }: {
   /** All guests: party suggestions and "Load existing guests". */
   guests?: GuestRecord[];
@@ -86,6 +90,8 @@ export function GuestTable({
   timeZone?: string;
   /** The documented sample sheet (TAB-separated, header row on top) offered as a download. */
   example?: string;
+  /** Events (id → slug): the "Coming to" column shows slugs. */
+  events?: { id: string; slug: string }[];
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<GuestTableRow[]>(startRows);
@@ -140,7 +146,7 @@ export function GuestTable({
 
   function loadExisting() {
     const loaded = new Set(rows.map((r) => r.id).filter(Boolean));
-    const add = guests.filter((g) => !loaded.has(g.id)).map((g) => guestToRow(g, timeZone, nameLookup(guests)));
+    const add = guests.filter((g) => !loaded.has(g.id)).map((g) => guestToRow(g, timeZone, nameLookup(guests), (id) => events.find((e) => e.id === id)?.slug));
     change([...rows.filter((r) => !isBlankRow(r)), ...add]);
     setNotice(`Loaded ${add.length} guest${add.length === 1 ? "" : "s"} — edit cells, then preview. Only changed cells are saved.`);
   }

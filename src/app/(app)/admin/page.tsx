@@ -100,6 +100,7 @@ export default async function AdminPage() {
     resortNames: [site.venue.name, site.venue.shortName],
     resortLabel: site.venue.shortName,
     timeZone: site.timezone,
+    events: [...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
   }), []);
 
   // The invitation list + guest counts for the Invitations / Send to pickers; from the cached guest list, no extra query.
@@ -177,13 +178,13 @@ export default async function AdminPage() {
                     <h2 id="bulk-title" className="mb-5 text-2xl">
                       Add guests (table)
                     </h2>
-                    <GuestTable guests={guests} invitations={invitations} hotelNames={hotels.map((h) => h.name)} roomLabels={roomList.map((r) => r.label)} timeZone={site.timezone} example={example} />
+                    <GuestTable guests={guests} invitations={invitations} hotelNames={hotels.map((h) => h.name)} roomLabels={roomList.map((r) => r.label)} timeZone={site.timezone} example={example} events={events.map((e) => ({ id: e.id, slug: e.slug }))} />
                   </section>
                   )}
                 </div>
               ),
             },
-            { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
+            { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} eventTitles={[...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((e) => e.title)} /> },
             { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} unroomed={unroomed} hotels={hotelChoices(hotels.map((h) => h.name), [site.venue.name, site.venue.shortName])} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
             ...(readOnly

@@ -445,9 +445,24 @@ export const guestUpsertItemSchema = z
       .array(z.string().trim().min(1).max(200, "arrivalAlsoFor: a name is too long"), { message: "arrivalAlsoFor must be a list of guests (ids or full names)" })
       .max(50, "arrivalAlsoFor: at most 50 guests")
       .optional(),
+    noHotel: clearableBool("noHotel"),
+    attending: z
+      .union([z.string().max(2000, "attending is too long"), z.array(z.string().max(100, "attending: an event is too long")).max(50, "attending: at most 50 events")], {
+        message: "attending must be a list of events (slugs or ids), [] for none, or null (not answered)",
+      })
+      .nullable()
+      .transform((v) => {
+        if (v === null) return null;
+        const list = typeof v === "string" ? v.split(/[,;]/) : v;
+        return [...new Set(list.map((x) => x.trim().toLowerCase()).filter(Boolean))];
+      })
+      .optional(),
+    needsTransport: clearableBool("needsTransport"),
   })
   .strict()
   .superRefine((g, ctx) => {
+    if (g.noHotel === true && ((typeof g.hotelName === "string" && g.hotelName.trim()) || g.stayingOnProperty === true))
+      ctx.addIssue({ code: "custom", path: ["noHotel"], message: "noHotel can't be sent with a hotel (hotelName / stayingOnProperty)" });
     if (g.invitations !== undefined && g.tags !== undefined)
       ctx.addIssue({ code: "custom", path: ["tags"], message: "Send invitations (tags is its old name), not both" });
   })
@@ -490,3 +505,41 @@ export const supportStatusSchema = z.enum(["open", "resolved", "all"]).default("
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Route ids: anything that isn't a UUID is simply not found (Postgres would reject it). */
 export const isUuid = (s: string): boolean => UUID_RE.test(s);
+
+/** PATCH /api/me/party/:id — a party member's answers (and, for members who can't log in, their name / kid). */
+export const partyMemberPatchSchema = z
+  .object({
+    stay: z.enum(["resort", "hotel", "none"], { message: "stay must be resort, hotel or none" }).nullable().optional(),
+    hotelName: z.string().trim().min(1).max(200).optional(),
+    attending: z
+      .array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "attending must be event ids"))
+      .max(50)
+      .nullable()
+      .optional(),
+    needsTransport: z.boolean().nullable().optional(),
+    firstName: z.string().trim().min(1, "First name is required").max(100).optional(),
+    lastName: z.string().trim().min(1, "Last name is required").max(100).optional(),
+    kid: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (b.stay === "hotel" && !b.hotelName) ctx.addIssue({ code: "custom", path: ["hotelName"], message: "Pick a hotel" });
+  });
+export type PartyMemberPatch = z.infer<typeof partyMemberPatchSchema>;
+
+/** POST /api/me/party — add someone to the guest's party (no phone = can't log in). */
+export const partyMemberAddSchema = z
+  .object({
+    firstName: z.string().trim().min(1, "First name is required").max(100),
+    lastName: z.string().trim().min(1, "Last name is required").max(100),
+    kid: z.boolean().optional(),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .nullish()
+      .transform((v) => (v ? v : null))
+      .refine((p) => p === null || digitsOnly(p).length >= 4, "Phone must contain at least 4 digits"),
+  })
+  .strict();
+export type PartyMemberAdd = z.infer<typeof partyMemberAddSchema>;

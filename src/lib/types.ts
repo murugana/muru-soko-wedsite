@@ -205,8 +205,57 @@ export interface GuestRoomNeeds {
   roomsWith?: string[];
 }
 
+/**
+ * Profile answers (drizzle/0023), given on /party by the guest or anyone in their party, or by an admin.
+ * Every field: null / absent = not answered yet.
+ */
+export interface GuestAnswers {
+  /** "We need transport": yes / no. */
+  needsTransport?: boolean | null;
+  /** The events (ids) they're coming to, out of the ones they're invited to. */
+  attendingEventIds?: string[] | null;
+  /** They told us they're not staying at a hotel. */
+  noHotel?: boolean;
+}
+
+/** Where a party member is staying, as /party asks it. null = not answered. */
+export type StayChoice = "resort" | "hotel" | "none" | null;
+
+/** One member on /party (GET /api/me/party). */
+export interface PartyMemberView {
+  guestId: string;
+  firstName: string;
+  lastName: string;
+  kid: boolean;
+  /** The logged-in guest. */
+  you: boolean;
+  /** Has a phone number, so they can log in themselves. */
+  canLogin: boolean;
+  stay: StayChoice;
+  /** stay "hotel": which one. */
+  hotelName: string | null;
+  /** Event ids they're coming to (only events they can see); null = not answered. */
+  attending: string[] | null;
+  needsTransport: boolean | null;
+  /** The events they're invited to (published, in schedule order): the choices for "Coming to". */
+  events: { id: string; title: string; startsAt: string }[];
+  /** Name and "kid" can be corrected, and the member removed, from /party (members who can't log in, not the guest). */
+  editable: boolean;
+}
+
+/** GET /api/me/party. */
+export interface PartyView {
+  partyName: string | null;
+  /** The guest first, then the rest by name. */
+  members: PartyMemberView[];
+  /** The wedding resort's short name (first choice under "Staying at"). */
+  resortName: string;
+  /** The other hotels (Admin → Hotels), by name. */
+  hotels: string[];
+}
+
 /** Admin view of a guest (includes phone). */
-export interface GuestRecord extends GuestProfile, GuestRoomNeeds {
+export interface GuestRecord extends GuestProfile, GuestRoomNeeds, GuestAnswers {
   /** Null for a guest who won't log in (no login key; e.g. a child). */
   phone: string | null;
   /** Who gave the guest's arrival answer: their own id, or a party member's who answered for them; null = none. */
@@ -232,6 +281,10 @@ export type GuestInput = {
   separateBeds?: boolean;
   /** Guest ids. */
   roomsWith?: string[];
+  noHotel?: boolean;
+  /** Event slugs (null = not answered). */
+  attending?: string[] | null;
+  needsTransport?: boolean | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -261,6 +314,9 @@ export const GUEST_UPSERT_FIELDS = [
   "floorNeed",
   "separateBeds",
   "roomsWith",
+  "noHotel",
+  "attending",
+  "needsTransport",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -323,6 +379,14 @@ export interface GuestUpsertInput {
    * on the list or in the same request). A comma-separated string is accepted too. [] / null = none.
    */
   roomsWith?: string[] | string | null;
+  /** Not staying at a hotel: true clears `hotelName` and `stayingOnProperty` (and can't be sent with a hotel); a
+   *  hotel (or staying at the resort) clears it. null = no. */
+  noHotel?: boolean | null;
+  /** The events they're coming to: event slugs (or ids), out of the events they're invited to; a comma-separated
+   *  string is accepted too. [] = none of them; null = not answered. Reported back as slugs. */
+  attending?: string[] | string | null;
+  /** "We need transport": true / false; null = not answered. */
+  needsTransport?: boolean | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";
@@ -461,8 +525,9 @@ export interface BroadcastNotification {
    *  "support-request" = a new support request (addressed to admins + managers); "support-update" = a reply,
    *  "arrival-member" = someone in the party gave / changed this guest's arrival (addressed to that guest only);
    *  "guest-change" = guests added / changed / removed (addressed to admins + managers, except who saved);
+   *  "party-update" = someone in the party changed this guest's details on /party or added them (that guest only);
    *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "support-request" | "support-update";
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "party-update" | "support-request" | "support-update";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */

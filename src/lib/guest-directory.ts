@@ -56,6 +56,39 @@ export interface DirectoryRow {
   arrivalHour: string | null;
   /** That bucket's title: "Tue, Dec 8 · 3 AM – 4 AM IST". */
   arrivalHourTitle: string | null;
+  /** Titles of the events they're coming to (their answer on /party), in schedule order; null = not answered. */
+  events: string[] | null;
+  /** "Wedding, Reception" / "None" / "Not answered". */
+  eventsText: string;
+  /** "We need transport": yes / no; null = not answered. */
+  transport: boolean | null;
+  /** They told us they're not staying at a hotel. */
+  noHotel: boolean;
+}
+
+/** The directory's "Transport" cell: "Needs transport" / "No" / "Not answered". */
+export function transportLabel(v: boolean | null): string {
+  return v == null ? "Not answered" : v ? "Needs transport" : "No";
+}
+
+/** Totals over a set of rows: how many are coming to each event, need transport, and haven't answered. */
+export interface DirectoryTotals {
+  /** Per event (schedule order): how many rows say they're coming. */
+  events: { title: string; coming: number }[];
+  eventsNotAnswered: number;
+  transport: { yes: number; no: number; notAnswered: number };
+}
+
+export function directoryTotals(rows: readonly DirectoryRow[], eventTitles: readonly string[]): DirectoryTotals {
+  return {
+    events: eventTitles.map((title) => ({ title, coming: rows.filter((r) => r.events?.includes(title)).length })),
+    eventsNotAnswered: rows.filter((r) => r.events == null).length,
+    transport: {
+      yes: rows.filter((r) => r.transport === true).length,
+      no: rows.filter((r) => r.transport === false).length,
+      notAnswered: rows.filter((r) => r.transport == null).length,
+    },
+  };
 }
 
 export type DirectoryView = "party" | "room" | "hotel" | "arrival";
@@ -83,8 +116,12 @@ export function buildDirectory(input: {
   resortLabel: string;
   /** The wedding's time zone: arrival times and "By arrival" hours are in it. */
   timeZone: string;
+  /** Every event in schedule order (titles for "Coming to"). */
+  events?: readonly { id: string; title: string }[];
+  /** How a guest who isn't staying at a hotel is shown under Hotel. */
+  noHotelLabel?: string;
 }): DirectoryRow[] {
-  const { guests, rooms, resortNames, resortLabel, timeZone } = input;
+  const { guests, rooms, resortNames, resortLabel, timeZone, events = [], noHotelLabel = "Not staying at a hotel" } = input;
   const partyNames = new Map(partyOptions(guests).map((o) => [o.key, o.name]));
   const byId = new Map(guests.map((g) => [g.id, g]));
   // "" = the wedding resort: no hotel, a resort name, or the hotel of guests "staying at the resort".
@@ -99,7 +136,10 @@ export function buildDirectory(input: {
     const key = partyKey(g.partyName);
     const room = findRoom(rooms, g.accommodation.room);
     const hotelName = room ? room.hotelName : g.accommodation.hotelName;
-    const hotelGroup = hotelGroupOf(hotelName);
+    // Not staying at a hotel (and not roomed): their own group after the hotels.
+    const noHotel = !room && !!g.noHotel;
+    const hotelGroup = noHotel ? "\uffff" : hotelGroupOf(hotelName);
+    const coming = g.attendingEventIds == null ? null : events.filter((e) => g.attendingEventIds!.includes(e.id)).map((e) => e.title);
     let sharedWith: string | null = null;
     if (room) {
       const others = guests.filter((o) => o.id !== g.id && o.accommodation.room === room.label);
@@ -120,8 +160,12 @@ export function buildDirectory(input: {
       roomNumber: room?.roomNumber ?? null,
       roomText: room ? `Room ${room.label}${room.roomNumber ? ` · hotel no. ${room.roomNumber}` : ""}` : null,
       roomGroup: room ? `${hotelGroup}\u0000#${room.label}` : null,
-      hotel: hotelGroup ? (hotelName ?? "").trim() : resortLabel,
+      hotel: noHotel ? noHotelLabel : hotelGroup ? (hotelName ?? "").trim() : resortLabel,
       hotelGroup,
+      noHotel,
+      events: coming,
+      eventsText: coming == null ? "Not answered" : coming.length ? coming.join(", ") : "None",
+      transport: g.needsTransport ?? null,
       shared: !!sharedWith,
       sharedWith,
       extraBed: room ? extraBedStatus(room, guests) : null,
@@ -201,6 +245,8 @@ export function rowSearchText(r: DirectoryRow): string {
     r.floor === 1 ? "upstairs stairs" : "",
     r.arrivalText,
     r.arrivalBy,
+    r.events ? `coming ${r.eventsText}` : "events not answered",
+    r.transport === true ? "needs transport" : r.transport === false ? "no transport" : "transport not answered",
   ]
     .filter(Boolean)
     .join(" \u0001 ")

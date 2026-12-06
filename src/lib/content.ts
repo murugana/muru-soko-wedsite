@@ -157,6 +157,56 @@ export interface UiCopy {
    * Help page (/support) and the support-request notifications (src/server/support.ts). Notification titles fill
    * {name} (who wrote / resolved / asked) and {subject}.
    */
+  /** /party ("Your party"): members, their answers, adding members; notifications to affected members. */
+  party: {
+    menuLabel: string;
+    menuSummary: string;
+    title: string;
+    intro: string;
+    you: string;
+    kid: string;
+    noLogin: string;
+    stayLabel: string;
+    stayNotAnswered: string;
+    /** `{resort}` = the venue's short name. */
+    stayResort: string;
+    stayNone: string;
+    eventsLabel: string;
+    eventsNone: string;
+    transportLabel: string;
+    transportYes: string;
+    transportNo: string;
+    save: string;
+    saving: string;
+    saved: string;
+    savedFor: string;
+    /** `{page}` → a link to /travel#arrival with `arrivalPage` as its text. */
+    arrivalNote: string;
+    arrivalPage: string;
+    addTitle: string;
+    addIntro: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    phoneHelp: string;
+    kidLabel: string;
+    add: string;
+    added: string;
+    addConflict: string;
+    editName: string;
+    saveName: string;
+    cancel: string;
+    remove: string;
+    removeConfirm: string;
+    removed: string;
+    error: string;
+    /** Party name given to a guest without one when they add their first member. */
+    newPartyName: string;
+    noticeTitle: string;
+    /** `{name}` = who did it, `{fields}` = what changed ("events, transport"). */
+    noticeUpdated: string;
+    noticeAdded: string;
+  };
   support: {
     menuLabel: string;
     menuSummary: string;

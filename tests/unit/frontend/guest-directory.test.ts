@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDirectory, extraBedLabel, filterDirectory, groupDirectory } from "@/lib/guest-directory";
+import { buildDirectory, directoryTotals, extraBedLabel, transportLabel, filterDirectory, groupDirectory } from "@/lib/guest-directory";
 import type { GuestRecord, Room } from "@/lib/types";
 
 const RESORT = ["Fortune Beach Resort, ECR Chennai", "Fortune Beach Resort"];
@@ -142,5 +142,36 @@ describe("guest directory arrivals", () => {
     expect(filterDirectory(rows, "ek 544").map((r) => r.name).sort()).toEqual(["Arun Rao", "Asha Rao"]);
     expect(filterDirectory(rows, "own way").map((r) => r.name)).toEqual(["Dev Nair"]);
     expect(filterDirectory(rows, "not entered").map((r) => r.name)).toEqual(["Esha Menon"]);
+  });
+});
+
+describe("directory: events, transport and not staying at a hotel", () => {
+  const events = [
+    { id: "e1", title: "Wedding" },
+    { id: "e2", title: "Reception" },
+  ];
+  const a = guest("Ann", "Bose", { attendingEventIds: ["e2", "e1"], needsTransport: true });
+  const b = guest("Ben", "Bose", { attendingEventIds: [], needsTransport: false, noHotel: true }, { stayingOnProperty: false });
+  const c = guest("Cal", "Bose");
+  const rows = buildDirectory({ guests: [a, b, c], rooms: [], resortNames: RESORT, resortLabel: "Fortune Beach Resort", timeZone: "Asia/Kolkata", events, noHotelLabel: "Not staying at a hotel" });
+  const byName = (name: string) => rows.find((r) => r.name === name)!;
+
+  it("'Coming to' in schedule order, transport and the no-hotel label", () => {
+    expect(byName("Ann Bose")).toMatchObject({ events: ["Wedding", "Reception"], transport: true });
+    expect(byName("Ben Bose")).toMatchObject({ events: [], transport: false, hotel: "Not staying at a hotel" });
+    expect(byName("Cal Bose")).toMatchObject({ events: null, transport: null });
+    expect([true, false, null].map(transportLabel)).toEqual(["Needs transport", "No", expect.stringMatching(/not answered/i)]);
+  });
+
+  it("totals per event and for transport; search finds events", () => {
+    expect(directoryTotals(rows, ["Wedding", "Reception"])).toEqual({
+      events: [
+        { title: "Wedding", coming: 1 },
+        { title: "Reception", coming: 1 },
+      ],
+      eventsNotAnswered: 1,
+      transport: { yes: 1, no: 1, notAnswered: 1 },
+    });
+    expect(filterDirectory(rows, "reception").map((r) => r.name)).toEqual(["Ann Bose"]);
   });
 });

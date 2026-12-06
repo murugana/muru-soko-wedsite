@@ -1,0 +1,82 @@
+import { E2E_GUEST_INVITATIONS, expect, loginViaApi, test, uid } from "./support/fixtures";
+
+/**
+ * "Your party" (/party): a guest answers for another member (staying at / events / transport), adds a child without a
+ * phone, corrects their name and removes them. The answers show in Admin → Directory (columns + totals).
+ */
+test.describe("your party", () => {
+  test("answer for a member, add / rename / remove a child; Directory shows the answers", async ({ page, makeGuest }) => {
+    test.slow();
+    const id = uid();
+    const party = `The Party family ${id}`;
+    const asha = await makeGuest({ firstName: "Asha", partyName: party, invitations: E2E_GUEST_INVITATIONS });
+    const ravi = await makeGuest({ firstName: "Ravi", lastName: asha.lastName, partyName: party, invitations: E2E_GUEST_INVITATIONS });
+
+    await loginViaApi(page, asha.lastName, asha.last4);
+    await page.goto("/");
+    await page.getByTestId("menu-button").click();
+    await page.getByTestId("menu-panel").getByRole("link", { name: /^Your party/ }).click();
+    await expect(page).toHaveURL(/\/party$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Your party" })).toBeVisible();
+    const manager = page.getByTestId("party-manager");
+    await expect(manager).toHaveAttribute("data-hydrated", "true");
+
+    const members = manager.getByTestId("party-member");
+    await expect(members).toHaveCount(2);
+    await expect(members.first()).toContainText(`Asha ${asha.lastName}`);
+    await expect(members.first()).toHaveAttribute("data-you", "true");
+    await expect(members.first().getByTestId("party-stay")).toHaveValue("resort");
+
+    // Answer for Ravi: not at a hotel, coming to the first event, needs transport.
+    const raviCard = members.filter({ hasText: `Ravi ${ravi.lastName}` });
+    const raviId = await raviCard.getAttribute("data-guest-id");
+    await raviCard.getByTestId("party-stay").selectOption("none");
+    const firstEvent = raviCard.getByTestId("party-events").getByRole("checkbox").first();
+    const eventTitle = (await raviCard.getByTestId("party-events").locator("label").first().innerText()).trim();
+    await firstEvent.check();
+    await raviCard.getByTestId("party-transport").getByLabel("Yes").check();
+    await raviCard.getByRole("button", { name: "Save" }).click();
+    await expect(raviCard.getByTestId("party-member-status")).toHaveText("Saved. We've let Ravi know.");
+    await expect(raviCard.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    // Add a child without a phone, correct their name, remove them.
+    const add = manager.getByTestId("party-add");
+    await add.getByLabel("First name").fill("Baby");
+    await add.getByLabel("Last name").fill(asha.lastName);
+    await add.getByLabel("This is a child").check();
+    await add.getByRole("button", { name: "Add to my party" }).click();
+    await expect(add.getByTestId("party-add-status")).toHaveText(`Baby ${asha.lastName} is now in your party.`);
+    await expect(members).toHaveCount(3);
+    const baby = members.filter({ hasText: `Baby ${asha.lastName}` });
+    await expect(baby).toContainText("Kid");
+    await expect(baby).toContainText("No login");
+    await baby.getByRole("button", { name: "Edit name" }).click();
+    await baby.getByLabel("First name").fill("Bindu");
+    await baby.getByRole("button", { name: "Save name" }).click();
+    const bindu = members.filter({ hasText: `Bindu ${asha.lastName}` });
+    await expect(bindu).toHaveCount(1);
+    page.once("dialog", (d) => void d.accept());
+    await bindu.getByRole("button", { name: "Remove from my party" }).click();
+    await expect(members).toHaveCount(2);
+    // No sideways scrolling at phone width.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    // A fresh load shows the saved answers.
+    await page.reload();
+    const again = page.getByTestId("party-member").filter({ hasText: `Ravi ${ravi.lastName}` });
+    await expect(again.getByTestId("party-stay")).toHaveValue("none");
+    await expect(again.getByTestId("party-events").getByRole("checkbox").first()).toBeChecked();
+    await expect(again.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
+
+    // Admin → Directory: Ravi's answers in the new columns.
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#directory");
+    const dir = page.getByTestId("guest-directory");
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(id);
+    const row = dir.locator(`[data-testid="directory-row"][data-guest-id="${raviId}"]`);
+    await expect(row.getByTestId("directory-events")).toHaveText(eventTitle);
+    await expect(row.getByTestId("directory-transport")).toHaveText("Needs transport");
+    await expect(row).toContainText("Not staying at a hotel");
+    await expect(dir.getByTestId("directory-totals-transport")).toContainText("Need transport 1");
+  });
+});

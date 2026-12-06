@@ -1,0 +1,166 @@
+/**
+ * /party ("Your party"): the logged-in guest and everyone in their party, with their profile answers — where they're
+ * staying, which events they're coming to, whether they need transport — which anyone in the party can change, and
+ * adding / correcting / removing members who can't log in. Every write goes through the guest upsert procedure
+ * (./guest-upsert.ts) with the guest as the actor, so its checks apply and admins + managers are told
+ * ("guest-change"). Each other member whose details changed is told who did it ("party-update", ./party-notify.ts).
+ */
+import { eq, sql } from "drizzle-orm";
+import { partyKey } from "@/lib/arrival";
+import { fill, getSite, getUi } from "@/lib/content";
+import type { GuestProfile, PartyMemberView, PartyView, StayChoice } from "@/lib/types";
+import { getDb } from "./db";
+import { guests, type GuestRow } from "./db/schema";
+import { listEventsForGuestDb } from "./events";
+import { deleteGuest } from "./guests";
+import { upsertGuests } from "./guest-upsert";
+import { listHotelsDb } from "./hotels";
+import { HttpError } from "./http";
+import { notifyMemberAdded, notifyMemberUpdated } from "./party-notify";
+import type { PartyMemberAdd, PartyMemberPatch } from "./validation";
+
+const loose = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+const fullName = (g: { firstName: string; lastName: string }) => `${g.firstName} ${g.lastName}`.trim();
+
+/** The guest's row and the rest of their party (same rule as partyKey(); a guest without a party name is alone). */
+async function loadPartyRows(guestId: string): Promise<{ self: GuestRow; party: GuestRow[] } | null> {
+  const db = await getDb();
+  const [self] = await db.select().from(guests).where(eq(guests.id, guestId)).limit(1);
+  if (!self) return null;
+  const key = partyKey(self.partyName);
+  const others = key
+    ? await db.select().from(guests).where(sql`lower(regexp_replace(btrim(${guests.partyName}), '\\s+', ' ', 'g')) = ${key} and ${guests.id} <> ${guestId}`)
+    : [];
+  return { self, party: [self, ...others] };
+}
+
+async function resortNames(): Promise<string[]> {
+  const site = await getSite();
+  return [site.venue.name, site.venue.shortName];
+}
+
+function stayOf(g: GuestRow, resort: readonly string[]): { stay: StayChoice; hotelName: string | null } {
+  const isResort = (n: string | null) => !!n && resort.map(loose).includes(loose(n));
+  if (g.stayingOnProperty || isResort(g.hotelName)) return { stay: "resort", hotelName: null };
+  if (g.hotelName) return { stay: "hotel", hotelName: g.hotelName };
+  if (g.noHotel) return { stay: "none", hotelName: null };
+  return { stay: null, hotelName: null };
+}
+
+/** The guest's party as /party shows it; null = no such guest. */
+export async function getPartyView(guestId: string): Promise<PartyView | null> {
+  const loaded = await loadPartyRows(guestId);
+  if (!loaded) return null;
+  const site = await getSite();
+  const resort = await resortNames();
+  const hotels = (await listHotelsDb()).map((h) => h.name).filter((n) => !resort.map(loose).includes(loose(n)));
+  const byName = (a: GuestRow, b: GuestRow) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`) || a.id.localeCompare(b.id);
+  const ordered = [loaded.self, ...loaded.party.slice(1).sort(byName)];
+  const members: PartyMemberView[] = await Promise.all(
+    ordered.map(async (g) => {
+      const events = (await listEventsForGuestDb({ role: g.role, invitations: g.invitations ?? [] })).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt }));
+      const visible = new Set(events.map((e) => e.id));
+      return {
+        guestId: g.id,
+        firstName: g.firstName,
+        lastName: g.lastName,
+        kid: g.kid,
+        you: g.id === guestId,
+        canLogin: !!g.phone,
+        ...stayOf(g, resort),
+        attending: g.attendingEventIds == null ? null : g.attendingEventIds.filter((id) => visible.has(id)),
+        needsTransport: g.needsTransport ?? null,
+        events,
+        editable: g.id !== guestId && !g.phone,
+      };
+    }),
+  );
+  const partyName = loaded.self.partyName?.trim() || null;
+  return { partyName, members, resortName: site.venue.shortName, hotels };
+}
+
+/** The first problem a failed upsert reported, as a 400 (or 409 for a duplicate). */
+function upsertError(errors: Record<string, string> | undefined, conflict: boolean): never {
+  const message = Object.values(errors ?? {})[0] ?? "Invalid input";
+  throw new HttpError(conflict ? 409 : 400, message, errors);
+}
+
+/** Change a party member's answers (or, for a member who can't log in, their name / kid). */
+export async function updatePartyMember(actor: GuestProfile, memberId: string, body: PartyMemberPatch): Promise<PartyView> {
+  const loaded = await loadPartyRows(actor.id);
+  if (!loaded) throw new HttpError(401, "Please log in");
+  const member = loaded.party.find((m) => m.id === memberId);
+  if (!member) throw new HttpError(404, "That person isn't in your party");
+  const editable = member.id !== actor.id && !member.phone;
+  if (!editable && (body.firstName !== undefined || body.lastName !== undefined || body.kid !== undefined))
+    throw new HttpError(403, "Only the names of people who can't log in can be changed here — ask us on the Help page");
+
+  const item: Record<string, unknown> = { id: member.id };
+  if (body.stay !== undefined) {
+    if (body.stay === null) Object.assign(item, { hotelName: null, stayingOnProperty: false, noHotel: false });
+    else if (body.stay === "none") Object.assign(item, { noHotel: true });
+    else if (body.stay === "resort") Object.assign(item, { stayingOnProperty: true, hotelName: (await getSite()).venue.name });
+    else {
+      const resort = await resortNames();
+      const hotel = (await listHotelsDb()).find((h) => loose(h.name) === loose(body.hotelName));
+      if (!hotel) throw new HttpError(400, "Pick one of the hotels on the list", { hotelName: "Pick one of the hotels on the list" });
+      if (resort.map(loose).includes(loose(hotel.name))) Object.assign(item, { stayingOnProperty: true, hotelName: hotel.name });
+      else Object.assign(item, { stayingOnProperty: false, hotelName: hotel.name });
+    }
+  }
+  if (body.attending !== undefined) {
+    if (body.attending !== null) {
+      const visible = new Set((await listEventsForGuestDb({ role: member.role, invitations: member.invitations ?? [] })).map((e) => e.id));
+      const unknown = body.attending.find((id) => !visible.has(id.toLowerCase()));
+      if (unknown) throw new HttpError(400, "That event isn't one they're invited to", { attending: "Pick from their events" });
+    }
+    item.attending = body.attending === null ? null : body.attending.map((id) => id.toLowerCase());
+  }
+  if (body.needsTransport !== undefined) item.needsTransport = body.needsTransport;
+  if (body.firstName !== undefined) item.firstName = body.firstName;
+  if (body.lastName !== undefined) item.lastName = body.lastName;
+  if (body.kid !== undefined) item.kid = body.kid;
+
+  const { response } = await upsertGuests([item], { actorId: actor.id });
+  const r = response.results[0];
+  if (r.action === "error") upsertError(r.errors, false);
+  if (r.action === "update" && member.id !== actor.id) await notifyMemberUpdated(actor, member.id, Object.keys(r.changes ?? {}));
+  return (await getPartyView(actor.id))!;
+}
+
+/** Add someone to the guest's party (a guest without a party name gets one: "The {lastName} family"). */
+export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd): Promise<{ party: PartyView; addedId: string }> {
+  const loaded = await loadPartyRows(actor.id);
+  if (!loaded) throw new HttpError(401, "Please log in");
+  const ui = await getUi();
+  const partyName = loaded.self.partyName?.trim() || fill(ui.party.newPartyName, { lastName: loaded.self.lastName });
+  const name = fullName(body);
+  const { response } = await upsertGuests(
+    [{ firstName: body.firstName, lastName: body.lastName, phone: body.phone, kid: body.kid ?? false, partyName }],
+    { actorId: actor.id, createOnly: true },
+  );
+  const r = response.results[0];
+  if (r.action === "error") {
+    const duplicate = Object.values(r.errors ?? {}).some((m) => /already exists|same last name/i.test(m));
+    if (duplicate) throw new HttpError(409, fill(ui.party.addConflict, { name }));
+    upsertError(r.errors, false);
+  }
+  const addedId = r.guestId!;
+  if (!loaded.self.partyName?.trim()) {
+    const saved = await upsertGuests([{ id: actor.id, partyName }], { actorId: actor.id });
+    if (saved.response.results[0].action === "error") upsertError(saved.response.results[0].errors, false);
+  }
+  await notifyMemberAdded(actor, addedId, partyName);
+  return { party: (await getPartyView(actor.id))!, addedId };
+}
+
+/** Remove a member who can't log in from the guest list (only from /party by someone in their party). */
+export async function removePartyMember(actor: GuestProfile, memberId: string): Promise<PartyView> {
+  const loaded = await loadPartyRows(actor.id);
+  if (!loaded) throw new HttpError(401, "Please log in");
+  const member = loaded.party.find((m) => m.id === memberId);
+  if (!member) throw new HttpError(404, "That person isn't in your party");
+  if (member.id === actor.id || member.phone) throw new HttpError(403, "Only people who can't log in can be removed here — ask us on the Help page");
+  await deleteGuest(member.id, actor.id);
+  return (await getPartyView(actor.id))!;
+}

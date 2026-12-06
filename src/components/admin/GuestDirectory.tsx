@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { extraBedLabel, filterDirectory, floorText, groupDirectory, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
+import { directoryTotals, extraBedLabel, filterDirectory, floorText, groupDirectory, transportLabel, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
 
 const VIEWS: [DirectoryView, string][] = [
   ["party", "By party"],
@@ -22,13 +22,14 @@ function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
 
 /**
  * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel / arrival (landing day +
- * hour), search on any field.
+ * hour), search on any field. Totals (of the guests shown): how many are coming to each event and need transport.
  * Rows are built on the server (`buildDirectory`) from the cached guest list and rooms.
  */
-export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
+export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[]; eventTitles?: string[] }) {
   const [view, setView] = useState<DirectoryView>("party");
   const [query, setQuery] = useState("");
   const shown = useMemo(() => filterDirectory(rows, query), [rows, query]);
+  const totals = useMemo(() => directoryTotals(shown, eventTitles), [shown, eventTitles]);
   const groups = useMemo(() => groupDirectory(shown, view), [shown, view]);
 
   return (
@@ -61,6 +62,23 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
         </p>
       </div>
 
+      <dl className="card grid gap-x-6 gap-y-1 p-4 text-sm sm:grid-cols-2 sm:p-5" data-testid="directory-totals">
+        <div>
+          <dt className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">Coming to</dt>
+          <dd data-testid="directory-totals-events">
+            {totals.events.map((e) => `${e.title} ${e.coming}`).join(" · ") || "No events"}
+            {totals.eventsNotAnswered ? <span className="text-ink-soft"> · not answered {totals.eventsNotAnswered}</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">Transport</dt>
+          <dd data-testid="directory-totals-transport">
+            Need transport {totals.transport.yes} · no {totals.transport.no}
+            {totals.transport.notAnswered ? <span className="text-ink-soft"> · not answered {totals.transport.notAnswered}</span> : null}
+          </dd>
+        </div>
+      </dl>
+
       {groups.length === 0 ? <p className="card p-5 text-sm text-ink-soft italic">{rows.length ? "No guests match." : "No guests yet."}</p> : null}
 
       {groups.map((g) => (
@@ -76,7 +94,7 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
             <span className="text-sm text-ink-soft">({g.rows.length})</span>
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-left text-sm">
+            <table className="w-full min-w-[56rem] text-left text-sm">
               <thead className="text-[0.7rem] tracking-[0.12em] text-ink-soft uppercase">
                 <tr>
                   {view !== "party" ? <th className="py-1 pr-3 font-semibold">Party</th> : null}
@@ -87,7 +105,9 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                   <th className="py-1 pr-3 font-semibold">Extra bed</th>
                   <th className="py-1 pr-3 font-semibold">Floor</th>
                   {view !== "hotel" ? <th className="py-1 pr-3 font-semibold">Hotel</th> : null}
-                  {view !== "arrival" ? <th className="py-1 font-semibold">Arrival</th> : null}
+                  {view !== "arrival" ? <th className="py-1 pr-3 font-semibold">Arrival</th> : null}
+                  <th className="py-1 pr-3 font-semibold">Coming to</th>
+                  <th className="py-1 font-semibold">Transport</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line-soft)]">
@@ -117,6 +137,12 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                     </td>
                     {view !== "hotel" ? <td className="py-2 pr-3">{r.hotel}</td> : null}
                     {view !== "arrival" ? <ArrivalCell row={r} text={r.arrivalText} /> : null}
+                    <td className="py-2 pr-3" data-testid="directory-events">
+                      {r.events == null ? <span className="text-ink-soft italic">{r.eventsText}</span> : r.eventsText}
+                    </td>
+                    <td className="py-2 whitespace-nowrap" data-testid="directory-transport">
+                      {r.transport == null ? <span className="text-ink-soft italic">{transportLabel(r.transport)}</span> : transportLabel(r.transport)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

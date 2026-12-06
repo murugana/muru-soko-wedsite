@@ -121,6 +121,22 @@ describe("guestToRow + rowToUpsert (loaded guests)", () => {
   });
 });
 
+describe("profile answers (staying / events / transport)", () => {
+  it("shows events as slugs ('none' = none of them, empty = not answered) and sends changes", () => {
+    const slug = (id: string) => ({ e1: "wedding", e2: "reception" })[id];
+    const answered = guestToRow({ ...asha, attendingEventIds: ["e1", "e2"], needsTransport: true, noHotel: false }, "Asia/Kolkata", undefined, slug);
+    expect(answered.cells).toMatchObject({ attending: "wedding, reception", needsTransport: "yes", noHotel: "no" });
+    expect(rowToUpsert(answered)).toEqual({ id: "g1" });
+    expect(guestToRow({ ...asha, attendingEventIds: [] }, "Asia/Kolkata").cells.attending).toBe("none");
+    const blank = guestToRow({ ...asha, attendingEventIds: null, needsTransport: null }, "Asia/Kolkata");
+    expect(blank.cells).toMatchObject({ attending: "", needsTransport: "" });
+    blank.cells = { ...blank.cells, attending: "Wedding;reception", needsTransport: "no" };
+    expect(rowToUpsert(blank)).toEqual({ id: "g1", attending: ["wedding", "reception"], needsTransport: false });
+    answered.cells = { ...answered.cells, attending: "none" };
+    expect(rowToUpsert(answered)).toEqual({ id: "g1", attending: [] });
+  });
+});
+
 describe("normalizeCell", () => {
   it("tidies yes/no, role, invitations and landing times", () => {
     expect(normalizeCell("separateBeds", " Y ")).toBe("yes");
@@ -166,9 +182,9 @@ describe("pasteIntoRows", () => {
   });
 
   it("columns past the last one are counted and left out; quoted cells are unquoted", () => {
-    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}first${T}yes${T}Anu Rao${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
+    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}first${T}yes${T}Anu Rao${T}no${T}wedding${T}yes${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
     expect(res.droppedColumns).toBe(2);
-    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes", floorNeed: "first", separateBeds: "yes", roomsWith: "Anu Rao" });
+    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes", floorNeed: "first", separateBeds: "yes", roomsWith: "Anu Rao", noHotel: "no", attending: "wedding", needsTransport: "yes" });
   });
 
   it("pasting into a loaded guest's row keeps its id (so it becomes an update)", () => {

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { displayValue, GUEST_TSV_HEADER, parseGuestTsv, splitTsv } from "@/lib/guest-tsv";
+import { cellValue, displayValue, GUEST_TSV_HEADER, parseGuestTsv, splitTsv } from "@/lib/guest-tsv";
 import { GUEST_UPSERT_FIELDS } from "@/lib/types";
 
 const T = "\t";
@@ -115,6 +115,18 @@ describe("parseGuestTsv", () => {
       { lastName: "Raman", phone: "1234", arrivalFlight: "ek 544", arrivalAt: "2026-12-08 03:35", arrivalSelfArranged: false },
       { lastName: "Iyer", phone: "5678", arrivalFlight: null, arrivalSelfArranged: true },
     ]);
+  });
+});
+
+describe("profile answer columns", () => {
+  it("attending: slugs split on ; or , ('none' = [], '-' = not answered); noHotel / needsTransport are yes/no", () => {
+    expect(cellValue("attending", "Wedding; reception")).toEqual(["wedding", "reception"]);
+    expect(cellValue("attending", "none")).toEqual([]);
+    expect(cellValue("attending", "-")).toBeNull();
+    expect(cellValue("noHotel", "yes")).toBe(true);
+    expect(cellValue("needsTransport", "n")).toBe(false);
+    const r = parseGuestTsv("lastName\tphone\tattending\tneedsTransport\nSharma\t+91 1\twedding\tyes");
+    expect(r.guests).toEqual([{ lastName: "Sharma", phone: "+91 1", attending: ["wedding"], needsTransport: true }]);
   });
 });
 
