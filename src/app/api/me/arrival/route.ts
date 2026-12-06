@@ -18,7 +18,7 @@ export const GET = handle(async (req: Request) => {
 
 /**
  * `{ flightNumber, arrivalAt }` (UTC ISO), or both null to clear, or `{ selfArranged }`, with `applyTo` (who in the
- * party it is for) → ArrivalResponse. When an answer really changed, every admin is notified ("arrival-update") after
+ * party it is for) → ArrivalResponse. When an answer really changed, every admin and manager is notified ("arrival-update") after
  * the save — about the guest, or the first other person when the guest's own answer didn't change — and every other
  * party member whose answer changed is told who did it ("arrival-member"). A failure there is logged and never fails
  * the guest's save.

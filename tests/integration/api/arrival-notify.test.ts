@@ -150,7 +150,7 @@ describe("arrival-update notifications to admins", () => {
     expect(rows[0].body).toBe("Changed to 6E 123, Tue 8 Dec 6:30 AM IST (was making their own way)");
   });
 
-  it("admin edits through the upsert procedure don't notify", async () => {
+  it("admin edits through the upsert procedure don't send an arrival update", async () => {
     const before = (await arrivalUpdates()).length;
     sender.mockClear();
     const res = await upsert(
@@ -159,7 +159,8 @@ describe("arrival-update notifications to admins", () => {
     expect(res.status, await res.clone().text()).toBe(200);
     expect((await (await getArrival(req("GET", "/x", { cookie: priya }))).json() as ArrivalResponse).arrival?.flightNumber).toBe("QR 528");
     expect(await arrivalUpdates()).toHaveLength(before);
-    expect(sender).not.toHaveBeenCalled();
+    // (Admins and managers get the general "guest-change" notice for admin edits instead — guest-change-notify.test.ts.)
+    expect(payloads().filter((p) => p.tag.startsWith("arrival-update"))).toEqual([]);
   });
 
   it("a push failure never fails the guest's save (the inbox entry is still recorded)", async () => {

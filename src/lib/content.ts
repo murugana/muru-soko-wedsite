@@ -8,6 +8,7 @@ import path from "node:path";
 import { cache } from "react";
 import matter from "gray-matter";
 import { parseInvitations, type Invitation } from "./invitations";
+import type { GuestUpsertField } from "./types";
 
 export interface SiteConfig {
   couple: { displayNames: string; fullNames: string; hashtag: string };
@@ -40,6 +41,20 @@ export interface SiteConfig {
 
 /** Interface copy (headings, intros, photo captions). See content/ui.json. */
 export interface UiCopy {
+  /**
+   * "guest-change" notification to admins + managers whenever guests are added, changed or removed (one per save; see
+   * src/server/guest-change-notify.ts). `{actor}` = who saved, `{names}` = guests (with the changed fields for updates).
+   * `fields` = how each changed field is named (never the values).
+   */
+  guestChanges: {
+    title: string;
+    added: string;
+    updated: string;
+    removed: string;
+    more: string;
+    someone: string;
+    fields: Record<GuestUpsertField, string>;
+  };
   eyebrow: string;
   greeting: string;
   featuredLabel: string;

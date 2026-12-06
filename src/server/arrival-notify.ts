@@ -3,7 +3,7 @@
  *
  * "arrival-update": when a guest saves their own arrival answer on /travel or the home banner (PUT /api/me/arrival)
  * — a first flight, a changed flight, "we'll make our own way", or clearing it (incl. undoing "own way") — every
- * admin gets a push and an inbox entry addressed only to them (`recipient_guest_ids` = the admins at send time), so
+ * admin and manager gets a push and an inbox entry addressed only to them (`recipient_guest_ids` = admins + managers at send time), so
  * other guests never see it. A save that changes nothing notifies nobody. Admin edits through the guest upsert
  * procedure don't call this.
  *
@@ -18,12 +18,13 @@ import { getDb } from "./db";
 import { guests } from "./db/schema";
 import { recordNotification } from "./notifications";
 import { sendToGuests } from "./push";
+import { staffIds } from "./guest-change-notify";
 
 /** Where the admins' notification links to: the Guests tab (arrival per guest / party). */
 export const ARRIVAL_UPDATE_URL = "/admin#guests";
 
 /**
- * Notify every admin about a guest's arrival change (`before` → `after`, as returned by GET/PUT /api/me/arrival).
+ * Notify every admin and manager about a guest's arrival change (`before` → `after`, as returned by GET/PUT /api/me/arrival).
  * Returns the inbox entry, or null when nothing changed / there are no admins. A failing push is logged and never
  * thrown (the inbox entry is still recorded); callers should still catch, so the guest's save never fails.
  */
@@ -43,7 +44,8 @@ export async function notifyAdminsOfArrivalChange(
   const guest = { ...row, partySize: partySizeOf({ partyAdults: row.adults, partyKids: row.kids }) };
   const notice = arrivalNotice({ guest, before: arrivalStateOf(before), after: arrivalStateOf(after), timeZone: site.timezone, copy: ui.arrival });
   if (!notice) return null;
-  const adminIds = (await db.select({ id: guests.id }).from(guests).where(eq(guests.role, "admin"))).map((r) => r.id);
+  // Admins and managers (managers see the Guests tab read-only).
+  const adminIds = await staffIds();
   // An empty recipient list would mean "everyone" — never record one without admins.
   if (adminIds.length === 0) return null;
   let reached = 0;

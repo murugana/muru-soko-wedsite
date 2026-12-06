@@ -1,4 +1,5 @@
 /** Guest management (admin). Creating and updating go through the upsert procedure (./guest-upsert.ts). */
+import { notifyStaffOfGuestChanges } from "./guest-change-notify";
 import { asc, eq, sql } from "drizzle-orm";
 import type { GuestRecord, GuestUpsertInput } from "@/lib/types";
 import { getDb } from "./db";
@@ -91,9 +92,12 @@ export async function updateGuest(id: string, patch: GuestPatchInput, actorId?: 
   return upsertOne({ ...toUpsertItem(patch), id }, { actorId });
 }
 
-export async function deleteGuest(id: string): Promise<boolean> {
+/** Deletes the guest; admins and managers are told ("guest-change", except `actorId`). */
+export async function deleteGuest(id: string, actorId?: string): Promise<boolean> {
   if (!isUuid(id)) return false;
   const db = await getDb();
-  const rows = await db.delete(guests).where(eq(guests.id, id)).returning({ id: guests.id });
-  return rows.length > 0;
+  const rows = await db.delete(guests).where(eq(guests.id, id)).returning({ id: guests.id, firstName: guests.firstName, lastName: guests.lastName });
+  if (rows.length === 0) return false;
+  await notifyStaffOfGuestChanges(actorId, { added: [], updated: [], removed: [`${rows[0].firstName} ${rows[0].lastName}`.trim()] });
+  return true;
 }

@@ -460,8 +460,9 @@ export interface BroadcastNotification {
    *  "arrival-update" = a guest saved / changed / cleared their arrival details on /travel (addressed to admins only);
    *  "support-request" = a new support request (addressed to admins + managers); "support-update" = a reply,
    *  "arrival-member" = someone in the party gave / changed this guest's arrival (addressed to that guest only);
+   *  "guest-change" = guests added / changed / removed (addressed to admins + managers, except who saved);
    *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "support-request" | "support-update";
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "support-request" | "support-update";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
