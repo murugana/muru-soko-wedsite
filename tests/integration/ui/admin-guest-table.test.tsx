@@ -334,7 +334,7 @@ describe("GuestTable (add guests in a table)", () => {
 });
 
 describe("GuestManager (Edit)", () => {
-  const room = (label: string): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
+  const room = (label: string): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
   const asha: GuestRecord = {
     id: "g1",
     firstName: "Asha",

@@ -1,17 +1,18 @@
 import { expect, loginViaApi, test, uid } from "./support/fixtures";
 
 /**
- * The room plan (admin → Rooms): rooms with floor / beds / hotel number; guests are put in rooms several at a time (ticked in a picker). The extra
- * bed is the room's: needed for a 3rd adult or any kid, flagged until arranged with the hotel, and the admin can say
- * it isn't needed; a room fuller than its beds + extra bed is flagged (never refused). Guests see their room.
+ * The room plan (admin → Rooms): rooms with floor / beds / hotel number; guests are put in rooms several at a time
+ * (ticked in a picker). "Extra bed needed" is the room's own tick box: it ticks itself for a 3rd adult or any kid and
+ * the admin can tick / untick it (shown in the Directory and to guests); a room fuller than its beds + extra bed is
+ * flagged (never refused). Guests see their room.
  */
 test.describe("room list", () => {
-  test("admin puts guests in a room in the Rooms tab (extra bed needed / arranged / not needed, over capacity flagged); the guest sees their room", async ({ page, browser, baseURL, makeGuest, admin }) => {
+  test("admin puts guests in a room in the Rooms tab (extra bed ticks itself, admin ticks / unticks, over capacity flagged); the Directory and the guest see it", async ({ page, browser, baseURL, makeGuest, admin }) => {
     // Labels and party names are unique per test (the e2e database is shared).
     const id = uid();
     const label = `e2e${id}`;
     const party = `The Rao family ${id}`;
-    const res = await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, bedType: "twin", extraBeds: 0, roomNumber: `R-${id}` }] } });
+    const res = await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 1, bedType: "twin", roomNumber: `R-${id}` }] } });
     expect(res.status(), await res.text()).toBe(200);
     const gautam = await makeGuest({ firstName: "Gautam", partyName: party, partyAdults: 4 });
     const gita = await makeGuest({ firstName: "Gita", partyName: party, lastName: gautam.lastName + "g" });
@@ -41,10 +42,14 @@ test.describe("room list", () => {
     await expect(row).toContainText("Twin beds · no extra bed · beds for 2 adults");
     await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
 
-    // A 3rd adult: an extra bed is needed, flagged until the hotel has set it up.
+    const tick = row.getByRole("checkbox", { name: `Extra bed needed (room ${label})` });
+    await expect(tick).not.toBeChecked();
+    // A 3rd adult: "Extra bed needed" ticks itself; the header lists the room.
     await put([gopi], 3);
     await expect(row).toContainText("Twin beds · extra bed needed · beds for 2 adults");
-    await expect(row.getByTestId("room-needs-unmet")).toHaveText("⚠ Extra bed needed — not arranged with the hotel yet");
+    await expect(tick).toBeChecked();
+    await expect(page.getByTestId("room-extra-bed-list")).toContainText(`room ${label}`);
+    await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
     await expect(row.getByTestId("room-over-capacity")).toHaveCount(0);
 
     // A 4th adult is still put in (never refused), and the room is flagged.
@@ -54,16 +59,13 @@ test.describe("room list", () => {
     await expect(row.getByTestId("room-guest")).toHaveCount(3);
     await expect(row.getByTestId("room-over-capacity")).toHaveCount(0);
 
-    // The hotel sets up the extra bed: the flag clears.
-    await row.getByRole("button", { name: `Edit room ${label}` }).click();
-    let form = row.getByTestId("room-form");
-    await expect(form).toHaveAttribute("data-hydrated", "true");
-    await expect(form.getByLabel(`Extra bed needed (room ${label})`)).toHaveValue("");
-    await expect(form.getByLabel(`Extra bed needed (room ${label})`).locator("option").first()).toHaveText("Automatic (now: needed)");
-    await form.getByLabel(`Extra bed arranged with the hotel (room ${label})`).check();
-    await form.getByRole("button", { name: "Save room" }).click();
-    await expect(row).toContainText("Twin beds · extra bed needed · arranged · beds for 2 adults");
-    await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
+    // The Directory shows it for everyone in the room.
+    await page.getByRole("tab", { name: "Directory" }).click();
+    const dir = page.getByTestId("guest-directory");
+    await dir.getByRole("searchbox", { name: "Search the directory" }).fill(`${id} extra bed`);
+    await expect(dir.getByTestId("directory-row")).toHaveCount(3);
+    await expect(dir.getByTestId("directory-extra-bed")).toHaveText(["Yes", "Yes", "Yes"]);
+    await page.getByRole("tab", { name: "Rooms" }).click();
 
     // Search finds the room by a guest's name; a miss shows "No rooms match."
     const search = page.getByTestId("room-search");
@@ -91,33 +93,32 @@ test.describe("room list", () => {
     await expect(gp.getByTestId("party-member")).toContainText([`Gowri ${gowri.lastName}`]);
     await ctx.close();
 
-    // The admin's choice: not needed (e.g. the 3rd is a baby) — the automatic rule is overridden.
-    await row.getByRole("button", { name: `Edit room ${label}` }).click();
-    form = row.getByTestId("room-form");
-    await expect(form).toHaveAttribute("data-hydrated", "true");
-    await form.getByLabel(`Extra bed needed (room ${label})`).selectOption("no");
-    await form.getByLabel(`Extra bed arranged with the hotel (room ${label})`).uncheck();
-    await form.getByRole("button", { name: "Save room" }).click();
+    // The admin unticks it (e.g. the 3rd is a baby): the choice sticks; "Automatic again" goes back to the rule.
+    await tick.uncheck();
+    await expect(row.getByRole("status")).toHaveText(`Room ${label}: extra bed not needed.`);
     await expect(row).toContainText("Twin beds · no extra bed (your choice) · beds for 2 adults");
-    await expect(row.getByTestId("room-needs-unmet")).toHaveCount(0);
-
-    // Take Gita out → two guests left.
-    await row.getByRole("button", { name: `Take Gita ${gita.lastName} out of room ${label}` }).click();
-    await expect(row.getByTestId("room-guest")).toHaveCount(2);
+    await expect(tick).not.toBeChecked();
+    await row.getByRole("button", { name: `Extra bed automatic again (room ${label})` }).click();
+    await expect(row.getByRole("status")).toHaveText(`Room ${label}: extra bed is automatic again (now needed).`);
+    await expect(row).toContainText("Twin beds · extra bed needed · beds for 2 adults");
+    await expect(tick).toBeChecked();
   });
 
-  test("admin edits a room's details in the Rooms tab", async ({ page, admin }) => {
+  test("admin edits a room's details in the Rooms tab (an empty room ticked for an extra bed keeps the tick)", async ({ page, admin }) => {
     const label = `e2e${uid()}`;
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0 }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, floor: 0, extraBedNeeded: true }] } })).status()).toBe(200);
     await loginViaApi(page, "Admin");
     await page.goto("/admin#rooms");
     const row = page.locator(`[data-testid="room-row"][data-label="${label}"]`);
+    await expect(row).toContainText("Ground floor · extra bed needed (your choice) · beds for 2 adults");
+    await expect(row.getByRole("checkbox", { name: `Extra bed needed (room ${label})` })).toBeChecked();
+    await expect(page.getByTestId("room-extra-bed-list")).toContainText(`room ${label}`);
     await row.getByRole("button", { name: `Edit room ${label}` }).click();
     const form = row.getByTestId("room-form");
     await expect(form).toHaveAttribute("data-hydrated", "true");
     await form.getByLabel(`Bed type (room ${label})`).selectOption("king");
     await form.getByLabel(`Hotel's room number (room ${label})`).fill("G-12");
     await form.getByRole("button", { name: "Save room" }).click();
-    await expect(row).toContainText(`Room ${label} · Ground floor · King bed · no extra bed · beds for 2 adults · hotel no. G-12`);
+    await expect(row).toContainText(`Room ${label} · Ground floor · King bed · extra bed needed (your choice) · beds for 2 adults · hotel no. G-12`);
   });
 });

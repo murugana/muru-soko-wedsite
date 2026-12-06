@@ -74,7 +74,7 @@ export function roomPlan(rooms: readonly Room[], guests: readonly PlanGuest[]): 
       guests: inRoom.map((g) => toRoomGuest(g, guests, nameOf)),
       adults,
       kids,
-      extraBed: { needed: inRoom.length > 0 && extraBedNeeded(adults, kids, r), auto: extraBedAuto(adults, kids, r) },
+      extraBed: { needed: extraBedNeeded(adults, kids, r), auto: extraBedAuto(adults, kids, r) },
       unmet: unmetNeeds(inRoom, r),
       apart: roomsWithApart(inRoom, guests),
     };
@@ -126,7 +126,7 @@ export function unroomedParties(guests: readonly PlanGuest[]): UnroomedParty[] {
   return out.sort((a, b) => a.hotel.localeCompare(b.hotel) || a.name.localeCompare(b.name));
 }
 
-/** Counts for the Rooms tab header: rooms per floor, how many have guests, and extra beds needed / arranged. */
+/** Counts for the Rooms tab header: rooms per floor, how many have guests, and rooms that need an extra bed. */
 export function roomCounts(rooms: readonly RoomWithGuests[]): {
   total: number;
   ground: number;
@@ -134,11 +134,9 @@ export function roomCounts(rooms: readonly RoomWithGuests[]): {
   otherFloor: number;
   assigned: number;
   extraBedsNeeded: number;
-  extraBedsToArrange: number;
 } {
   return {
     extraBedsNeeded: rooms.filter((r) => r.extraBed.needed).length,
-    extraBedsToArrange: rooms.filter((r) => r.extraBed.needed && r.extraBeds < 1).length,
     total: rooms.length,
     ground: rooms.filter((r) => r.floor === 0).length,
     first: rooms.filter((r) => r.floor === 1).length,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { filterDirectory, floorText, groupDirectory, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
+import { extraBedLabel, filterDirectory, floorText, groupDirectory, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
 
 const VIEWS: [DirectoryView, string][] = [
   ["party", "By party"],
@@ -19,8 +19,6 @@ function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
     </td>
   );
 }
-
-const yesNo = (v: boolean | null) => (v == null ? "Not known" : v ? "Yes" : "No");
 
 /**
  * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel / arrival (landing day +
@@ -107,7 +105,7 @@ export function GuestDirectory({ rows }: { rows: DirectoryRow[] }) {
                       <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">Not assigned</span>}</td>
                     ) : null}
                     <td className="py-2 pr-3">{r.shared ? <span title={r.sharedWith ?? undefined}>Shared · {r.sharedWith}</span> : "No"}</td>
-                    <td className="py-2 pr-3">{yesNo(r.extraBed)}</td>
+                    <td className="py-2 pr-3" data-testid="directory-extra-bed">{extraBedLabel(r.extraBed)}</td>
                     <td className="py-2 pr-3">
                       {r.floor === 1 ? (
                         <span className="chip chip-wedding">First floor</span>

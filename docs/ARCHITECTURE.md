@@ -211,13 +211,14 @@ were retired again in 0021: the extra bed is the room's — see below.)
 - **Putting guests in rooms**: the guest upsert procedure's `room` (a room-list label, matched ignoring case and
   spaces; an unknown label is an error; `null` = not roomed) — from the guest form's Room picker, the table's Room
   column, the Rooms tab's "Put in room" / "Take out" (any number of ticked guests — a whole party or a "rooms with" group — at once), or scripts.
-- **Extra bed** (the room's, drizzle/0021; `extraBedAuto()` / `extraBedNeeded()` in `src/lib/room-needs.ts`): a room
-  **needs** an extra bed when it has more adults than its beds sleep (`maxAdults`, default 2) — i.e. a 3rd adult — or
-  any kid (guests ticked `kid`). The admin can override it per room (`rooms.extra_bed_needed`: null = automatic,
-  true / false = their choice, e.g. "Not needed" for a baby); the choice stays while the room's guests change.
-  `rooms.extra_beds` > 0 means the hotel has **arranged** it. A room that needs one not yet arranged is flagged
-  ("Extra bed needed — not arranged with the hotel yet"; a warning on `room` when guests are put in). Guests see
-  "Extra bed" on /accommodation when it's arranged. The Rooms tab header counts extra beds needed and not arranged.
+- **Extra bed** (one bit per room, drizzle/0021–0022; `extraBedAuto()` / `extraBedNeeded()` in
+  `src/lib/room-needs.ts`): the room's "Extra bed needed" tick. Automatic (`rooms.extra_bed_needed` null): ticked when
+  the room has more adults than its beds sleep (`maxAdults`, default 2) — i.e. a 3rd adult — or any kid (guests ticked
+  `kid`). The admin can tick / untick it per room (true / false, e.g. unticked for a baby; also on an empty room); the
+  choice stays while the room's guests change, until "Automatic again". The site records the requirement only — it
+  doesn't track the hotel (`rooms.extra_beds`, "arranged with the hotel", was dropped in 0022). The bit is shown on
+  the Rooms tab (row tick box + header list of rooms that need one), in the Directory (every guest in the room) and to
+  guests ("Extra bed" on /accommodation).
 - **Capacity** (`overCapacity()`): the beds sleep `maxAdults` adults and the extra bed 1 more adult or 2 kids (a kid
   can also take a free place in the beds): 3 adults, or 2 adults + 2 kids, fit a standard room. A fuller room is
   **never refused** — it is flagged ("4 adults — room sleeps 2 adults + an extra bed (1 adult or 2 kids)") on the Rooms
@@ -226,7 +227,7 @@ were retired again in 0021: the extra bed is the room's — see below.)
 - **What a guest sees** (`src/lib/party-stay.ts`, loaded by `getGuestStay()` in `src/server/party-stay.ts` from cached
   data — the room list and the guest list; only names, parties and rooms of others are used): their **own stay first**
   (their room's hotel — the resort when the room has none — with the hotel's number, floor with accessibility
-  "Ground floor — no stairs" / "First floor — reached by stairs", "Extra bed" when the hotel has arranged one, and "Sharing
+  "Ground floor — no stairs" / "First floor — reached by stairs", "Extra bed" when the room's bit is ticked, and "Sharing
   with" = the other guests in the room, any party: "Karthik Iyer (The Iyers)"); else their own hotel. Then the party
   grouped by hotel (own hotel first): each room a member is in (the members in it, anyone of another party sharing it,
   adults / kids in it, extra bed or not, floor) and each member without a room (name, dates when they differ). The
@@ -235,32 +236,31 @@ were retired again in 0021: the extra bed is the room's — see below.)
   events (never featured, no reminders, no .ics). A guest with **no stay** (no hotel, not at the resort, no room —
   `hasStay()`) gets none, and /accommodation says `ui.accommodation.noStay`.
 - **Admin**: the Rooms tab (`RoomsAdmin`, data `roomPlan()` in `src/lib/rooms.ts`, also `GET /api/admin/rooms`): each
-  room with its guests, adults / kids, its extra bed ("extra bed needed · arranged", "(your choice)" when overridden),
-  the guests' needs, what the room doesn't meet (extra bed not arranged, floor, beds), "rooms with" it splits, an
+  room with its guests, adults / kids, its "Extra bed needed" tick box ("(your choice)" when it differs from the
+  automatic rule), the guests' needs, what the room doesn't meet (floor, beds), "rooms with" it splits, an
   over-capacity flag; per-floor / assigned / extra-bed counts, filters
   (free, ground, first, issues), a search (`searchRooms()`: "7" / "room 7" finds that room by label or hotel number;
   other text matches every word against hotel, notes, party names and guests' names); then the guests with a stay but
   no room yet, by party (`unroomedParties()`). The By party card lists the party's rooms (`PartyRooms`, read-only,
   "Shared with …" when another party is in one) and members not roomed yet. The Directory shows each guest's room,
-  "shared" and extra bed.
+  "shared" and the room's extra bed (Yes / No; searching "extra bed" finds them).
 
 ### Room list (rooms 1–40)
 
 The couple's own list of booked rooms — 40 at the wedding resort (20 ground floor, 20 first floor), other hotels
 later — in table `rooms` (drizzle/0013, hand-written, idempotent, `rooms` data_versions trigger): `label` (the couple's
 number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort), `floor` (0 = ground,
-1 = first, …), `bed_type` (`king` | `twin`), `extra_beds` (0–5, arranged with the hotel; the Rooms tab shows it as an
-"Extra bed arranged with the hotel" checkbox), `extra_bed_needed` (null = automatic, true / false = the admin's choice;
-drizzle/0021, the Rooms tab's "Extra bed needed" select: Automatic (now: needed / not needed) / Needed / Not needed),
+1 = first, …), `bed_type` (`king` | `twin`), `extra_bed_needed` (null = automatic, true / false = the admin's tick;
+drizzle/0021, the Rooms tab row's "Extra bed needed" tick box + "Automatic again"; `extra_beds` was dropped in 0022),
 `max_adults` (adults the beds sleep, default 2, drizzle/0019; `max_kids` was dropped in 0021), `room_number` (the **hotel's** number, null
 until the hotel assigns it) and `notes`. Written only by `setRooms()` in `src/server/rooms.ts` (`POST
 /api/admin/rooms`, admin → Rooms tab): each room in `rooms` is created or **replaced** by label (omitted fields empty,
-`extraBeds` 0, `extraBedNeeded` null, `maxAdults` 2); each label in `remove` is deleted (its guests become not roomed — a
+`extraBedNeeded` null, `maxAdults` 2); each label in `remove` is deleted (its guests become not roomed — a
 warning); per-room diff (`add` / `update` with `changes` / `unchanged` / `remove` / `error`), dry run, all-or-nothing.
 
 ```jsonc
 // POST /api/admin/rooms
-{ "dryRun": true, "rooms": [ { "label": "1", "floor": 0 }, { "label": "21", "floor": 1, "bedType": "twin", "extraBeds": 1 } ] }
+{ "dryRun": true, "rooms": [ { "label": "1", "floor": 0 }, { "label": "21", "floor": 1, "bedType": "twin", "extraBedNeeded": true } ] }
 ```
 
 Reads: `listRooms()` (cache policy `rooms`).
@@ -272,7 +272,7 @@ no stairs), `separateBeds` and `roomsWith` (other guests, by id). Room-list room
 (`floor`, `bedType`); the extra bed and capacity are the room's (see **Rooms (one per guest)**). Pure helpers in `src/lib/room-needs.ts`:
 
 - `unmetNeeds()`: what a room doesn't meet for the guests in it ("On the ground floor — X needs the first floor",
-  "King bed — X needs separate beds", "Extra bed needed — not arranged with the hotel yet"); unknown floor / bed type flags nothing. Putting a
+  "King bed — X needs separate beds"); unknown floor / bed type flags nothing. Putting a
   guest in a room that doesn't fit is allowed with a warning on `room`.
 - **Rooms with**: one side is enough (`sharesWith` shows the link on both guests). The Rooms tab offers a party's
   "rooms with" group in one go and flags a room that splits one ("X rooms with Y, who is not roomed yet / in room 8").

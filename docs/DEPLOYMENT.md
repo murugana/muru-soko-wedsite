@@ -178,14 +178,14 @@ Wrong or revoked tokens get `401` (and count towards the login rate limit), a to
 
 **Admin → Rooms** holds your room list (rooms 1–40 at the resort, 20 ground floor and 20 first floor; add rooms at
 other hotels there too) and who sleeps in each room. Each guest is in at most one room: pick guests under a room and
-**Put in room** (a "shares a room with" group goes in together), or set a guest's **Room** in their form, the table's
+**Put in room** (tick any number of guests — a whole party, or a "shares a room with" group), or set a guest's **Room** in their form, the table's
 Room column, or `room` in the upsert. Guests in the same room — from any party — see "Sharing with …" on their
 Accommodation page.
 
-- **Extra bed**: a room needs one automatically when a 3rd adult or any kid is in it (tick **Kid** on children). Under
-  **Edit** you can say it isn't needed (e.g. for a baby) or is needed anyway; tick **Extra bed arranged with the
-  hotel** once the hotel has set it up. Rooms that need one not yet arranged are flagged, and the Rooms header counts
-  them — handy for the hotel request. Guests see "Extra bed" once it's arranged.
+- **Extra bed**: each room has an **Extra bed needed** tick box. It ticks itself when a 3rd adult or any kid is in the
+  room (tick **Kid** on children); tick or untick it yourself any time (e.g. untick for a baby) and your choice sticks
+  (**Automatic again** undoes it). The Rooms header lists every room that needs one, the Directory shows it for each
+  guest, and guests see "Extra bed". The site only records the requirement — sending it to the hotel is up to you.
 - **Capacity**: a room's beds sleep 2 adults (change "Beds for (adults)" under Edit) and the extra bed 1 more adult or
   2 kids. A fuller room is never refused; it is flagged so you can move someone.
 - **The hotel's room number** goes under Edit once the hotel tells you; guests see that number, never your 1–40.

@@ -34,7 +34,7 @@ export default async function AccommodationPage() {
     ["Room", own.roomNumber],
     ["Floor", floorLabel(ownRoom?.floor, copy)],
     ["Sharing with", sharingWith],
-    ["Extra bed", ownRoom && ownRoom.extraBeds > 0 ? "Yes" : null],
+    ["Extra bed", own.extraBed ? "Yes" : null],
     ["Check-in", formatDate(own.checkIn)],
     ["Check-out", checkOut && site.checkOutTime ? `${checkOut}, ${site.checkOutTime}` : checkOut],
   ];
@@ -80,7 +80,7 @@ export default async function AccommodationPage() {
                   );
                 }
                 const { room: r, own: isOwn } = entry;
-                const details = [partyCountsLabel(entry.adults, entry.kids, copy), r.extraBeds > 0 ? copy.extraBed : copy.noExtraBed].filter(Boolean).join(" · ");
+                const details = [partyCountsLabel(entry.adults, entry.kids, copy), entry.extraBed ? copy.extraBed : copy.noExtraBed].filter(Boolean).join(" · ");
                 const floor = floorLabel(r.floor, copy);
                 return (
                   <li

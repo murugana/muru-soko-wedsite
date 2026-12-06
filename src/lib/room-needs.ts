@@ -68,8 +68,6 @@ export const BED_ADULTS = 2;
 export interface BedRoom {
   /** Adults the beds sleep (default 2). */
   maxAdults?: number | null;
-  /** Extra beds the hotel has set up. */
-  extraBeds?: number | null;
   /** The admin's choice: null / undefined = automatic. */
   extraBedNeeded?: boolean | null;
 }
@@ -92,8 +90,8 @@ export function headCount(guests: readonly { kid?: boolean }[]): { adults: numbe
 
 /**
  * Needs a room-list room doesn't meet, one line each ("On floor 2 — Sahana Naresh needs the first floor", "King bed —
- * Sahana Naresh needs separate beds", "Extra bed needed — not arranged with the hotel yet"). Unknown floor / bed
- * type → nothing flagged.
+ * Sahana Naresh needs separate beds"). Unknown floor / bed type → nothing flagged. (The extra bed is not a need here:
+ * it's the room's own "Extra bed needed" bit — see extraBedNeeded.)
  */
 export function unmetNeeds(guests: readonly NeedsGuest[], room: ({ floor?: number | null; bedType?: BedType | null } & BedRoom) | null | undefined): string[] {
   if (!room) return [];
@@ -109,8 +107,6 @@ export function unmetNeeds(guests: readonly NeedsGuest[], room: ({ floor?: numbe
   }
   const twin = guests.filter((g) => g.separateBeds).map(fullName);
   if (twin.length && room.bedType === "king") out.push(`King bed — ${twin.join(", ")} ${twin.length === 1 ? "needs" : "need"} separate beds`);
-  const { adults, kids } = headCount(guests);
-  if (guests.length && extraBedNeeded(adults, kids, room) && (room.extraBeds ?? 0) < 1) out.push("Extra bed needed — not arranged with the hotel yet");
   return out;
 }
 

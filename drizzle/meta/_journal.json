@@ -155,6 +155,13 @@
       "when": 1797300000000,
       "tag": "0021_room_extra_bed",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0022_drop_extra_beds",
+      "breakpoints": true
     }
   ]
 }

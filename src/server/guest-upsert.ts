@@ -33,7 +33,7 @@
  *   warnings — never errors.
  * - `roomsWith` entries must each be exactly one guest (the trigger guests_rooms_with_check refuses unknown ids).
  */
-import { extraBedNeeded, findGuestByName, fullName, headCount, overCapacity, unmetNeeds } from "@/lib/room-needs";
+import { findGuestByName, fullName, headCount, overCapacity, unmetNeeds } from "@/lib/room-needs";
 import { findRoom } from "@/lib/rooms";
 import { eq, inArray } from "drizzle-orm";
 import type { ZodError } from "zod";
@@ -582,11 +582,10 @@ function wholeRequestChecks(plans: Plan[], allGuests: readonly GuestRow[], roomL
       const { adults, kids } = headCount(all.filter((f) => f.roomLabel === room.label));
       const over = overCapacity(adults, kids, room);
       if (over) lines.push(`Room ${room.label} is over capacity: ${over}`);
-      if (extraBedNeeded(adults, kids, room) && room.extraBeds < 1) lines.push(`Room ${room.label} needs an extra bed — not arranged with the hotel yet`);
     }
-    // The guest's own needs (floor, separate beds); the room's extra bed is checked above.
+    // The guest's own needs (floor, separate beds).
     if (touches(p, "roomLabel", "floorNeed", "separateBeds"))
-      lines.push(...unmetNeeds([{ ...me, id: me.id ?? "", floorNeed: me.floorNeed === "ground" || me.floorNeed === "first" ? me.floorNeed : null }], { ...room, extraBedNeeded: false }));
+      lines.push(...unmetNeeds([{ ...me, id: me.id ?? "", floorNeed: me.floorNeed === "ground" || me.floorNeed === "first" ? me.floorNeed : null }], room));
     if (lines.length) p.result.warnings = { ...p.result.warnings, room: lines.join("; ") };
   }
 

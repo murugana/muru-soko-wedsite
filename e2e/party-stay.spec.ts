@@ -10,7 +10,7 @@ test.describe("party stay", () => {
     const id = uid();
     const party = `Ram's family ${id}`;
     const [a, b] = [`A${id}`, `B${id}`];
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label: a, extraBeds: 1, roomNumber: `214-${id}` }, { label: b, floor: 0, roomNumber: `101-${id}` }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label: a, extraBedNeeded: true, roomNumber: `214-${id}` }, { label: b, floor: 0, roomNumber: `101-${id}` }] } })).status()).toBe(200);
     const common = { partyName: party, partyAdults: 4, partyKids: 2 };
     const ram = await makeGuest({ ...common, firstName: "Ram", room: a });
     const name = (first: string, suffix: string) => ({ firstName: first, lastName: `${ram.lastName}${suffix}` });

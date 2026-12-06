@@ -67,7 +67,7 @@ describe("rooms and needs", () => {
     expect(sharesWith(sahana, [sahana, madhuri])).toEqual(["2"]);
   });
 
-  it("unmetNeeds flags floor, bed type and an extra bed the room needs but hasn't got; unknown capability flags nothing", () => {
+  it("unmetNeeds flags floor and bed type (never the extra bed — that's the room's own bit); unknown capability flags nothing", () => {
     expect(unmetNeeds([sahana], { floor: 1, bedType: "twin" })).toEqual([]);
     expect(unmetNeeds([sahana], { floor: 0, bedType: "king" })).toEqual([
       "On the ground floor — Sahana Naresh needs the first floor",
@@ -77,13 +77,7 @@ describe("rooms and needs", () => {
       "On floor 2 — A B, C D need the ground floor",
     ]);
     const kid = g("7", "Tara", "S", "S", { kid: true });
-    const NEED = "Extra bed needed — not arranged with the hotel yet";
-    expect(unmetNeeds([parent, kid], { extraBeds: 0 })).toEqual([NEED]);
-    expect(unmetNeeds([parent, kid], { extraBeds: 1 })).toEqual([]);
-    expect(unmetNeeds([parent, kid], { extraBeds: 0, extraBedNeeded: false })).toEqual([]);
-    expect(unmetNeeds([parent, madhuri], { extraBeds: 0 })).toEqual([]);
-    expect(unmetNeeds([parent, madhuri], { extraBeds: 0, extraBedNeeded: true })).toEqual([NEED]);
-    expect(unmetNeeds([], { extraBeds: 0, extraBedNeeded: true })).toEqual([]);
+    expect(unmetNeeds([parent, kid], { extraBedNeeded: true })).toEqual([]);
     expect(unmetNeeds([sahana], { floor: null, bedType: null })).toEqual([]);
     expect(unmetNeeds([sahana], null)).toEqual([]);
   });

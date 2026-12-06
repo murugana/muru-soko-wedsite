@@ -4,7 +4,7 @@ test.describe("party, accommodation and arrival details", () => {
   test("the accommodation card shows party, people, room, extra bed and check-out date + time", async ({ page, admin, makeGuest }) => {
     const party = `The Sharma family ${uid()}`;
     const label = `A${uid()}`.slice(0, 20);
-    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, extraBeds: 1, roomNumber: "305" }] } })).status()).toBe(200);
+    expect((await admin.post("/api/admin/rooms", { data: { rooms: [{ label, extraBedNeeded: true, roomNumber: "305" }] } })).status()).toBe(200);
     const g = await makeGuest({ partyName: party, partyAdults: 2, room: label, checkIn: "2026-12-08", checkOut: "2026-12-11" });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");
@@ -19,7 +19,7 @@ test.describe("party, accommodation and arrival details", () => {
     await expect(page.getByText(/Muru & Soko wedding/)).toHaveCount(0);
   });
 
-  test("no extra bed row unless one is arranged", async ({ page, makeGuest }) => {
+  test("no extra bed row unless the room needs one", async ({ page, makeGuest }) => {
     const g = await makeGuest({ partyAdults: 1 });
     await loginViaApi(page, g.lastName, g.last4);
     await page.goto("/accommodation");

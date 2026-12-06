@@ -1,7 +1,7 @@
 /**
  * Room list (POST/GET /api/admin/rooms) and putting guests in its rooms (guest upsert, `room`): auth, dry run,
  * add / update / unchanged / remove, all-or-nothing validation, labels matched ignoring case and spaces, room needs,
- * the room's extra bed (automatic for a 3rd adult or any kid, the admin can override; flagged until arranged) and
+ * the room's "Extra bed needed" bit (automatic for a 3rd adult or any kid, the admin can tick / untick it) and
  * capacity (beds + extra bed; a warning, never refused).
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ describe("room list", () => {
     expect(list.map((r) => r.label)).toEqual(Array.from({ length: 40 }, (_, i) => String(i + 1)));
     expect(list.filter((r) => r.floor === 0)).toHaveLength(20);
     expect(list.filter((r) => r.floor === 1)).toHaveLength(20);
-    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
+    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
 
     const again = (await (await rooms({ rooms: forty() })).json()) as RoomsResponse;
     expect(again.summary.unchanged).toBe(40);
@@ -76,21 +76,22 @@ describe("room list", () => {
 
   it("updates by label (ignoring case / spaces) with a field diff; bad rooms → 400, nothing saved", async () => {
     await rooms({ rooms: forty() });
-    const up = (await (await rooms({ rooms: [{ label: " 7 ", floor: 0, bedType: "king", extraBeds: 1, roomNumber: "114" }] })).json()) as RoomsResponse;
-    expect(up.results[0]).toMatchObject({ label: "7", action: "update", changes: { bedType: { from: null, to: "king" }, extraBeds: { from: 0, to: 1 }, roomNumber: { from: null, to: "114" } } });
+    const up = (await (await rooms({ rooms: [{ label: " 7 ", floor: 0, bedType: "king", extraBedNeeded: true, roomNumber: "114" }] })).json()) as RoomsResponse;
+    expect(up.results[0]).toMatchObject({ label: "7", action: "update", changes: { bedType: { from: null, to: "king" }, extraBedNeeded: { from: null, to: true }, roomNumber: { from: null, to: "114" } } });
 
-    const bad = await rooms({ rooms: [{ label: "8", bedType: "queen" }, { label: "9", floor: -1 }, { label: "10", colour: "blue" }, { label: "41" }, { label: "41" }] });
+    const bad = await rooms({ rooms: [{ label: "8", bedType: "queen" }, { label: "9", floor: -1 }, { label: "10", extraBeds: 1 }, { label: "41" }, { label: "41" }] });
     expect(bad.status).toBe(400);
     const data = (await bad.json()) as RoomsResponse;
     expect(data.summary.errors).toBe(4);
-    expect(data.results[2].errors).toEqual({ colour: 'Unknown field "colour"' });
+    // "Arranged with the hotel" (extraBeds) is gone: the site doesn't track the hotel.
+    expect(data.results[2].errors).toEqual({ extraBeds: 'Unknown field "extraBeds"' });
     expect(data.results[4].errors?.label).toMatch(/already in this request/);
     expect((await listRooms()).find((r) => r.label === "41")).toBeUndefined();
     expect((await rooms({})).status).toBe(400);
   });
 
   it("puts guests in rooms via the upsert (`room`, label ignoring case/spaces); unknown room is an error; GET shows each room's guests", async () => {
-    await rooms({ rooms: [...forty().slice(0, 6), { label: "7", floor: 1, bedType: "king", extraBeds: 0, roomNumber: "114" }] });
+    await rooms({ rooms: [...forty().slice(0, 6), { label: "7", floor: 1, bedType: "king", roomNumber: "114" }] });
     const unknown = (await (await place([{ firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "99" }])).json()) as GuestUpsertResponse;
     expect(unknown.results[0].errors).toEqual({ room: 'There is no room "99" on the room list' });
 
@@ -139,7 +140,7 @@ describe("room list", () => {
     expect(two.apart).toEqual(["Asha Iyer rooms with Ram Jay, who is not roomed yet"]);
   });
 
-  it("extra bed: needed for a 3rd adult or any kid, flagged until arranged; the admin can say it isn't needed", async () => {
+  it("extra bed: the room's bit — automatic for a 3rd adult or any kid; the admin's tick / untick sticks", async () => {
     await rooms({ rooms: [{ label: "1" }, { label: "2" }] });
     const res = await place([
       { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "1" },
@@ -148,19 +149,14 @@ describe("room list", () => {
     ]);
     expect(res.status, await res.clone().text()).toBe(200);
     const data = (await res.json()) as GuestUpsertResponse;
-    expect(data.results[2].warnings?.room).toBe("Room 1 needs an extra bed — not arranged with the hotel yet");
+    expect(data.results[2].warnings?.room).toBeUndefined();
     let one = (await plan()).find((r) => r.label === "1")!;
-    expect(one).toMatchObject({ adults: 2, kids: 1, extraBed: { needed: true, auto: true }, unmet: ["Extra bed needed — not arranged with the hotel yet"] });
+    expect(one).toMatchObject({ adults: 2, kids: 1, extraBed: { needed: true, auto: true }, unmet: [] });
     expect(one.overCapacity).toBeUndefined();
 
-    // The hotel sets it up: no flag.
-    await rooms({ rooms: [{ label: "1", extraBeds: 1 }] });
-    one = (await plan()).find((r) => r.label === "1")!;
-    expect(one).toMatchObject({ extraBed: { needed: true, auto: true }, unmet: [] });
-
-    // A baby who doesn't need a bed: the admin says it isn't needed (kept while the room's guests change).
-    const off = (await (await rooms({ rooms: [{ label: "1", extraBeds: 0, extraBedNeeded: false }] })).json()) as RoomsResponse;
-    expect(off.results[0].changes).toMatchObject({ extraBeds: { from: 1, to: 0 }, extraBedNeeded: { from: null, to: false } });
+    // A baby who doesn't need a bed: the admin unticks it (kept while the room's guests change).
+    const off = (await (await rooms({ rooms: [{ label: "1", extraBedNeeded: false }] })).json()) as RoomsResponse;
+    expect(off.results[0].changes).toMatchObject({ extraBedNeeded: { from: null, to: false } });
     one = (await plan()).find((r) => r.label === "1")!;
     expect(one).toMatchObject({ extraBedNeeded: false, extraBed: { needed: false, auto: true }, unmet: [] });
     expect((await (await rooms({ rooms: [{ label: "1", extraBedNeeded: "no" }] })).json()).results[0].errors).toEqual({ extraBedNeeded: "extraBedNeeded must be true, false or null (automatic)" });
@@ -170,6 +166,13 @@ describe("room list", () => {
     await rooms({ rooms: [{ label: "1" }] });
     one = (await plan()).find((r) => r.label === "1")!;
     expect(one).toMatchObject({ extraBedNeeded: null, extraBed: { needed: false, auto: false }, unmet: [] });
+
+    // Ticked by the admin with 2 adults (or an empty room): needed.
+    await rooms({ rooms: [{ label: "1", extraBedNeeded: true }, { label: "2", extraBedNeeded: true }] });
+    expect((await plan()).map((r) => [r.label, r.guests.length, r.extraBed.needed])).toEqual([
+      ["1", 2, true],
+      ["2", 1, true],
+    ]);
   });
 
   it("capacity: the beds sleep 2 adults (editable) and the extra bed 1 adult or 2 kids; a fuller room is flagged, never refused", async () => {
