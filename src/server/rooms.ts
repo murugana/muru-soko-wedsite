@@ -42,8 +42,8 @@ export function toRoomRecord(r: RoomRow): Room {
     floor: r.floor,
     bedType: r.bedType ?? null,
     extraBeds: r.extraBeds,
+    extraBedNeeded: r.extraBedNeeded ?? null,
     maxAdults: r.maxAdults,
-    maxKids: r.maxKids,
     roomNumber: r.roomNumber,
     notes: r.notes,
   };
@@ -81,8 +81,8 @@ export const roomSchema = z
     floor: z.number({ message: "floor must be a number (0 = ground floor, 1 = first floor)" }).int("floor must be a whole number").min(0, "floor must be 0 or more").max(50, "floor can be at most 50").nullish(),
     bedType: z.enum(BED_TYPES, { message: `bedType must be ${BED_TYPES.map((b) => `"${b}"`).join(" or ")}` }).nullish(),
     extraBeds: z.number({ message: "extraBeds must be a number" }).int("extraBeds must be a whole number").min(0, "extraBeds must be 0 or more").max(5, "extraBeds can be at most 5").nullish(),
+    extraBedNeeded: z.boolean({ message: "extraBedNeeded must be true, false or null (automatic)" }).nullish(),
     maxAdults: z.number({ message: "maxAdults must be a number" }).int("maxAdults must be a whole number").min(1, "maxAdults must be 1 or more").max(10, "maxAdults can be at most 10").nullish(),
-    maxKids: z.number({ message: "maxKids must be a number" }).int("maxKids must be a whole number").min(0, "maxKids must be 0 or more").max(10, "maxKids can be at most 10").nullish(),
     roomNumber: text(20, "Hotel room number"),
     notes: text(500, "Notes"),
   })
@@ -120,8 +120,9 @@ function changesOf(from: Room, to: Room): Partial<Record<RoomField, { from: unkn
 
 /**
  * Create or replace each room in `rooms` (matched by label, ignoring case and spaces; omitted fields are empty,
- * extraBeds 0, maximum occupancy 2 adults + 2 kids) and delete each label in `remove` (guests in it become not roomed —
- * a warning). Lowering a room's maximum occupancy below the guests in it is an error. A label
+ * extraBeds 0, extraBedNeeded null = automatic, beds for 2 adults) and delete each label in `remove` (guests in it
+ * become not roomed — a warning). Making a room's beds smaller than the guests in it is a warning (capacity is never
+ * refused). A label
  * may appear once per request. `dryRun` plans only; otherwise all-or-nothing: any error → nothing is written.
  */
 export async function setRooms(
@@ -148,8 +149,8 @@ export async function setRooms(
         floor: p.data.floor ?? null,
         bedType: p.data.bedType ?? null,
         extraBeds: p.data.extraBeds ?? 0,
+        extraBedNeeded: p.data.extraBedNeeded ?? null,
         maxAdults: p.data.maxAdults ?? 2,
-        maxKids: p.data.maxKids ?? 2,
         roomNumber: p.data.roomNumber ?? null,
         notes: p.data.notes ?? null,
       };
@@ -190,8 +191,8 @@ export async function setRooms(
       results.push({ index, label: before.label, action: "remove", from: before, to: null, ...(warnings ? { warnings } : {}) });
     });
 
-    // Maximum occupancy can't go below the guests already in a room.
-    const changed = results.filter((r) => r.action === "update" && r.changes && ("maxAdults" in r.changes || "maxKids" in r.changes));
+    // Smaller beds than the guests already in a room: a warning.
+    const changed = results.filter((r) => r.action === "update" && r.changes && "maxAdults" in r.changes);
     if (changed.length) {
       const occupants = await tx
         .select({ label: guests.roomLabel, kid: guests.kid })
@@ -201,12 +202,7 @@ export async function setRooms(
         const inRoom = occupants.filter((o) => o.label === r.label);
         const kids = inRoom.filter((o) => o.kid).length;
         const over = overCapacity(inRoom.length - kids, kids, r.to!);
-        if (over) {
-          r.action = "error";
-          r.errors = { maxAdults: `Room ${r.label} has more guests than that: ${over}` };
-          const i = upserts.findIndex((u) => u.label === r.label);
-          if (i >= 0) upserts.splice(i, 1);
-        }
+        if (over) r.warnings = { ...r.warnings, maxAdults: `Room ${r.label} is over capacity: ${over}` };
       }
     }
     const errors = results.filter((r) => r.action === "error").length;
@@ -219,7 +215,7 @@ export async function setRooms(
           .values(r)
           .onConflictDoUpdate({
             target: rooms.label,
-            set: { hotelName: r.hotelName, floor: r.floor, bedType: r.bedType, extraBeds: r.extraBeds, maxAdults: r.maxAdults, maxKids: r.maxKids, roomNumber: r.roomNumber, notes: r.notes, updatedAt: new Date() },
+            set: { hotelName: r.hotelName, floor: r.floor, bedType: r.bedType, extraBeds: r.extraBeds, extraBedNeeded: r.extraBedNeeded, maxAdults: r.maxAdults, roomNumber: r.roomNumber, notes: r.notes, updatedAt: new Date() },
           });
       }
     }

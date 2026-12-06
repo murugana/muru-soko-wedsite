@@ -11,7 +11,7 @@ const guest = (id: string, firstName: string, a: Partial<StayGuest["accommodatio
   accommodation: { hotelName: RESORT, stayingOnProperty: true, room: null, checkIn: "2026-12-08", checkOut: "2026-12-11", ...a },
   ...over,
 });
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 const ROOMS = [room("12", { roomNumber: "112", floor: 1 }), room("7", { hotelName: "Palomar Inn", roomNumber: "305" })];
 
 const aparna = guest("a", "Aparna", { room: "12" });

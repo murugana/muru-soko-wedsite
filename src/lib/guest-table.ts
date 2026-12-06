@@ -132,7 +132,6 @@ export function guestToRow(g: GuestRecord, timeZone: string, nameOf: (id: string
     kid: yesNo(!!g.kid),
     floorNeed: g.floorNeed ?? "",
     separateBeds: yesNo(!!g.separateBeds),
-    needsExtraBed: yesNo(!!g.needsExtraBed),
     roomsWith: (g.roomsWith ?? []).map((id) => nameOf(id) ?? id).join(", "),
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };

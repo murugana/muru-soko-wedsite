@@ -3,7 +3,7 @@ import { findRoom, floorLabel, resortHotelName, roomCounts, roomPlan, searchRoom
 import type { Room, RoomWithGuests } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 const guest = (id: string, firstName: string, lastName: string, partyName: string | null, roomLabel: string | null, over: Partial<PlanGuest> = {}): PlanGuest => ({
   id,
   firstName,
@@ -34,7 +34,7 @@ describe("findRoom", () => {
 });
 
 describe("roomPlan", () => {
-  const ram = guest("1", "Ram", "S", "Ram's family", "1", { needsExtraBed: true });
+  const ram = guest("1", "Ram", "S", "Ram's family", "1");
   const divya = guest("2", "Divya", "S", "Ram's family", "1");
   const kid = guest("3", "Tara", "S", "Ram's family", "1", { kid: true });
   const sahana = guest("4", "Sahana", "Naresh", "Naresh", "2", { roomsWith: ["5"], floorNeed: "first" });
@@ -44,18 +44,23 @@ describe("roomPlan", () => {
   it("puts each guest in their room with head counts, needs, unmet needs and split rooms-with", () => {
     const plan = roomPlan([room("1"), room("2", { floor: 0 }), room("3")], all);
     expect(plan.map((r) => r.guests.map((g) => g.name))).toEqual([["Divya S", "Ram S", "Tara S"], ["Sahana Naresh"], []]);
-    expect(plan[0]).toMatchObject({ adults: 2, kids: 1, unmet: ["No extra bed — Ram S needs one"] });
+    expect(plan[0]).toMatchObject({ adults: 2, kids: 1, extraBed: { needed: true, auto: true }, unmet: ["Extra bed needed — not arranged with the hotel yet"] });
+    expect(plan[2].extraBed).toEqual({ needed: false, auto: false });
     expect(plan[0].overCapacity).toBeUndefined();
     expect(plan[1].unmet).toEqual(["On the ground floor — Sahana Naresh needs the first floor"]);
     expect(plan[1].apart).toEqual(["Sahana Naresh rooms with Madhuri Popuri, who is not roomed yet"]);
     expect(plan[1].guests[0].needs).toBe("first floor (one flight up); rooms with Madhuri Popuri");
-    expect(roomCounts(plan)).toEqual({ total: 3, ground: 1, first: 0, otherFloor: 2, assigned: 2 });
+    expect(roomCounts(plan)).toEqual({ total: 3, ground: 1, first: 0, otherFloor: 2, assigned: 2, extraBedsNeeded: 1, extraBedsToArrange: 1 });
   });
 
-  it("the extra-bed flag clears once the room has an extra bed; too many people are flagged", () => {
-    const plan = roomPlan([room("1", { extraBeds: 1, maxAdults: 1, maxKids: 1 })], all);
-    expect(plan[0].unmet).toEqual([]);
-    expect(plan[0].overCapacity).toBe("2 adults, 1 kid — room holds 1 adult + 1 kid");
+  it("the extra-bed flag clears once the hotel has set it up, or when the admin says it isn't needed; too many people are flagged", () => {
+    const arranged = roomPlan([room("1", { extraBeds: 1, maxAdults: 1 })], all);
+    expect(arranged[0].unmet).toEqual([]);
+    expect(roomCounts(arranged)).toMatchObject({ extraBedsNeeded: 1, extraBedsToArrange: 0 });
+    expect(arranged[0].overCapacity).toBe("2 adults, 1 kid — room sleeps 1 adult + an extra bed (1 adult or 2 kids)");
+    const waived = roomPlan([room("1", { extraBedNeeded: false })], all);
+    expect(waived[0]).toMatchObject({ unmet: [], extraBed: { needed: false, auto: true } });
+    expect(roomCounts(waived)).toMatchObject({ extraBedsNeeded: 0, extraBedsToArrange: 0 });
   });
 
   it("unroomedParties: guests with a stay but no room, by party, with rooms-with groups", () => {
@@ -83,6 +88,7 @@ describe("searchRooms", () => {
     kids: 0,
     unmet: [],
     apart: [],
+    extraBed: { needed: false, auto: false },
     ...extra,
   });
   const list = [

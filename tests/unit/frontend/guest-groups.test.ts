@@ -38,7 +38,7 @@ function g(id: string, first: string, last: string, over: Partial<GuestRecord> =
 const guests: GuestRecord[] = [
   // Answers are per person: Ravi entered the Rams' flight for Sita too, Lata said the Iyers make their own way.
   g("a", "Ravi", "Ram", { partyName: "The Rams", partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", pushSubscriptions: 2 }),
-  g("b", "Sita", "Ram", { partyName: "the  rams", partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", needsExtraBed: true }),
+  g("b", "Sita", "Ram", { partyName: "the  rams", partyAdults: 3, partyKids: 0, arrival: flight, arrivalBy: "a", separateBeds: true }),
   g("c", "Lata", "Iyer", { partyName: "The Iyers", partyAdults: 2, partyKids: 0, arrivalSelfArranged: true, arrivalBy: "c" }),
   g("d", "Mani", "Iyer", { partyName: "The Iyers", partyAdults: 2, partyKids: 0, arrivalSelfArranged: true, arrivalBy: "c", pushSubscriptions: 1 }),
   g("e", "Zed", "Zee", { partyName: "The Zees" }),

@@ -156,7 +156,7 @@ describe("ArrivalBanner", () => {
 });
 
 describe("admin guests: party fields", () => {
-  it("GuestForm posts party name, adults and extra bed", async () => {
+  it("GuestForm posts party name, adults and separate beds", async () => {
     fetchMock.mockResolvedValue(
       json({ dryRun: false, results: [{ index: 0, action: "create", guestId: "g1", login: null }], summary: { created: 1, updated: 0, unchanged: 0, errors: 0 } }),
     );
@@ -168,13 +168,13 @@ describe("admin guests: party fields", () => {
     await user.type(screen.getByLabelText(/^Phone/), "+91 98400 12345");
     await user.type(screen.getByLabelText(/^Party name/), "The Raman family");
     await user.type(screen.getByLabelText("Adults in the party"), "3");
-    await user.click(screen.getByLabelText("Extra bed in their room"));
+    await user.click(screen.getByLabelText("Separate beds"));
     await user.click(screen.getByRole("button", { name: "Add guest" }));
     await screen.findByRole("status");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).guests[0]).toMatchObject({
       partyName: "The Raman family",
       partyAdults: 3,
-      needsExtraBed: true,
+      separateBeds: true,
     });
   });
 
@@ -210,7 +210,7 @@ describe("admin guests: party fields", () => {
         partySize: 2,
         partyAdults: 2,
         partyKids: 0,
-        needsExtraBed: true,
+        separateBeds: true,
         arrival: { flightNumber: "QR 528", arrivalAt: "2026-12-07T20:10:00.000Z", updatedAt: "2026-12-01T00:00:00Z" },
         arrivalBy: "a",
         arrivalSelfArranged: false,
@@ -233,7 +233,7 @@ describe("admin guests: party fields", () => {
     render(<GuestList guests={guests} timeZone={TZ} />);
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]).getByText(/^Party: The Rams · 2/)).toBeInTheDocument();
-    expect(within(rows[0]).getByTestId("guest-room-needs")).toHaveTextContent("extra bed");
+    expect(within(rows[0]).getByTestId("guest-room-needs")).toHaveTextContent("separate beds");
     expect(within(rows[0]).getByTestId("guest-arrival")).toHaveTextContent("Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST");
     expect(within(rows[1]).getByTestId("guest-arrival")).toHaveTextContent("Arrival: QR 528 · Tue, Dec 8, 1:40 AM IST (entered by Ravi Ram)");
     expect(within(rows[1]).getByTestId("guest-arrival")).toHaveAttribute("data-filled", "true");

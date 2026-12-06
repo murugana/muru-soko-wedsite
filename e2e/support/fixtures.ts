@@ -62,7 +62,6 @@ export interface GuestSpec {
   /** The party's adults / kids — only sent when given (they are the same for the whole party). */
   partyAdults?: number;
   partyKids?: number;
-  needsExtraBed?: boolean;
   /** A child (only sent when given). */
   kid?: boolean;
   /** Arrival parameters — only sent when given (so re-sending a spec leaves the guest's own answer alone). */
@@ -92,7 +91,6 @@ export function toUpsertGuests(rows: GuestSpec[]): Record<string, unknown>[] {
     checkOut: g.checkOut ?? "2026-12-11",
     notes: g.notes ?? null,
     partyName: g.partyName ?? null,
-    needsExtraBed: g.needsExtraBed ?? false,
     ...(g.partyAdults !== undefined ? { partyAdults: g.partyAdults } : {}),
     ...(g.partyKids !== undefined ? { partyKids: g.partyKids } : {}),
     ...(g.arrivalFlight !== undefined ? { arrivalFlight: g.arrivalFlight } : {}),

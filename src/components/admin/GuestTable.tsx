@@ -36,7 +36,6 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   kid: { label: "Kid", help: "Tick for a child", kind: "check", width: 4.5 },
   floorNeed: { label: "Floor needed", help: "first / ground; empty = any", kind: "text", width: 7 },
   separateBeds: { label: "Separate beds", help: "Tick if needed", kind: "check", width: 6.5 },
-  needsExtraBed: { label: "Needs extra bed", help: "Tick if needed", kind: "check", width: 6 },
   roomsWith: { label: "Rooms with", help: "Pick other guests (shares a room with them)", kind: "guests", width: 14 },
 };
 

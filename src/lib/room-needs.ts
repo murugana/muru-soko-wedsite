@@ -1,8 +1,9 @@
 /**
  * Room needs (pure; admin only). Guests have needs — a floor (ground: no stairs, or first: one flight up), separate
- * beds, an extra bed, and the other guests they share a room with ("rooms with") — and room-list rooms have the
- * matching capabilities (floor, bed type, extra bed, maximum occupancy). The admin room views (src/lib/rooms.ts) show each room's
- * guests' needs and flag a room that doesn't fit them.
+ * beds, and the other guests they share a room with ("rooms with") — and room-list rooms have the matching
+ * capabilities (floor, bed type). The extra bed is the room's: needed for a 3rd adult or any kid (the admin can say
+ * otherwise), flagged until the hotel has set it up. The admin room views (src/lib/rooms.ts) show each room's guests'
+ * needs and flag a room that doesn't fit them.
  */
 import type { BedType, FloorNeed, GuestRoomNeeds } from "./types";
 
@@ -39,7 +40,7 @@ export function sharesWith(g: { id: string } & GuestRoomNeeds, guests: readonly 
 
 /** "first floor (one flight up), separate beds; rooms with Madhuri Popuri, Anu Rao" — "" when the guest needs nothing. */
 export function guestNeedsText(g: GuestRoomNeeds, nameOf: NameOf = () => undefined): string {
-  const needs = [g.floorNeed === "ground" ? "ground floor (no stairs)" : g.floorNeed === "first" ? "first floor (one flight up)" : null, g.separateBeds ? "separate beds" : null, g.needsExtraBed ? "extra bed" : null].filter(Boolean);
+  const needs = [g.floorNeed === "ground" ? "ground floor (no stairs)" : g.floorNeed === "first" ? "first floor (one flight up)" : null, g.separateBeds ? "separate beds" : null].filter(Boolean);
   const withNames = roomsWithNames(g, nameOf);
   return [needs.join(", "), withNames.length ? `rooms with ${withNames.join(", ")}` : null].filter(Boolean).join("; ");
 }
@@ -60,11 +61,41 @@ export function needsLines(guests: readonly NeedsGuest[], nameOf: NameOf = nameL
   });
 }
 
+/** Adults a room's beds sleep when not known (rooms.max_adults defaults to 2). */
+export const BED_ADULTS = 2;
+
+/** A room as the extra-bed and capacity rules need it. */
+export interface BedRoom {
+  /** Adults the beds sleep (default 2). */
+  maxAdults?: number | null;
+  /** Extra beds the hotel has set up. */
+  extraBeds?: number | null;
+  /** The admin's choice: null / undefined = automatic. */
+  extraBedNeeded?: boolean | null;
+}
+
+/** Automatic rule: a room needs an extra bed when it has more adults than its beds sleep, or any kid. */
+export function extraBedAuto(adults: number, kids: number, room: BedRoom | null | undefined): boolean {
+  return adults > (room?.maxAdults ?? BED_ADULTS) || kids > 0;
+}
+
+/** Whether the room needs an extra bed: the admin's choice when set, else the automatic rule. */
+export function extraBedNeeded(adults: number, kids: number, room: BedRoom | null | undefined): boolean {
+  return room?.extraBedNeeded ?? extraBedAuto(adults, kids, room);
+}
+
+/** Adults and kids among a room's guests. */
+export function headCount(guests: readonly { kid?: boolean }[]): { adults: number; kids: number } {
+  const kids = guests.filter((g) => g.kid).length;
+  return { adults: guests.length - kids, kids };
+}
+
 /**
  * Needs a room-list room doesn't meet, one line each ("On floor 2 — Sahana Naresh needs the first floor", "King bed —
- * Sahana Naresh needs separate beds", "No extra bed — Ram S needs one"). Unknown floor / bed type → nothing flagged.
+ * Sahana Naresh needs separate beds", "Extra bed needed — not arranged with the hotel yet"). Unknown floor / bed
+ * type → nothing flagged.
  */
-export function unmetNeeds(guests: readonly NeedsGuest[], room: { floor?: number | null; bedType?: BedType | null; extraBeds?: number | null } | null | undefined): string[] {
+export function unmetNeeds(guests: readonly NeedsGuest[], room: ({ floor?: number | null; bedType?: BedType | null } & BedRoom) | null | undefined): string[] {
   if (!room) return [];
   const out: string[] = [];
   const at = room.floor === 0 ? "On the ground floor" : room.floor === 1 ? "On the first floor" : `On floor ${room.floor}`;
@@ -78,8 +109,8 @@ export function unmetNeeds(guests: readonly NeedsGuest[], room: { floor?: number
   }
   const twin = guests.filter((g) => g.separateBeds).map(fullName);
   if (twin.length && room.bedType === "king") out.push(`King bed — ${twin.join(", ")} ${twin.length === 1 ? "needs" : "need"} separate beds`);
-  const extra = guests.filter((g) => g.needsExtraBed).map(fullName);
-  if (extra.length && room.extraBeds != null && room.extraBeds < 1) out.push(`No extra bed — ${extra.join(", ")} ${extra.length === 1 ? "needs" : "need"} one`);
+  const { adults, kids } = headCount(guests);
+  if (guests.length && extraBedNeeded(adults, kids, room) && (room.extraBeds ?? 0) < 1) out.push("Extra bed needed — not arranged with the hotel yet");
   return out;
 }
 
@@ -108,13 +139,17 @@ export function roomsWithGroups(guests: readonly ({ id: string } & GuestRoomNeed
   return out;
 }
 
-/** Room occupancy: at most `maxAdults` adults and `maxAdults + maxKids` people (a kid can take an adult's place). */
-export function overCapacity(adults: number, kids: number, room: { maxAdults?: number | null; maxKids?: number | null } | null | undefined): string | null {
-  if (!room || room.maxAdults == null) return null;
-  const maxKids = room.maxKids ?? 0;
-  if (adults <= room.maxAdults && adults + kids <= room.maxAdults + maxKids) return null;
+/**
+ * Room occupancy: the beds sleep `maxAdults` adults (default 2) and the extra bed 1 more adult or 2 kids; a kid can also
+ * take a free place in the beds. A fuller room is only flagged (never refused): "3 adults, 1 kid — room sleeps 2 adults
+ * + an extra bed (1 adult or 2 kids)".
+ */
+export function overCapacity(adults: number, kids: number, room: Pick<BedRoom, "maxAdults"> | null | undefined): string | null {
+  if (!room) return null;
+  const beds = room.maxAdults ?? BED_ADULTS;
+  const fits = adults <= beds ? kids <= beds - adults + 2 : adults === beds + 1 && kids === 0;
+  if (fits) return null;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const has = [n(adults, "adult", "adults"), kids ? n(kids, "kid", "kids") : null].filter(Boolean).join(", ");
-  const holds = `${n(room.maxAdults, "adult", "adults")}${maxKids ? ` + ${n(maxKids, "kid", "kids")}` : ""}`;
-  return `${has} — room holds ${holds}`;
+  return `${has} — room sleeps ${n(beds, "adult", "adults")} + an extra bed (1 adult or 2 kids)`;
 }

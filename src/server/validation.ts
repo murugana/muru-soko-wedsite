@@ -429,7 +429,6 @@ export const guestUpsertItemSchema = z
       .transform((v) => v as FloorNeed | null)
       .optional(),
     separateBeds: clearableBool("separateBeds"),
-    needsExtraBed: clearableBool("needsExtraBed"),
     roomsWith: z
       .union([z.string().max(2000, "roomsWith is too long"), z.array(z.string().max(200, "roomsWith: a name is too long")).max(20, "roomsWith: at most 20 guests")], {
         message: "roomsWith must be a list of guests (ids or full names), or null",

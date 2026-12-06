@@ -27,7 +27,7 @@ function guest(firstName: string, lastName: string, over: Partial<GuestRecord> =
     ...over,
   };
 }
-const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null, ...over });
+const room = (label: string, over: Partial<Room> = {}): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null, ...over });
 
 function directory(guests: GuestRecord[], rooms: Room[]) {
   return buildDirectory({ guests, rooms, resortNames: RESORT, resortLabel: "Fortune Beach Resort", timeZone: "Asia/Kolkata" });

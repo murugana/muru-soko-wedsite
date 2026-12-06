@@ -294,10 +294,6 @@ export function GuestForm({
           <input type="checkbox" name="separateBeds" checked={v.separateBeds} onChange={(e) => set("separateBeds", e.target.checked)} />
           Separate beds
         </label>
-        <label className="check">
-          <input type="checkbox" name="needsExtraBed" checked={v.needsExtraBed} onChange={(e) => set("needsExtraBed", e.target.checked)} />
-          Extra bed in their room
-        </label>
       </fieldset>
       <ArrivalFields
         value={arr}

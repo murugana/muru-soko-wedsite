@@ -118,17 +118,17 @@ describe("guest upsert procedure", () => {
   });
 
   it("partial update changes only the fields present; null clears", async () => {
-    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", needsExtraBed: true, partyAdults: 3, notes: null, invitations: null }] });
+    const { body } = await call({ guests: [{ lastName: "Raman", phone: "12345", separateBeds: true, partyAdults: 3, notes: null, invitations: null }] });
     expect(body.results[0].action).toBe("update");
     expect(body.results[0].changes).toEqual({
       invitations: { from: ["mehendi"], to: [] },
       notes: { from: "Late checkout", to: null },
-      needsExtraBed: { from: false, to: true },
+      separateBeds: { from: false, to: true },
       partyAdults: { from: null, to: 3 },
       partyKids: { from: null, to: 0 },
     });
     const g = (await all()).find((x) => x.lastName === "Raman")!;
-    expect(g).toMatchObject({ firstName: "Asha", invitations: [], partyAdults: 3, partySize: 3, needsExtraBed: true, accommodation: { hotelName: "Brand New Lodge, ECR", notes: null } });
+    expect(g).toMatchObject({ firstName: "Asha", invitations: [], partyAdults: 3, partySize: 3, separateBeds: true, accommodation: { hotelName: "Brand New Lodge, ECR", notes: null } });
   });
 
   it("rows colliding on one login key → error on the later row; any error saves nothing (400)", async () => {
@@ -214,7 +214,6 @@ describe("guest upsert procedure", () => {
     expect(visitor).toMatchObject({
       invitations: ["mehendi", "marriage"],
       partySize: 3,
-      needsExtraBed: true,
       accommodation: { hotelName: "Placeholder Nearby Hotel", stayingOnProperty: false, notes: "Shuttle pickups from your hotel lobby, 9 AM" },
     });
     expect((await all()).find((x) => x.lastName === "Admin")!.role).toBe("admin");

@@ -28,12 +28,12 @@
  * - Party counts (partyAdults, partyKids) follow resolvePartyCounts (src/lib/party-counts.ts). They are a party fact:
  *   the database (trigger guests_party_sync, drizzle/0020) gives every member the same counts. The plan reports those
  *   members (and the `arrivalAlsoFor` ones) as `alsoUpdates`; two rows giving one party different counts is an error.
- * - `room` is a room-list room (label, any case). Prechecked against the room's maximum occupancy with everyone in it
- *   after the whole request (the deferred trigger guests_room_capacity enforces it again at commit); a need the room
- *   doesn't meet (floor, separate beds) is a warning.
+ * - `room` is a room-list room (label, any case). With everyone in it after the whole request, a room fuller than it
+ *   sleeps, an extra bed it needs but the hotel hasn't set up, and a need it doesn't meet (floor, separate beds) are
+ *   warnings — never errors.
  * - `roomsWith` entries must each be exactly one guest (the trigger guests_rooms_with_check refuses unknown ids).
  */
-import { findGuestByName, fullName, overCapacity, unmetNeeds } from "@/lib/room-needs";
+import { extraBedNeeded, findGuestByName, fullName, headCount, overCapacity, unmetNeeds } from "@/lib/room-needs";
 import { findRoom } from "@/lib/rooms";
 import { eq, inArray } from "drizzle-orm";
 import type { ZodError } from "zod";
@@ -91,7 +91,6 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   kid: "kid",
   floorNeed: "floorNeed",
   separateBeds: "separateBeds",
-  needsExtraBed: "needsExtraBed",
   roomsWith: "roomsWith",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
@@ -101,7 +100,6 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   arrivalSelfArranged: false,
   kid: false,
   separateBeds: false,
-  needsExtraBed: false,
   roomsWith: [],
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
@@ -192,7 +190,7 @@ export async function upsertGuests(input: readonly unknown[], opts: UpsertOption
   } catch (err) {
     // A concurrent write took the same login key between planning and writing.
     if (isUniqueViolation(err)) throw new HttpError(409, "Another guest has the same last name and phone ending — try again");
-    // A database guard (drizzle/0020): room capacity or "rooms with" naming a guest that no longer exists.
+    // A database guard (drizzle/0020): "rooms with" naming a guest that no longer exists.
     const guard = guardMessage(err);
     if (guard) throw new HttpError(409, guard);
     throw err;
@@ -501,7 +499,7 @@ type RoomRow = typeof rooms.$inferSelect;
 /** A guest as they will be after the request. */
 type Final = Pick<
   GuestRow,
-  "firstName" | "lastName" | "partyName" | "roomLabel" | "kid" | "floorNeed" | "separateBeds" | "needsExtraBed" | "partyAdults" | "partyKids" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged"
+  "firstName" | "lastName" | "partyName" | "roomLabel" | "kid" | "floorNeed" | "separateBeds" | "partyAdults" | "partyKids" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged"
 > & {
   id: string | null;
   plan?: Plan;
@@ -529,7 +527,6 @@ function wholeRequestChecks(plans: Plan[], allGuests: readonly GuestRow[], roomL
       kid: false,
       floorNeed: null,
       separateBeds: false,
-      needsExtraBed: false,
       partyAdults: null,
       partyKids: null,
       arrivalFlight: null,
@@ -574,22 +571,23 @@ function wholeRequestChecks(plans: Plan[], allGuests: readonly GuestRow[], roomL
       failPlan(p, { partyAdults: `Row ${earlier.result.index + 1} gives this party different adults / kids (they are the same for the whole party)` });
   }
 
-  // Room capacity, with everyone in each room after the request.
+  // Room capacity and needs, with everyone in each room after the request: warnings, never errors.
   const byLabel = new Map(roomList.map((r) => [r.label, r]));
-  for (const [label, room] of byLabel) {
-    const inRoom = all.filter((f) => f.roomLabel === label);
-    const kids = inRoom.filter((f) => f.kid).length;
-    const over = overCapacity(inRoom.length - kids, kids, room);
-    if (!over) continue;
-    for (const f of inRoom) if (f.plan && f.plan.result.action !== "error" && touches(f.plan, "roomLabel", "kid")) failPlan(f.plan, { room: `Room ${label} is full: ${over}` });
-  }
-  // Needs the room doesn't meet: a warning, not an error.
   for (const p of ok()) {
     const me = finals.get(p.existing?.id ?? `@row:${p.result.index}`)!;
     const room = me.roomLabel ? byLabel.get(me.roomLabel) : undefined;
-    if (!room || !touches(p, "roomLabel", "floorNeed", "separateBeds", "needsExtraBed")) continue;
-    const unmet = unmetNeeds([{ ...me, id: me.id ?? "", floorNeed: me.floorNeed === "ground" || me.floorNeed === "first" ? me.floorNeed : null }], room);
-    if (unmet.length) p.result.warnings = { ...p.result.warnings, room: unmet.join("; ") };
+    if (!room) continue;
+    const lines: string[] = [];
+    if (touches(p, "roomLabel", "kid")) {
+      const { adults, kids } = headCount(all.filter((f) => f.roomLabel === room.label));
+      const over = overCapacity(adults, kids, room);
+      if (over) lines.push(`Room ${room.label} is over capacity: ${over}`);
+      if (extraBedNeeded(adults, kids, room) && room.extraBeds < 1) lines.push(`Room ${room.label} needs an extra bed — not arranged with the hotel yet`);
+    }
+    // The guest's own needs (floor, separate beds); the room's extra bed is checked above.
+    if (touches(p, "roomLabel", "floorNeed", "separateBeds"))
+      lines.push(...unmetNeeds([{ ...me, id: me.id ?? "", floorNeed: me.floorNeed === "ground" || me.floorNeed === "first" ? me.floorNeed : null }], { ...room, extraBedNeeded: false }));
+    if (lines.length) p.result.warnings = { ...p.result.warnings, room: lines.join("; ") };
   }
 
   // `arrivalAlsoFor`: party members only, and not ones whose own row sets an arrival.

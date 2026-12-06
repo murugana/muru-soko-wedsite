@@ -113,7 +113,14 @@ test.describe("push notifications", () => {
     expect(registrationId).toBe(true);
 
     const cdp = await context.newCDPSession(page);
-    // Listen before enabling: the registration events can arrive while ServiceWorker.enable is still in flight.
+    // Listen before enabling: the registration / version events can arrive while ServiceWorker.enable is still in flight.
+    type Version = { registrationId: string; runningStatus: string; status: string };
+    const versions: Version[] = [];
+    let onVersion = () => {};
+    cdp.on("ServiceWorker.workerVersionUpdated", (e: { versions: Version[] }) => {
+      versions.push(...e.versions);
+      onVersion();
+    });
     const registered = new Promise<string>((resolve) => {
       cdp.on("ServiceWorker.workerRegistrationUpdated", (e: { registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] }) => {
         const r = e.registrations.find((x) => x.scopeURL.startsWith(baseURL!) && !x.isDeleted);
@@ -122,17 +129,35 @@ test.describe("push notifications", () => {
     });
     await cdp.send("ServiceWorker.enable");
     const regId = await registered;
+    // DevTools drops a push delivered before it reports the worker as activated and running (seen ~1 in 40 runs), so
+    // wait for that first.
+    await new Promise<void>((resolve) => {
+      onVersion = () => {
+        if (versions.some((v) => v.registrationId === regId && v.status === "activated" && v.runningStatus === "running")) resolve();
+      };
+      onVersion();
+    });
     const payload = { title: "Reminder: Muhurtham", body: "Starts in 30 min", url: "/#event-muhurtham", tag: "reminder-x" };
-    await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(baseURL!).origin, registrationId: regId, data: JSON.stringify(payload) });
+    const shown = () =>
+      page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const ns = await reg.getNotifications();
+        return ns.map((n) => ({ title: n.title, body: n.body, tag: n.tag, icon: n.icon, data: n.data }));
+      });
+    // DevTools' push delivery (not the app) occasionally drops a message even then (~1 in 200 runs, Chromium), so a
+    // delivery that shows nothing within 5 s is sent again (same tag: never two notifications). What sw.js shows is
+    // checked below exactly as before.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(baseURL!).origin, registrationId: regId, data: JSON.stringify(payload) });
+      const ok = await expect
+        .poll(async () => (await shown()).length, { timeout: 5_000 })
+        .toBeGreaterThan(0)
+        .then(() => true, () => false);
+      if (ok) break;
+    }
 
     await expect
-      .poll(async () =>
-        page.evaluate(async () => {
-          const reg = await navigator.serviceWorker.ready;
-          const ns = await reg.getNotifications();
-          return ns.map((n) => ({ title: n.title, body: n.body, tag: n.tag, icon: n.icon, data: n.data }));
-        }),
-      )
+      .poll(shown)
       .toEqual([
         expect.objectContaining({
           title: payload.title,
