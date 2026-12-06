@@ -40,7 +40,7 @@ async function expectResortTransport(page: Page) {
 test.describe("transport section of Getting There: staying at the resort or not", () => {
   test("/transport (old links, notifications) lands on the transport section of /travel; not in the menu", async ({ page }) => {
     await loginViaApi(page, "Guest");
-    await page.goto("/travel");
+    await page.goto("/transport");
     await expect(page).toHaveURL(/\/travel#transport$/);
     await expect(page.getByRole("heading", { level: 1, name: "Getting There" })).toBeVisible();
     await expect(page.getByTestId("transport-section")).toBeInViewport();
