@@ -36,10 +36,14 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await expect(banner.getByRole("link", { name: "Add flight details" })).toBeVisible();
     const ownWay = banner.getByRole("button", { name: "We'll get there ourselves" });
     await expect(ownWay).toBeVisible();
+    // Babu has no answer yet either: first "who for?" — just me, or everyone without an answer.
     await ownWay.click();
-    await expect(page.getByTestId("arrival-banner-done")).toContainText("you'll make your own way");
+    const who = banner.getByRole("group", { name: "Who's making their own way?" });
+    await expect(who.getByRole("button", { name: "Just me" })).toBeVisible();
+    await who.getByRole("button", { name: "Everyone in my party who hasn't answered (2)" }).click();
+    await expect(page.getByTestId("arrival-banner-done")).toContainText("your party will make its own way");
     await expect(page.getByTestId("arrival-banner-done").getByRole("link", { name: "Getting There page" })).toHaveAttribute("href", "/travel#arrival");
-    await expect(page.getByRole("status").filter({ hasText: "you'll make your own way" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "your party will make its own way" })).toBeVisible();
     expect(await page.locator("main#main > *").first().getAttribute("data-testid")).toBe("arrival-banner-done");
     await expect(page.getByTestId("arrival-banner")).toHaveCount(0);
     await page.reload();
@@ -60,6 +64,9 @@ test.describe("arrival: making our own way, admin overview and reminders", () =>
     await gp.goto("/");
     await expect(gp.getByText(`Vanakkam, ${babu.firstName}`)).toBeVisible();
     await expect(gp.getByTestId("arrival-banner")).toHaveCount(0);
+    // …and Babu is told who answered for them (their inbox; pushed to their devices, if any).
+    await gp.goto("/notifications");
+    await expect(gp.getByText(`Anu ${anu.lastName} told us you'll make your own way to the venue.`)).toBeVisible();
     await gctx.close();
 
     // Admin: no longer missing; rows say who set it.

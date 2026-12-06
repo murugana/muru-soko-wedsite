@@ -72,7 +72,7 @@ describe("<TransportInline>", () => {
     const box = screen.getByTestId("transport-info");
     expect(box).toHaveAttribute("data-variant", "coordinator");
     expect(box).toHaveTextContent(uiJson.transportNote);
-    expect(within(box).getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/transport");
+    expect(within(box).getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/travel#transport");
     expect(box).toHaveTextContent("Coordinator");
     expect(within(box).getByRole("link", { name: /^Call / })).toBeInTheDocument();
   });

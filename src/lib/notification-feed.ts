@@ -14,7 +14,7 @@ export const NOTIFICATION_PAGE_SIZE = 30;
 /** Upper bound for an explicit `limit`. */
 export const NOTIFICATION_PAGE_MAX = 100;
 
-export const NOTIFICATION_KINDS: readonly NotificationKind[] = ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "support-request", "support-update"];
+export const NOTIFICATION_KINDS: readonly NotificationKind[] = ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "support-request", "support-update"];
 
 /** Chip on the guest inbox (unchanged wording). */
 export const GUEST_KIND_LABEL: Record<NotificationKind, string> = {
@@ -23,6 +23,7 @@ export const GUEST_KIND_LABEL: Record<NotificationKind, string> = {
   "event-update": "Schedule update",
   "arrival-reminder": "From us",
   "arrival-update": "Arrival update",
+  "arrival-member": "Arrival update",
   "support-request": "Help request",
   "support-update": "Help request",
 };
@@ -34,6 +35,7 @@ export const ADMIN_KIND_LABEL: Record<NotificationKind, string> = {
   "event-update": "Event update",
   "arrival-reminder": "Arrival reminder",
   "arrival-update": "Arrival update",
+  "arrival-member": "Party arrival",
   "support-request": "Support request",
   "support-update": "Support update",
 };

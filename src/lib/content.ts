@@ -59,12 +59,12 @@ export interface UiCopy {
   /** Contact line on an overridden event's transport note. */
   transportQuestions: string;
   /**
-   * Top of /transport for guests staying at the resort (UI-only `ms_stay` cookie, src/lib/stay.ts): `all` (+ `allMore`)
+   * Top of the transport section (/travel#transport) for guests staying at the resort (UI-only `ms_stay` cookie, src/lib/stay.ts): `all` (+ `allMore`)
    * when every one of their events is at the resort, `away` (+ the `awayTitle` / `awayBody` section) when some are
    * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
   transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
-  /** "Back to the airport" section on /transport (everyone). */
+  /** "Back to the airport" section on /travel#transport (everyone). */
   transportAirport: { title: string; body: string };
   notificationsIntro: string;
   emptySchedule: string;
@@ -87,6 +87,15 @@ export interface UiCopy {
     bannerSelfDone: string;
     /** Link text that replaces `{page}` in bannerSelfDone (links to the arrival form). */
     bannerSelfDoneLink: string;
+    /**
+     * When others in the guest's party have no answer yet, "We'll get there ourselves" first asks who for:
+     * `bannerSelfWho` (the question), `bannerSelfJustMe`, `bannerSelfEveryone` (`{n}` = members without an answer,
+     * the guest included) and `bannerSelfDoneParty` (confirmation; `{page}` as in bannerSelfDone).
+     */
+    bannerSelfWho: string;
+    bannerSelfJustMe: string;
+    bannerSelfEveryone: string;
+    bannerSelfDoneParty: string;
     /** /travel when the guest said they'll make their own way, its undo button, and the message after undoing. */
     selfArranged: string;
     selfArrangedUndo: string;
@@ -111,6 +120,15 @@ export interface UiCopy {
     whoForOwnWay: string;
     whoForAddedBy: string;
     whoForPickOne: string;
+    /**
+     * "arrival-member" notification to a party member whose answer someone else gave or changed (`{name}` = who did
+     * it, `{flight}` = flight · landing time): see src/server/arrival-notify.ts.
+     */
+    memberNoticeTitle: string;
+    memberNoticeFlight: string;
+    memberNoticeFlightChanged: string;
+    memberNoticeSelf: string;
+    memberNoticeCleared: string;
     /** Admins' "arrival-update" notification (see ArrivalNoticeCopy in src/lib/arrival-summary.ts). */
     adminNoticeTitle: string;
     adminNoticePartyOf: string;
@@ -211,6 +229,8 @@ export interface ContentPage {
   title: string;
   summary: string;
   order: number;
+  /** false (frontmatter `menu: false`): not in the site menu, e.g. a section shown inside another page. */
+  menu: boolean;
   body: string;
 }
 
@@ -246,6 +266,7 @@ export const getPage = cache(async (slug: string): Promise<ContentPage | null> =
       title: String(data.title ?? slug),
       summary: String(data.summary ?? ""),
       order: Number(data.order ?? 99),
+      menu: data.menu !== false,
       body: content,
     };
   } catch {

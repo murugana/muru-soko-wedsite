@@ -11,7 +11,7 @@ import { getSite, getUi, listPages } from "@/lib/content";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const [site, ui, pages] = await Promise.all([getSite(), getUi(), listPages()]);
   const links = [
-    ...pages.map((p) => ({ href: `/${p.slug}`, label: p.title, summary: p.summary })),
+    ...pages.filter((p) => p.menu).map((p) => ({ href: `/${p.slug}`, label: p.title, summary: p.summary })),
     // Help (support requests): after the content pages, before Notifications.
     { href: "/support", label: ui.support.menuLabel, summary: ui.support.menuSummary },
   ];

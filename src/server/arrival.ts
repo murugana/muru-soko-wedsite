@@ -81,7 +81,9 @@ const byName = (a: PartyMember, b: PartyMember) => `${a.lastName} ${a.firstName}
 /** The guest's arrival status straight from the database (null = no such guest). */
 export async function getPartyArrivalDb(guestId: string): Promise<PartyArrival | null> {
   const p = await loadParty(guestId);
-  return p ? partyArrivalFor(p.self, [...p.party, ...p.setters]) : null;
+  if (!p) return null;
+  const othersUnanswered = p.party.filter((m) => m.id !== guestId && !hasArrivalAnswer(m)).length;
+  return { ...partyArrivalFor(p.self, [...p.party, ...p.setters]), othersUnanswered };
 }
 
 /** The logged-in guest's arrival status (version-checked cache: any change to guests reloads it). */

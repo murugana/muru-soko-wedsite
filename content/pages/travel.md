@@ -20,7 +20,7 @@ Apply **at least 4 days before you depart** on the official site:
 ## From the airport
 
 The resort is about **45–60 minutes** south of the airport (allow longer at rush hour) along the scenic East Coast Road (ECR).
-We'll arrange shuttles on arrival days – please add your flight details at the bottom of this page.
+We'll arrange shuttles on arrival days – please add your flight details at the top of this page.
 If that doesn't work for you, you can always book an Uber or a pre-paid taxi straight to the resort (see *By land* below).
 
 ## By land

@@ -39,7 +39,7 @@ test.describe("content copy", () => {
   });
 
   test('no page shows "Fortune ECR"', async ({ page }) => {
-    for (const p of ["/", "/travel", "/accommodation", "/packing", "/activities", "/gifts", "/transport"]) {
+    for (const p of ["/", "/travel", "/accommodation", "/packing", "/activities", "/gifts"]) {
       await page.goto(p);
       await expect(page.locator("main")).toBeVisible();
       await expect(page.locator("body"), p).not.toContainText("Fortune ECR");

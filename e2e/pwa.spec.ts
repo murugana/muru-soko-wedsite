@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, loginViaApi, test, trackErrors } from "./support/fixtures";
 
-const GUEST_PAGES = ["/", "/travel", "/accommodation", "/packing", "/activities", "/gifts", "/transport", "/notifications"];
+const GUEST_PAGES = ["/", "/travel", "/accommodation", "/packing", "/activities", "/gifts", "/notifications"];
 
 test.describe("PWA basics", () => {
   test("manifest is valid and its icons load", async ({ request, page }) => {

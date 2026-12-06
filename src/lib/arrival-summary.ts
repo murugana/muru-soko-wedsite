@@ -136,3 +136,34 @@ export function arrivalNotice(input: {
   else body = copy.adminNoticeCleared;
   return { title, body };
 }
+
+export interface MemberNoticeCopy {
+  memberNoticeTitle: string;
+  memberNoticeFlight: string;
+  memberNoticeFlightChanged: string;
+  memberNoticeSelf: string;
+  memberNoticeCleared: string;
+}
+
+/**
+ * What a party member is told when `actorName` gave or changed their arrival answer (`before` → `after`), or null
+ * when nothing changed. Pure (unit-tested); sent by notifyMembersOfArrivalChange in src/server/arrival-notify.ts.
+ */
+export function memberArrivalNotice(input: {
+  actorName: string;
+  before: ArrivalState;
+  after: ArrivalState;
+  timeZone: string;
+  copy: MemberNoticeCopy;
+}): { title: string; body: string } | null {
+  const { actorName, before, after, timeZone, copy } = input;
+  if (sameArrivalState(before, after)) return null;
+  const vars = { name: actorName };
+  let body: string;
+  if (after.kind === "flight") {
+    const flight = formatArrival(after, timeZone);
+    body = fillTemplate(before.kind === "flight" ? copy.memberNoticeFlightChanged : copy.memberNoticeFlight, { ...vars, flight });
+  } else if (after.kind === "self") body = fillTemplate(copy.memberNoticeSelf, vars);
+  else body = fillTemplate(copy.memberNoticeCleared, vars);
+  return { title: copy.memberNoticeTitle, body };
+}

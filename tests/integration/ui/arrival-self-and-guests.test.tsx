@@ -35,6 +35,10 @@ const BANNER = {
   bannerSelfCta: "We'll get there ourselves",
   bannerSelfDone: "Noted: you'll make your own way. Change it on the {page}.",
   bannerSelfDoneLink: "Getting There page",
+  bannerSelfWho: "Who's making their own way?",
+  bannerSelfJustMe: "Just me",
+  bannerSelfEveryone: "Everyone in my party who hasn't answered ({n})",
+  bannerSelfDoneParty: "Noted: your party will make its own way. Change it on the {page}.",
 };
 const FORM_COPY = {
   ...ui.arrival,
@@ -47,7 +51,7 @@ const FORM_COPY = {
 const ME: ArrivalMember = { guestId: "me", firstName: "Me", lastName: "Ram", you: true, kid: false, arrival: null, selfArranged: false, by: null };
 
 describe("ArrivalBanner: We'll get there ourselves", () => {
-  it("saves selfArranged at once, confirms briefly, then disappears", async () => {
+  it("on their own (no one else in the party without an answer): saves selfArranged at once, confirms briefly, then disappears", async () => {
     fetchMock.mockResolvedValueOnce(json({ arrival: null, selfArranged: true, party: { partyName: null, filled: true, filledBy: null }, members: [] }));
     const user = userEvent.setup();
     render(<ArrivalBanner copy={BANNER} />);
@@ -59,14 +63,34 @@ describe("ArrivalBanner: We'll get there ourselves", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/me/arrival");
     expect(init.method).toBe("PUT");
-    // For the guest and everyone in their party without an answer yet.
-    expect(JSON.parse(init.body)).toEqual({ selfArranged: true, applyTo: "unanswered" });
+    // Nobody else to ask about: just the guest, no "who for?" step.
+    expect(JSON.parse(init.body)).toEqual({ selfArranged: true });
     expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent("Noted: you'll make your own way. Change it on the Getting There page.");
     expect(screen.getByRole("link", { name: "Getting There page" })).toHaveAttribute("href", "/travel#arrival");
     expect(screen.getByRole("status")).toBe(screen.getByTestId("arrival-banner-done"));
     expect(screen.queryByTestId("arrival-banner")).toBeNull();
     act(() => vi.advanceTimersByTime(SELF_DONE_MS + 10));
     expect(screen.queryByTestId("arrival-banner-done")).toBeNull();
+  });
+
+  it.each([
+    ["Just me", { selfArranged: true }, "Noted: you'll make your own way."],
+    ["Everyone in my party who hasn't answered (3)", { selfArranged: true, applyTo: "unanswered" }, "Noted: your party will make its own way."],
+  ])("in a party with others unanswered: asks who for first — %s", async (choice, body, done) => {
+    fetchMock.mockResolvedValueOnce(json({ arrival: null, selfArranged: true, party: { partyName: "The Rams", filled: true, filledBy: null }, members: [] }));
+    const user = userEvent.setup();
+    render(<ArrivalBanner copy={BANNER} othersUnanswered={2} />);
+    await waitFor(() => expect(screen.getByTestId("arrival-banner")).toHaveAttribute("data-hydrated", "true"));
+    const self = screen.getByRole("button", { name: "We'll get there ourselves" });
+    expect(self).toHaveAttribute("aria-expanded", "false");
+    await user.click(self);
+    // Nothing saved yet: the guest chooses who it is for.
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(self).toHaveAttribute("aria-expanded", "true");
+    const who = screen.getByRole("group", { name: "Who's making their own way?" });
+    await user.click(within(who).getByRole("button", { name: choice }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(body);
+    expect(await screen.findByTestId("arrival-banner-done")).toHaveTextContent(done);
   });
 
   it("keeps the banner and shows an error when saving fails", async () => {

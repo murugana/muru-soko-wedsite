@@ -73,7 +73,7 @@ export function TransportInline({
             <>
               <p className="text-[1.02rem] leading-snug text-ink-soft">
                 {note}{" "}
-                <Link href="/transport" className="link whitespace-nowrap">
+                <Link href="/travel#transport" className="link whitespace-nowrap">
                   Shuttle details
                 </Link>
               </p>
@@ -101,7 +101,7 @@ export function TransportInline({
   );
 }
 
-/** Full coordinator card for the /transport page. */
+/** Full coordinator card for the transport section of /travel. */
 export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
   return (
     <section aria-labelledby="coordinator-title" className="card card-framed p-7 text-center sm:p-9" data-testid="transport-info">
@@ -132,7 +132,7 @@ export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
 }
 
 /**
- * Top of /transport for guests staying at the resort. Both variants are in the (static) HTML and hidden by default;
+ * Top of the transport section (/travel#transport) for guests staying at the resort. Both variants are in the (static) HTML and hidden by default;
  * inside <StayScope> the guest's `data-stay` shows one of them (CSS `.stay-note` in globals.css):
  * `resort` → "all the events are right here", `resort-away` → "most are here" + how to reach the events elsewhere.
  */
@@ -173,7 +173,7 @@ export function ResortStayNotes({ copy }: { copy: UiCopy["transportStay"] }) {
   );
 }
 
-/** "Back to the airport" on /transport (every guest): departures are arranged through the coordinator. */
+/** "Back to the airport" in the transport section of /travel (every guest): departures are arranged through the coordinator. */
 export function AirportCard({ copy }: { copy: UiCopy["transportAirport"] }) {
   return (
     <section aria-labelledby="airport-title" className="card px-6 py-8 sm:px-10 sm:py-10" data-testid="transport-airport">

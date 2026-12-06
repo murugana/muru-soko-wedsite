@@ -4,8 +4,10 @@ import {
   arrivalSummary,
   formatNoticeTime,
   formatSavedAt,
+  memberArrivalNotice,
   noticeGuestLabel,
   sameArrivalState,
+  type ArrivalState,
 } from "@/lib/arrival-summary";
 import type { ArrivalResponse } from "@/lib/types";
 import ui from "../../../content/ui.json";
@@ -100,5 +102,33 @@ describe("arrival-update notification text", () => {
     expect(arrivalStateOf({ arrival: EK, selfArranged: true })).toEqual({ kind: "flight", flightNumber: "EK 544", arrivalAt: EK.arrivalAt });
     expect(arrivalStateOf({ arrival: null, selfArranged: true })).toEqual({ kind: "self" });
     expect(arrivalStateOf({ arrival: null, selfArranged: false })).toEqual({ kind: "none" });
+  });
+});
+
+describe("memberArrivalNotice (a party member told someone else gave / changed their answer)", () => {
+  const copy = {
+    memberNoticeTitle: "Your arrival details",
+    memberNoticeFlight: "{name} added your arrival: {flight}.",
+    memberNoticeFlightChanged: "{name} changed your arrival to {flight}.",
+    memberNoticeSelf: "{name} told us you'll make your own way to the venue.",
+    memberNoticeCleared: "{name} removed your arrival details.",
+  };
+  const flight = (flightNumber: string, arrivalAt: string) => ({ kind: "flight" as const, flightNumber, arrivalAt });
+  const notice = (before: ArrivalState, after: ArrivalState) =>
+    memberArrivalNotice({ actorName: "Priya Kumar", before, after, timeZone: "Asia/Kolkata", copy });
+
+  it("first flight, changed flight, own way, cleared; unchanged → null", () => {
+    expect(notice({ kind: "none" }, flight("EK 544", "2026-12-07T22:05:00.000Z"))).toEqual({
+      title: "Your arrival details",
+      body: "Priya Kumar added your arrival: EK 544 · Tue, Dec 8, 3:35 AM IST.",
+    });
+    expect(notice({ kind: "self" }, flight("EK 544", "2026-12-07T22:05:00.000Z"))?.body).toMatch(/^Priya Kumar added your arrival/);
+    expect(notice(flight("EK 544", "2026-12-07T22:05:00.000Z"), flight("EK 546", "2026-12-08T10:00:00.000Z"))?.body).toBe(
+      "Priya Kumar changed your arrival to EK 546 · Tue, Dec 8, 3:30 PM IST.",
+    );
+    expect(notice({ kind: "none" }, { kind: "self" })?.body).toBe("Priya Kumar told us you'll make your own way to the venue.");
+    expect(notice({ kind: "self" }, { kind: "none" })?.body).toBe("Priya Kumar removed your arrival details.");
+    expect(notice({ kind: "self" }, { kind: "self" })).toBeNull();
+    expect(notice(flight("EK 544", "2026-12-07T22:05:00.000Z"), flight("EK 544", "2026-12-07T22:05:00.000Z"))).toBeNull();
   });
 });

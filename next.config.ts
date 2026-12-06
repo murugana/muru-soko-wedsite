@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   // content/ is read at runtime by server code; make sure Vercel ships it.
   outputFileTracingIncludes: { "/**": ["./content/**/*", "./drizzle/**/*"] },
   images: { formats: ["image/avif", "image/webp"] },
+  // Transport is part of the Getting There page now; old links (notifications, bookmarks) land on its section.
+  async redirects() {
+    return [{ source: "/transport", destination: "/travel#transport", permanent: false }];
+  },
 };
 
 export default nextConfig;

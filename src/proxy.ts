@@ -8,7 +8,7 @@
  * - Keeps the UI-only `ms_role` cookie in sync with the role in the signed session, so the (static) menu
  *   can show the Admin link to admins. Never used for authorization.
  * - Clears the UI-only cookies (`ms_role`, `ms_dates` — the guest's date range for the static header, see
- *   src/lib/site-dates.ts; `ms_stay` — staying at the resort, for /transport, see src/lib/stay.ts) when there is no valid session, so nothing from a previous guest lingers.
+ *   src/lib/site-dates.ts; `ms_stay` — staying at the resort, for /travel#transport, see src/lib/stay.ts) when there is no valid session, so nothing from a previous guest lingers.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { DATES_COOKIE } from "@/lib/site-dates";
