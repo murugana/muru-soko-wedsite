@@ -121,4 +121,35 @@ test.describe("room list", () => {
     await form.getByRole("button", { name: "Save room" }).click();
     await expect(row).toContainText(`Room ${label} · Ground floor · King bed · extra bed needed (your choice) · beds for 2 adults · hotel no. G-12`);
   });
+
+  test("adding a room: Hotel is a dropdown of the Hotels tab (the wedding resort first); editing keeps the hotel", async ({ page, admin }) => {
+    const id = uid();
+    const hotel = `Palm Court ${id}`;
+    const label = `e2e${id}`;
+    expect((await admin.post("/api/admin/hotels", { data: { name: hotel } })).status()).toBe(201);
+    await loginViaApi(page, "Admin");
+    await page.goto("/admin#rooms");
+    const add = page.getByTestId("room-form").filter({ has: page.getByLabel("Room (your number) (new room)") });
+    await expect(add).toHaveAttribute("data-hydrated", "true");
+    const pick = add.getByLabel("Hotel (new room)");
+    // The wedding resort is first (and the default); the other hotels come from the Hotels tab.
+    await expect(pick.locator("option").first()).toHaveText("Fortune Beach Resort, ECR Chennai (the wedding resort)");
+    await expect(pick).toHaveValue("");
+    await expect(pick.locator("option", { hasText: hotel })).toHaveCount(1);
+    await add.getByLabel("Room (your number) (new room)").fill(label);
+    await pick.selectOption(hotel);
+    await add.getByRole("button", { name: "Add room" }).click();
+    const row = page.locator(`[data-testid="room-row"][data-label="${label}"]`);
+    await expect(row).toContainText(`Room ${label} · ${hotel} · no extra bed`);
+
+    await row.getByRole("button", { name: `Edit room ${label}` }).click();
+    const form = row.getByTestId("room-form");
+    await expect(form).toHaveAttribute("data-hydrated", "true");
+    await expect(form.getByLabel(`Hotel (room ${label})`)).toHaveValue(hotel);
+    // Back to the wedding resort: no hotel name on the room.
+    await form.getByLabel(`Hotel (room ${label})`).selectOption("");
+    await form.getByRole("button", { name: "Save room" }).click();
+    await expect(row).toContainText(`Room ${label} · no extra bed`);
+    await expect(row).not.toContainText(hotel);
+  });
 });

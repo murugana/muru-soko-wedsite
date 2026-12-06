@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { partyCountsLabel } from "@/lib/party-counts";
-import { roomCounts, searchRooms, type UnroomedParty } from "@/lib/rooms";
+import { roomCounts, searchRooms, type HotelChoices, type UnroomedParty } from "@/lib/rooms";
 import type { BedType, GuestUpsertInput, RoomInput, RoomsResponse, RoomWithGuests } from "@/lib/types";
 import { callUpsert } from "./GuestAdmin";
 import { useReadOnly } from "./ReadOnly";
@@ -96,7 +96,7 @@ const who = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
  * through POST /api/admin/rooms; placing guests goes through the guest upsert procedure (`room`, one item per guest,
  * one request), which warns — never refuses — when the room gets fuller than its beds + extra bed.
  */
-export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroomed: UnroomedParty[] }) {
+export function RoomsAdmin({ rooms, unroomed, hotels }: { rooms: RoomWithGuests[]; unroomed: UnroomedParty[]; hotels: HotelChoices }) {
   const [filter, setFilter] = useState<"all" | "free" | "ground" | "first" | "issues">("all");
   const [query, setQuery] = useState("");
   const counts = roomCounts(rooms);
@@ -164,7 +164,7 @@ export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroo
       <ul className="card divide-y divide-[var(--line-soft)] text-sm" aria-label="Rooms">
         {shown.length === 0 ? <li className="p-5 text-ink-soft italic">{rooms.length ? "No rooms match." : "No rooms yet — add them below."}</li> : null}
         {shown.map((r) => (
-          <RoomRow key={r.label} room={r} unroomed={unroomed} />
+          <RoomRow key={r.label} room={r} unroomed={unroomed} hotels={hotels} />
         ))}
       </ul>
 
@@ -200,14 +200,14 @@ export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroo
           <h2 id="room-add-title" className="mb-5 text-2xl">
             Add a room
           </h2>
-          <RoomForm room={null} />
+          <RoomForm room={null} hotels={hotels} />
         </section>
       )}
     </div>
   );
 }
 
-function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedParty[] }) {
+function RoomRow({ room, unroomed, hotels }: { room: RoomWithGuests; unroomed: UnroomedParty[]; hotels: HotelChoices }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -364,7 +364,7 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
           {msg.text}
         </p>
       ) : null}
-      {editing ? <RoomForm room={room} onDone={() => setEditing(false)} /> : null}
+      {editing ? <RoomForm room={room} hotels={hotels} onDone={() => setEditing(false)} /> : null}
     </li>
   );
 }
@@ -421,11 +421,13 @@ function UnroomedPicker({ unroomed, value, onChange, label }: { unroomed: Unroom
   );
 }
 
-function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () => void }) {
+function RoomForm({ room, hotels, onDone }: { room: RoomWithGuests | null; hotels: HotelChoices; onDone?: () => void }) {
   const router = useRouter();
+  // The room's hotel as the Hotel select shows it: "" = the wedding resort (also when saved under the resort's name).
+  const savedHotel = !room?.hotelName?.trim() || room.hotelName.trim().toLowerCase() === hotels.resort.trim().toLowerCase() ? "" : room.hotelName.trim();
   const [v, setV] = useState({
     label: room?.label ?? "",
-    hotelName: room?.hotelName ?? "",
+    hotelName: savedHotel,
     floor: room?.floor == null ? "" : String(room.floor),
     bedType: room?.bedType ?? "",
     maxAdults: String(room?.maxAdults ?? 2),
@@ -469,13 +471,13 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     onDone?.();
   }
 
-  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "maxAdults", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const field = (k: "label" | "roomNumber" | "notes" | "maxAdults", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="field">
       <span>{label}</span>
       <input className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`} {...props} />
     </label>
   );
-  const select = (k: "floor" | "bedType", label: string, options: [string, string][]) => (
+  const select = (k: "floor" | "bedType" | "hotelName", label: string, options: [string, string][]) => (
     <label className="field">
       <span>{label}</span>
       <select className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`}>
@@ -492,7 +494,12 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     <form data-testid="room-form" data-hydrated={hydrated ? "true" : undefined} onSubmit={onSubmit} noValidate className="grid gap-4" aria-label={room ? `Edit room ${room.label}` : "New room"}>
       <div className="grid gap-4 sm:grid-cols-2">
         {room ? null : field("label", "Room (your number)", { placeholder: "e.g. 41" })}
-        {field("hotelName", "Hotel", { placeholder: "the wedding resort" })}
+        {select("hotelName", "Hotel", [
+          ["", `${hotels.resort} (the wedding resort)`],
+          ...hotels.others.map((h): [string, string] => [h, h]),
+          // A hotel this room already has that isn't in the Hotels tab (kept until changed).
+          ...(savedHotel && !hotels.others.includes(savedHotel) ? [[savedHotel, `${savedHotel} (not in the Hotels tab)`] as [string, string]] : []),
+        ])}
         {select("floor", "Floor", FLOORS)}
         {select("bedType", "Bed type", BEDS)}
         {field("maxAdults", "Beds for (adults)", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}

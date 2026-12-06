@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findRoom, floorLabel, resortHotelName, roomCounts, roomPlan, searchRooms, unroomedParties, type PlanGuest } from "@/lib/rooms";
+import { findRoom, floorLabel, hotelChoices, resortHotelName, roomCounts, roomPlan, searchRooms, unroomedParties, type PlanGuest } from "@/lib/rooms";
 import type { Room, RoomWithGuests } from "@/lib/types";
 import uiJson from "../../../content/ui.json";
 
@@ -107,5 +107,16 @@ describe("searchRooms", () => {
     expect(labels("RAM'S")).toEqual(["1"]);
     expect(labels("jagadeeswaran")).toEqual(["1"]);
     expect(labels("divya 114")).toEqual([]);
+  });
+});
+
+describe("hotelChoices (the room form's Hotel dropdown)", () => {
+  it("puts the wedding resort first (as named in the Hotels tab) and the other hotels after it, sorted", () => {
+    const resortNames = ["Fortune Beach Resort, ECR Chennai (ITC Group)", "Fortune Beach Resort, ECR Chennai"];
+    expect(hotelChoices(["Umino Beach Resort", "fortune beach resort,  ECR Chennai", "The Palomar"], resortNames)).toEqual({
+      resort: "fortune beach resort,  ECR Chennai",
+      others: ["The Palomar", "Umino Beach Resort"],
+    });
+    expect(hotelChoices([], resortNames)).toEqual({ resort: "Fortune Beach Resort, ECR Chennai", others: [] });
   });
 });

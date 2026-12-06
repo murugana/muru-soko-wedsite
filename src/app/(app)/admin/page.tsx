@@ -19,7 +19,7 @@ import { PageHeader } from "@/components/SiteChrome";
 import { buildInvitationOptions } from "@/lib/admin-forms";
 import { getInvitations, getSite, getUi } from "@/lib/content";
 import { buildDirectory } from "@/lib/guest-directory";
-import { roomPlan, unroomedParties } from "@/lib/rooms";
+import { hotelChoices, roomPlan, unroomedParties } from "@/lib/rooms";
 import { requireStaff } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
@@ -184,7 +184,7 @@ export default async function AdminPage() {
               ),
             },
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} /> },
-            { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} unroomed={unroomed} /> },
+            { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} unroomed={unroomed} hotels={hotelChoices(hotels.map((h) => h.name), [site.venue.name, site.venue.shortName])} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
             ...(readOnly
               ? []

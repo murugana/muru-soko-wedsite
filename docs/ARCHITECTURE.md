@@ -249,7 +249,8 @@ were retired again in 0021: the extra bed is the room's — see below.)
 
 The couple's own list of booked rooms — 40 at the wedding resort (20 ground floor, 20 first floor), other hotels
 later — in table `rooms` (drizzle/0013, hand-written, idempotent, `rooms` data_versions trigger): `label` (the couple's
-number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort), `floor` (0 = ground,
+number for the room, unique, matched ignoring case and spaces), `hotel_name` (null = the resort; the Rooms tab picks it
+from the Hotels tab's hotels), `floor` (0 = ground,
 1 = first, …), `bed_type` (`king` | `twin`), `extra_bed_needed` (null = automatic, true / false = the admin's tick;
 drizzle/0021, the Rooms tab row's "Extra bed needed" tick box + "Automatic again"; `extra_beds` was dropped in 0022),
 `max_adults` (adults the beds sleep, default 2, drizzle/0019; `max_kids` was dropped in 0021), `room_number` (the **hotel's** number, null
