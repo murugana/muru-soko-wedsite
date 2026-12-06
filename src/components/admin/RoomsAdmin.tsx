@@ -86,10 +86,10 @@ const who = (n: number) => `${n} guest${n === 1 ? "" : "s"}`;
 
 /**
  * Admin → Rooms: the room plan. Every room-list room (rooms 1–40 at the resort, other hotels later) with floor, beds,
- * maximum occupancy and the hotel's number, the guests in it (put in / taken out here, or with a guest's "Room"),
+ * beds and the hotel's number, the guests in it (put in several at a time / taken out here, or with a guest's "Room"),
  * what it doesn't meet of their needs, and "rooms with" it splits; then the guests still to be roomed. Room details go
- * through POST /api/admin/rooms; placing guests goes through the guest upsert procedure (`room`), which checks the
- * room's maximum occupancy first.
+ * through POST /api/admin/rooms; placing guests goes through the guest upsert procedure (`room`, one item per guest,
+ * one request), which warns — never refuses — when the room gets fuller than its beds + extra bed.
  */
 export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroomed: UnroomedParty[] }) {
   const [filter, setFilter] = useState<"all" | "free" | "ground" | "first" | "issues">("all");
@@ -196,7 +196,9 @@ export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroo
 function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedParty[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [pick, setPick] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  // Bumped after a put: the picker starts again closed and unfiltered.
+  const [pickerKey, setPickerKey] = useState(0);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const readOnly = useReadOnly();
@@ -208,7 +210,8 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
     setBusy(false);
     if (err) return setMsg({ kind: "error", text: err });
     setMsg({ kind: "ok", text: done });
-    setPick("");
+    setPicked([]);
+    setPickerKey((k) => k + 1);
     router.refresh();
   }
 
@@ -222,11 +225,7 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
     router.refresh();
   }
 
-  // Choices: a "rooms with" group in one go, or one guest.
-  const options = unroomed.flatMap((p) => [
-    ...p.groups.map((ids) => ({ value: ids.join(","), label: `${p.name} · together: ${ids.map((id) => p.guests.find((g) => g.id === id)?.name).join(", ")}` })),
-    ...p.guests.map((g) => ({ value: g.id, label: `${p.name === g.name ? g.name : `${g.name} (${p.name})`}${g.kid ? " · kid" : ""}` })),
-  ]);
+  const nameOf = new Map(unroomed.flatMap((p) => p.guests.map((g) => [g.id, g.name] as const)));
   const count = partyCountsLabel(room.adults, room.kids);
   return (
     <li className="grid gap-2 p-4" data-testid="room-row" data-label={room.label} data-assigned={room.guests.length ? "true" : undefined}>
@@ -296,24 +295,17 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
           ⚠ {u}
         </p>
       ))}
-      {readOnly || !options.length ? null : (
+      {readOnly || !unroomed.length ? null : (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="field min-w-[14rem] flex-1">
+          <div className="field min-w-[14rem] flex-1">
             <span>Put in room {room.label}</span>
-            <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`Put in room ${room.label}`}>
-              <option value="">Choose guests not roomed yet…</option>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <UnroomedPicker key={pickerKey} unroomed={unroomed} value={picked} onChange={setPicked} label={`Put in room ${room.label}`} />
+          </div>
           <button
             type="button"
             className="btn btn-gold btn-sm"
-            disabled={!pick || busy}
-            onClick={() => place(pick.split(","), room.label, `Put ${options.find((o) => o.value === pick)?.label ?? "guests"} in room ${room.label}.`)}
+            disabled={!picked.length || busy}
+            onClick={() => place(picked, room.label, `Put ${picked.map((id) => nameOf.get(id) ?? "a guest").join(", ")} in room ${room.label}.`)}
           >
             Put in room
           </button>
@@ -326,6 +318,58 @@ function RoomRow({ room, unroomed }: { room: RoomWithGuests; unroomed: UnroomedP
       ) : null}
       {editing ? <RoomForm room={room} onDone={() => setEditing(false)} /> : null}
     </li>
+  );
+}
+
+/**
+ * "Put in room": tick any number of guests not roomed yet, by party ("All of <party>" ticks the whole party; a
+ * "rooms with" group can be ticked together). A filter narrows the list by guest or party name.
+ */
+function UnroomedPicker({ unroomed, value, onChange, label }: { unroomed: UnroomedParty[]; value: string[]; onChange: (ids: string[]) => void; label: string }) {
+  const [filter, setFilter] = useState("");
+  const chosen = new Set(value);
+  const has = (ids: string[]) => ids.length > 0 && ids.every((id) => chosen.has(id));
+  const toggle = (ids: string[]) => onChange(has(ids) ? value.filter((id) => !ids.includes(id)) : [...value, ...ids.filter((id) => !chosen.has(id))]);
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = unroomed.filter((p) => words.every((w) => `${p.name} ${p.guests.map((g) => g.name).join(" ")}`.toLowerCase().includes(w)));
+  const names = unroomed.flatMap((p) => p.guests).filter((g) => chosen.has(g.id)).map((g) => g.name);
+  return (
+    <details data-testid="room-put-picker">
+      <summary className="input cursor-pointer list-none">
+        <span className="sr-only">{label}: </span>
+        {names.length ? <span data-testid="room-put-chosen">{names.join(", ")}</span> : <span className="text-ink-soft">Choose guests not roomed yet…</span>}
+      </summary>
+      <div className="card mt-1 grid max-h-80 gap-2 overflow-auto p-2 text-sm" role="group" aria-label={`${label}: guests`}>
+        <input className="input" placeholder="Filter by guest or party" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={`${label}: filter`} />
+        {shown.map((p) => {
+          const ids = p.guests.map((g) => g.id);
+          return (
+            <div key={p.key} className="grid gap-1" data-testid="room-put-party">
+              {ids.length > 1 ? (
+                <label className="check font-semibold">
+                  <input type="checkbox" checked={has(ids)} onChange={() => toggle(ids)} />
+                  All of {p.name} ({ids.length})
+                </label>
+              ) : null}
+              {p.groups.map((gr) => (
+                <label key={gr.join(",")} className="check">
+                  <input type="checkbox" checked={has(gr)} onChange={() => toggle(gr)} />
+                  Together: {gr.map((id) => p.guests.find((g) => g.id === id)?.name).join(", ")}
+                </label>
+              ))}
+              {p.guests.map((g) => (
+                <label key={g.id} className="check">
+                  <input type="checkbox" checked={chosen.has(g.id)} onChange={() => toggle([g.id])} />
+                  {p.name === g.name ? g.name : `${g.name} (${p.name})`}
+                  {g.kid ? " · kid" : ""}
+                </label>
+              ))}
+            </div>
+          );
+        })}
+        {shown.length === 0 ? <p className="text-ink-soft italic">No guest matches.</p> : null}
+      </div>
+    </details>
   );
 }
 
