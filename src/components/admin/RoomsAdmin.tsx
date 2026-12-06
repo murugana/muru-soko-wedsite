@@ -27,15 +27,25 @@ export function floorText(floor: number | null): string | null {
   return FLOORS.find(([v]) => v === String(floor))?.[1] ?? `Floor ${floor}`;
 }
 
-/** "Room 7 · Ground floor · King bed · 1 extra bed · hotel no. 214" */
+/**
+ * The room's extra bed: "extra bed needed" (+ "· arranged" once the hotel has set it up), "extra bed arranged" when
+ * the hotel has one but it isn't needed, else "no extra bed"; "(your choice)" when the admin overrode the automatic rule.
+ */
+export function extraBedText(r: RoomWithGuests): string {
+  const arranged = r.extraBeds > 0;
+  const text = r.extraBed.needed ? `extra bed needed${arranged ? " · arranged" : ""}` : arranged ? "extra bed arranged" : "no extra bed";
+  return r.extraBedNeeded != null && r.guests.length && r.extraBedNeeded !== r.extraBed.auto ? `${text} (your choice)` : text;
+}
+
+/** "Room 7 · Ground floor · King bed · extra bed needed · beds for 2 adults · hotel no. 214" */
 export function roomLine(r: RoomWithGuests): string {
   return [
     `Room ${r.label}`,
     r.hotelName,
     floorText(r.floor),
     r.bedType === "king" ? "King bed" : r.bedType === "twin" ? "Twin beds" : null,
-    r.extraBeds ? (r.extraBeds === 1 ? "extra bed" : `${r.extraBeds} extra beds`) : "no extra bed",
-    `max ${r.maxAdults} adult${r.maxAdults === 1 ? "" : "s"}${r.maxKids ? ` + ${r.maxKids} kid${r.maxKids === 1 ? "" : "s"}` : ""}`,
+    extraBedText(r),
+    `beds for ${r.maxAdults} adult${r.maxAdults === 1 ? "" : "s"}`,
     r.roomNumber ? `hotel no. ${r.roomNumber}` : "hotel no. not yet",
   ]
     .filter(Boolean)
@@ -100,12 +110,14 @@ export function RoomsAdmin({ rooms, unroomed }: { rooms: RoomWithGuests[]; unroo
         <p className="mt-2 text-sm text-ink-soft" data-testid="room-counts">
           {counts.total} rooms · {counts.ground} ground floor · {counts.first} first floor
           {counts.otherFloor ? ` · ${counts.otherFloor} other / not known` : ""} · {counts.assigned} assigned · {counts.total - counts.assigned} free ·{" "}
-          {who(waiting)} not roomed yet
+          {who(waiting)} not roomed yet · {counts.extraBedsNeeded} extra {counts.extraBedsNeeded === 1 ? "bed" : "beds"} needed
+          {counts.extraBedsToArrange ? ` (${counts.extraBedsToArrange} not arranged yet)` : ""}
         </p>
         <p className="mt-2 text-sm text-ink-soft">
           Room 1–40 is your own numbering; the hotel&apos;s room number is added once the hotel tells you. Put guests in a room here (or with a guest&apos;s
           &ldquo;Room&rdquo;). Guests see the hotel&apos;s number, the floor (and whether there are stairs), whether there&apos;s an extra bed, and who they share
-          with.
+          with. A room needs an extra bed when a 3rd adult or any kid is in it (change it under Edit, e.g. for a baby); the
+          extra bed sleeps 1 adult or 2 kids, and a fuller room is flagged.
         </p>
         <label className="mt-4 block">
           <span className="sr-only">Search rooms</span>
@@ -324,10 +336,11 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     hotelName: room?.hotelName ?? "",
     floor: room?.floor == null ? "" : String(room.floor),
     bedType: room?.bedType ?? "",
-    // "Extra bed" checkbox: ticked = the room has an extra bed (keeps a count above 1 entered through the API).
+    // "Extra bed arranged" checkbox: ticked = the hotel has set one up (keeps a count above 1 entered through the API).
     extraBeds: (room?.extraBeds ?? 0) > 0,
+    // "Extra bed needed": "" = automatic (a 3rd adult or any kid), "yes" / "no" = the admin's choice.
+    extraBedNeeded: room?.extraBedNeeded == null ? "" : room.extraBedNeeded ? "yes" : "no",
     maxAdults: String(room?.maxAdults ?? 2),
-    maxKids: String(room?.maxKids ?? 2),
     roomNumber: room?.roomNumber ?? "",
     notes: room?.notes ?? "",
   });
@@ -343,9 +356,7 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     const extraBeds = v.extraBeds ? Math.max(room?.extraBeds ?? 0, 1) : 0;
     if (!v.label.trim()) return setMsg({ kind: "error", text: "Enter the room's number in your list (e.g. 41)." });
     const maxAdults = Number(v.maxAdults || "2");
-    const maxKids = Number(v.maxKids || "0");
-    if (!Number.isInteger(maxAdults) || maxAdults < 1 || maxAdults > 10) return setMsg({ kind: "error", text: "Max adults must be a whole number from 1 to 10." });
-    if (!Number.isInteger(maxKids) || maxKids < 0 || maxKids > 10) return setMsg({ kind: "error", text: "Max kids must be a whole number from 0 to 10." });
+    if (!Number.isInteger(maxAdults) || maxAdults < 1 || maxAdults > 10) return setMsg({ kind: "error", text: "Beds for (adults) must be a whole number from 1 to 10." });
     setBusy(true);
     setMsg(null);
     const err = await callRooms({
@@ -356,8 +367,8 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
           floor: v.floor === "" ? null : Number(v.floor),
           bedType: (v.bedType || null) as BedType | null,
           extraBeds,
+          extraBedNeeded: v.extraBedNeeded === "" ? null : v.extraBedNeeded === "yes",
           maxAdults,
-          maxKids,
           roomNumber: v.roomNumber.trim() || null,
           notes: v.notes.trim() || null,
         },
@@ -371,13 +382,13 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
     onDone?.();
   }
 
-  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "maxAdults" | "maxKids", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const field = (k: "label" | "hotelName" | "roomNumber" | "notes" | "maxAdults", label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="field">
       <span>{label}</span>
       <input className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`} {...props} />
     </label>
   );
-  const select = (k: "floor" | "bedType", label: string, options: [string, string][]) => (
+  const select = (k: "floor" | "bedType" | "extraBedNeeded", label: string, options: [string, string][]) => (
     <label className="field">
       <span>{label}</span>
       <select className="input" value={v[k]} onChange={(e) => set(k, e.target.value)} aria-label={`${label} (${name})`}>
@@ -397,12 +408,16 @@ function RoomForm({ room, onDone }: { room: RoomWithGuests | null; onDone?: () =
         {field("hotelName", "Hotel", { placeholder: "the wedding resort" })}
         {select("floor", "Floor", FLOORS)}
         {select("bedType", "Bed type", BEDS)}
+        {field("maxAdults", "Beds for (adults)", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}
+        {select("extraBedNeeded", "Extra bed needed", [
+          ["", `Automatic${room?.guests.length ? ` (now: ${room.extraBed.auto ? "needed" : "not needed"})` : ""}`],
+          ["yes", "Needed"],
+          ["no", "Not needed"],
+        ])}
         <label className="check self-end">
-          <input type="checkbox" checked={v.extraBeds} onChange={(e) => setV((o) => ({ ...o, extraBeds: e.target.checked }))} aria-label={`Extra bed (${name})`} />
-          Extra bed
+          <input type="checkbox" checked={v.extraBeds} onChange={(e) => setV((o) => ({ ...o, extraBeds: e.target.checked }))} aria-label={`Extra bed arranged with the hotel (${name})`} />
+          Extra bed arranged with the hotel
         </label>
-        {field("maxAdults", "Max adults", { type: "number", inputMode: "numeric", min: 1, max: 10, step: 1 })}
-        {field("maxKids", "Max kids (on top)", { type: "number", inputMode: "numeric", min: 0, max: 10, step: 1 })}
         {field("roomNumber", "Hotel's room number", { placeholder: "once the hotel assigns it" })}
       </div>
       {field("notes", "Notes")}

@@ -94,7 +94,7 @@ There is **one procedure** for creating and updating guests — the admin forms,
 field is its own named parameter:
 
 ```
-firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roomNumber  roommates  checkIn  checkOut  notes  partyName  partySize  partyAdults  partyKids  extraBed  arrivalFlight  arrivalAt  arrivalSelfArranged  kid  floorNeed  separateBeds  roomsWith
+firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  room  checkIn  checkOut  notes  partyName  partyAdults  partyKids  arrivalFlight  arrivalAt  arrivalSelfArranged  kid  floorNeed  separateBeds  roomsWith
 ```
 
 - `phone`: any format; guests log in with their last name + the **last 4 digits**. Last-name matching ignores case,
@@ -105,7 +105,9 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
   guests are updated, new ones created — so always enter the full last name, a single part would create a second guest.
 - `phone` = `-` (or blank in the guest form): a guest who won't log in, e.g. a child. They still show in their party
   and rooms; two such guests with the same last name are told apart by first name.
-- `role`: `guest` (default) or `admin`. `stayingOnProperty`, `extraBed`: yes/no. Dates: `YYYY-MM-DD`.
+- `role`: `guest` (default) or `admin`. `stayingOnProperty`, `kid`, `separateBeds`: yes/no. Dates: `YYYY-MM-DD`.
+- `room`: the room-list room the guest sleeps in (your own number, e.g. `7`; see **Rooms** below). `partyAdults` /
+  `partyKids`: the party's adults and kids (the same for everyone in the party).
 - `invitations`: which events the guest is invited to — keys from [`content/invitations.json`](../content/invitations.json):
   `marriage` (wedding + reception), `reception` (reception only), `resort-events` (mixer, games…),
   `social-mixer`, `mehendi`. Several are fine (`mehendi; marriage` in a spreadsheet cell, a list in JSON). A guest with
@@ -172,41 +174,22 @@ firstName  lastName  phone  role  invitations  hotelName  stayingOnProperty  roo
 
 Wrong or revoked tokens get `401` (and count towards the login rate limit), a token whose admin was demoted gets `403`.
 
-### Parties with more than one room
+### Rooms
 
-A party (everyone with the same `partyName`) can have several rooms — e.g. the son's family in one room and his parents
-in another. Rooms are set **per party** with their own procedure, `POST /api/admin/parties/rooms` (same admin login or
-API token, same preview-then-apply rule). In the admin site: **Admin → Guests → By party → Edit rooms** (or **Add
-rooms**) on the party's card → fill one block per room → **Preview changes** → **Save rooms**.
+**Admin → Rooms** holds your room list (rooms 1–40 at the resort, 20 ground floor and 20 first floor; add rooms at
+other hotels there too) and who sleeps in each room. Each guest is in at most one room: pick guests under a room and
+**Put in room** (a "shares a room with" group goes in together), or set a guest's **Room** in their form, the table's
+Room column, or `room` in the upsert. Guests in the same room — from any party — see "Sharing with …" on their
+Accommodation page.
 
-```bash
-curl -sS https://muru-soko-wedsite.vercel.app/api/admin/parties/rooms \
-  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-  -d '{"dryRun": true, "parties": [
-        {"partyName": "The Sharma family", "rooms": [
-          {"roomNumber": "214", "occupants": "Ram, Priya + 2 kids", "people": 4, "extraBed": true},
-          {"occupants": "Parents: Raghavan & Lakshmi", "people": 2, "notes": "Ground floor"}
-        ]}
-      ]}'
-```
+- **Extra bed**: a room needs one automatically when a 3rd adult or any kid is in it (tick **Kid** on children). Under
+  **Edit** you can say it isn't needed (e.g. for a baby) or is needed anyway; tick **Extra bed arranged with the
+  hotel** once the hotel has set it up. Rooms that need one not yet arranged are flagged, and the Rooms header counts
+  them — handy for the hotel request. Guests see "Extra bed" once it's arranged.
+- **Capacity**: a room's beds sleep 2 adults (change "Beds for (adults)" under Edit) and the extra bed 1 more adult or
+  2 kids. A fuller room is never refused; it is flagged so you can move someone.
+- **The hotel's room number** goes under Edit once the hotel tells you; guests see that number, never your 1–40.
 
-- `rooms` is the party's **whole** room list, in the order guests see it; sending it again replaces the list, `[]`
-  removes all rooms. Fields (all optional): `roomNumber` (leave out = "Room to be assigned"), `occupants` (who's in it,
-  free text), `people`, `extraBed` (true/false), and only if different from the party's: `hotelName`, `checkIn`,
-  `checkOut` (`YYYY-MM-DD`), plus `notes`.
-- `partyName` must match an existing party (case doesn't matter) — a typo is an error, nothing is created.
-- The response shows each party's room changes (`add` / `update` with `from` → `to` / `remove` / `unchanged`) and a
-  `summary`. If it looks right, send the **same body without `dryRun`**. All-or-nothing: any party in error → `400`,
-  nothing saved. `GET /api/admin/parties/rooms` lists every party's rooms.
-- Guests then see all their party's rooms on the **Accommodation** page, with their own room marked (matched by their own
-  room number, else by their full name — or failing that their first name — in "who's in it"; write full names). Parties without rooms keep showing each guest's own room as
-  before; notes like "3 adults, 2 rooms" are not read automatically.
-- **Roommates from another party**: give both parties a room with the **same room number** (at the same hotel — leave
-  "Hotel" empty for the resort). Each side then sees "Sharing with <who's in it> (<party>)" on that room, e.g.
-  Swaminathan's room 214 "Swaminathan" + the Karthiks' room 214 "Karthik". Room numbers match ignoring capitals and
-  spaces; rooms without a number never link. The preview says "Room 214 is also used by …" — a note, not an error.
-  Change either number and the link is gone. **Admin → Guests → Room list** shows every room across parties sorted by
-  room number, with everyone in it, to check the final room list.
 Don't insert rows straight into the `guests` table (e.g. a Supabase dashboard upload): the login columns
 `last_name_normalized` and `phone_last4` are computed by the procedure, and guests without them can't sign in.
 

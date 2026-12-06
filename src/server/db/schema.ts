@@ -92,11 +92,9 @@ export const guests = pgTable(
     /** A child: rooms and parties show "2 adults, 2 kids" instead of "4 people" (src/lib/party-rooms.ts roomPeople). */
     kid: boolean("is_kid").notNull().default(false),
     /** Room needs (drizzle/0018, admin only): "ground" / "first" floor, separate beds, and the other guests (ids,
-     *  drizzle/0019) they share a room with. Rooms have the matching capabilities (rooms.floor / bed_type / max_*). */
+     *  drizzle/0019) they share a room with. Rooms have the matching capabilities (rooms.floor / bed_type). */
     floorNeed: text("floor_need"),
     separateBeds: boolean("separate_beds").notNull().default(false),
-    /** Room need (drizzle/0020): an extra bed in their room; the room's "Extra bed" (rooms.extra_beds > 0) meets it. */
-    needsExtraBed: boolean("needs_extra_bed").notNull().default(false),
     roomsWith: uuid("rooms_with").array().notNull().default(sql`'{}'::uuid[]`),
     tokenVersion: integer("token_version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -133,10 +131,13 @@ export const rooms = pgTable(
     floor: smallint("floor"),
     /** "king" (one king bed) or "twin" (two single beds); null = not known. */
     bedType: text("bed_type", { enum: ["king", "twin"] }),
+    /** Extra beds the hotel has set up ("arranged"); 0 = none yet. */
     extraBeds: smallint("extra_beds").notNull().default(0),
-    /** Maximum occupancy (drizzle/0019): adults, plus kids on top (a kid can take an adult's place). */
+    /** Whether the room needs an extra bed (drizzle/0021): null = automatic (a 3rd adult or any kid — see
+     *  src/lib/room-needs.ts extraBedAuto); true / false = the admin's choice (e.g. a baby who doesn't need a bed). */
+    extraBedNeeded: boolean("extra_bed_needed"),
+    /** Adults the room's beds sleep (drizzle/0019; default 2). The extra bed sleeps 1 more adult or 2 kids. */
     maxAdults: smallint("max_adults").notNull().default(2),
-    maxKids: smallint("max_kids").notNull().default(2),
     /** The hotel's room number, once the hotel assigns it. */
     roomNumber: text("room_number"),
     notes: text("notes"),

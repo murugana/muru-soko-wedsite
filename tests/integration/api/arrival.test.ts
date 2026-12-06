@@ -193,7 +193,7 @@ describe("party fields + /api/me/arrival", () => {
     const run = async (body: unknown) => (await upsert(req("POST", "/x", { cookie: admin, body }))).json();
     const first = await run({
       guests: [
-        { firstName: "Kavya", lastName: "Nair", phone: "+91 90000 55555", partyName: "  The  Nairs ", partyAdults: 5, needsExtraBed: true, stayingOnProperty: false },
+        { firstName: "Kavya", lastName: "Nair", phone: "+91 90000 55555", partyName: "  The  Nairs ", partyAdults: 5, separateBeds: true, stayingOnProperty: false },
         { firstName: "Arun", lastName: "Nair", phone: "+91 90000 66666", partyName: "The Nairs" },
       ],
     });
@@ -208,11 +208,11 @@ describe("party fields + /api/me/arrival", () => {
       invitations: ["mehendi"],
       partyName: "The Nairs",
       partySize: 5,
-      needsExtraBed: true,
+      separateBeds: true,
       accommodation: { notes: "Updated without party fields" },
     });
     // A party fact: Arun joined the party and holds its counts.
-    expect(all.find((x: GuestRecord) => x.firstName === "Arun")).toMatchObject({ partyName: "The Nairs", partySize: 5, needsExtraBed: false });
+    expect(all.find((x: GuestRecord) => x.firstName === "Arun")).toMatchObject({ partyName: "The Nairs", partySize: 5, separateBeds: false });
 
     const bad = await upsert(req("POST", "/x", { cookie: admin, body: { guests: [{ firstName: "Bad", lastName: "Size", phone: "+91 90000 77777", partyAdults: "many" }] } }));
     expect(bad.status).toBe(400);

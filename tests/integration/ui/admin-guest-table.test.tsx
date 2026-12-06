@@ -79,7 +79,7 @@ describe("GuestTable (add guests in a table)", () => {
     expect(headers.at(-1)).toHaveTextContent("Row actions");
     expect(rowsOf()).toHaveLength(3);
     expect(cell(1, "Role").tagName).toBe("SELECT");
-    expect(cell(2, "Needs extra bed")).toHaveAttribute("type", "checkbox");
+    expect(cell(2, "Separate beds")).toHaveAttribute("type", "checkbox");
     expect(cell(3, "Check-in")).toHaveAttribute("type", "date");
     expect(cell(1, "Lands (IST)")).toHaveAttribute("type", "datetime-local");
     expect(cell(1, "Hotel")).toHaveAttribute("list", "guest-table-hotels");
@@ -137,7 +137,7 @@ describe("GuestTable (add guests in a table)", () => {
     const user = userEvent.setup();
     render(<GuestTable />);
     const block = [
-      ["firstName", "lastName", "phone", "hotelName", "room", "tags", "needsExtraBed"].join(T),
+      ["firstName", "lastName", "phone", "hotelName", "room", "tags", "separateBeds"].join(T),
       ["Asha", "Raman", "+91 98400 12345", HOTEL, "12", "mehendi; marriage", "yes"].join(T),
       ["", "Guest", "0000", "", "214", "", ""].join(T),
       ["Ravi", "Kumar", "5555", "", "", "", "no"].join(T),
@@ -147,7 +147,7 @@ describe("GuestTable (add guests in a table)", () => {
     expect(rowsOf()).toHaveLength(4);
     expect(cell(1, "Hotel")).toHaveValue(HOTEL);
     expect(cell(1, "Invitation")).toHaveValue("mehendi, marriage");
-    expect(cell(1, "Needs extra bed")).toBeChecked();
+    expect(cell(1, "Separate beds")).toBeChecked();
     expect(cell(2, "Room")).toHaveValue("214");
     expect(cell(4, "First name")).toHaveValue("Anu");
     expect(screen.getByRole("status")).toHaveTextContent("Pasted 4 rows (columns matched by the header row).");
@@ -160,9 +160,9 @@ describe("GuestTable (add guests in a table)", () => {
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     await screen.findByTestId("guest-preview-summary");
     expect(bodyOf(0).guests).toEqual([
-      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, room: "12", invitations: ["mehendi", "marriage"], needsExtraBed: true },
+      { firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345", hotelName: HOTEL, room: "12", invitations: ["mehendi", "marriage"], separateBeds: true },
       { lastName: "Guest", phone: "0000", room: "214" },
-      { firstName: "Ravi", lastName: "Kumar", phone: "5555", room: "301", checkIn: "2026-12-09", needsExtraBed: false },
+      { firstName: "Ravi", lastName: "Kumar", phone: "5555", room: "301", checkIn: "2026-12-09", separateBeds: false },
       { firstName: "Anu", lastName: "Kumar", phone: "6666" },
     ]);
   });
@@ -334,7 +334,7 @@ describe("GuestTable (add guests in a table)", () => {
 });
 
 describe("GuestManager (Edit)", () => {
-  const room = (label: string): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null });
+  const room = (label: string): Room => ({ label, hotelName: null, floor: null, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
   const asha: GuestRecord = {
     id: "g1",
     firstName: "Asha",

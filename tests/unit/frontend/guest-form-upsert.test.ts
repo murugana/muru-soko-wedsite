@@ -30,8 +30,8 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
   it("editing: id + only the changed fields; a cleared field becomes null", () => {
     const original = { id: "g1", values: filled };
     expect(buildGuestUpsert(filled, original).item).toEqual({ id: "g1" });
-    const { item } = buildGuestUpsert({ ...filled, room: "", needsExtraBed: true, invitations: ["marriage", "mehendi"] }, original);
-    expect(item).toEqual({ id: "g1", room: null, needsExtraBed: true });
+    const { item } = buildGuestUpsert({ ...filled, room: "", separateBeds: true, invitations: ["marriage", "mehendi"] }, original);
+    expect(item).toEqual({ id: "g1", room: null, separateBeds: true });
   });
 
   it("invitations: no invitation is left out when adding; editing them sends the new list (in list order)", () => {
@@ -57,7 +57,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       partySize: 3,
       partyAdults: 3,
       partyKids: 0,
-      needsExtraBed: true,
+      separateBeds: true,
       accommodation: { hotelName: "Taj", stayingOnProperty: false, room: "4", checkIn: "2026-12-08", checkOut: null, notes: null },
       arrival: null,
       arrivalSelfArranged: false,
@@ -67,7 +67,7 @@ describe("buildGuestUpsert (guest form → upsert parameters)", () => {
       pushSubscriptions: 0,
     };
     const v = guestToForm(g);
-    expect(v).toMatchObject({ invitations: ["mehendi"], partyAdults: "3", partyKids: "0", hotelName: "Taj", room: "4", checkIn: "2026-12-08", needsExtraBed: true, stayingOnProperty: false });
+    expect(v).toMatchObject({ invitations: ["mehendi"], partyAdults: "3", partyKids: "0", hotelName: "Taj", room: "4", checkIn: "2026-12-08", separateBeds: true, stayingOnProperty: false });
     expect(buildGuestUpsert(v, { id: "g1", values: v }).item).toEqual({ id: "g1" });
   });
 });

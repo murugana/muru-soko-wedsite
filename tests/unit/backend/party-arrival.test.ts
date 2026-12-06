@@ -61,25 +61,25 @@ describe("guestUpsertItemSchema: party fields", () => {
   const base = { firstName: "A", lastName: "B", phone: "1234" };
 
   it("normalises the party name and keeps omitted fields omitted", () => {
-    const g = guestUpsertItemSchema.parse({ ...base, partyName: "  The Raman  family", partyAdults: 3, needsExtraBed: true, room: " 7 " });
-    expect(g).toMatchObject({ partyName: "The Raman family", partyAdults: 3, needsExtraBed: true, room: "7" });
+    const g = guestUpsertItemSchema.parse({ ...base, partyName: "  The Raman  family", partyAdults: 3, separateBeds: true, room: " 7 " });
+    expect(g).toMatchObject({ partyName: "The Raman family", partyAdults: 3, separateBeds: true, room: "7" });
     const omitted = guestUpsertItemSchema.parse(base);
     expect(omitted).not.toHaveProperty("partyName");
     expect(omitted).not.toHaveProperty("partyAdults");
-    expect(omitted).not.toHaveProperty("needsExtraBed");
+    expect(omitted).not.toHaveProperty("separateBeds");
     expect(omitted).not.toHaveProperty("arrivalAlsoFor");
-    expect(guestUpsertItemSchema.parse({ ...base, partyName: null, partyAdults: null, needsExtraBed: null, room: null })).toMatchObject({
+    expect(guestUpsertItemSchema.parse({ ...base, partyName: null, partyAdults: null, separateBeds: null, room: null })).toMatchObject({
       partyName: null,
       partyAdults: null,
-      needsExtraBed: null,
+      separateBeds: null,
       room: null,
     });
   });
 
   it("rejects bad counts, extra-bed values and removed fields", () => {
     for (const partyAdults of [-1, 2.5, 51, "two"]) expect(guestUpsertItemSchema.safeParse({ ...base, partyAdults }).success, String(partyAdults)).toBe(false);
-    expect(guestUpsertItemSchema.safeParse({ ...base, needsExtraBed: "maybe" }).success).toBe(false);
-    for (const gone of ["partySize", "roomNumber", "roommates", "extraBed"]) expect(guestUpsertItemSchema.safeParse({ ...base, [gone]: 1 }).success, gone).toBe(false);
+    expect(guestUpsertItemSchema.safeParse({ ...base, separateBeds: "maybe" }).success).toBe(false);
+    for (const gone of ["partySize", "roomNumber", "roommates", "extraBed", "needsExtraBed"]) expect(guestUpsertItemSchema.safeParse({ ...base, [gone]: 1 }).success, gone).toBe(false);
   });
 
   it("arrivalAlsoFor is a list of guests", () => {

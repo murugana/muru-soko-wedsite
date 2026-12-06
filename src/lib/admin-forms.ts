@@ -236,7 +236,6 @@ export interface GuestFormValues {
   /** Room needs: "" (any floor) / "first" / "ground"; separate beds; the guests (ids) they share a room with. */
   floorNeed: string;
   separateBeds: boolean;
-  needsExtraBed: boolean;
   roomsWith: string[];
 }
 
@@ -258,7 +257,6 @@ export const EMPTY_GUEST_FORM: GuestFormValues = {
   kid: false,
   floorNeed: "",
   separateBeds: false,
-  needsExtraBed: false,
   roomsWith: [],
 };
 
@@ -296,7 +294,6 @@ export function buildGuestPayload(v: GuestFormValues): { payload: GuestInput | n
       kid: v.kid,
       floorNeed: v.floorNeed === "first" || v.floorNeed === "ground" ? v.floorNeed : null,
       separateBeds: v.separateBeds,
-      needsExtraBed: v.needsExtraBed,
       roomsWith: [...v.roomsWith],
       accommodation: {
         hotelName: blankToNull(v.hotelName),
@@ -333,7 +330,6 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
     kid: !!g.kid,
     floorNeed: g.floorNeed ?? "",
     separateBeds: !!g.separateBeds,
-    needsExtraBed: !!g.needsExtraBed,
     roomsWith: [...(g.roomsWith ?? [])],
   };
 }
@@ -359,7 +355,6 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     kid: p.kid ?? false,
     floorNeed: p.floorNeed ?? null,
     separateBeds: p.separateBeds ?? false,
-    needsExtraBed: p.needsExtraBed ?? false,
     roomsWith: p.roomsWith ?? [],
   };
 }

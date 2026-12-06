@@ -148,6 +148,13 @@
       "when": 1797200000000,
       "tag": "0020_room_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0021_room_extra_bed",
+      "breakpoints": true
     }
   ]
 }

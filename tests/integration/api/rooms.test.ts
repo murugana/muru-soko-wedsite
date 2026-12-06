@@ -1,7 +1,8 @@
 /**
  * Room list (POST/GET /api/admin/rooms) and putting guests in its rooms (guest upsert, `room`): auth, dry run,
  * add / update / unchanged / remove, all-or-nothing validation, labels matched ignoring case and spaces, room needs,
- * extra beds and maximum occupancy.
+ * the room's extra bed (automatic for a 3rd adult or any kid, the admin can override; flagged until arranged) and
+ * capacity (beds + extra bed; a warning, never refused).
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -67,7 +68,7 @@ describe("room list", () => {
     expect(list.map((r) => r.label)).toEqual(Array.from({ length: 40 }, (_, i) => String(i + 1)));
     expect(list.filter((r) => r.floor === 0)).toHaveLength(20);
     expect(list.filter((r) => r.floor === 1)).toHaveLength(20);
-    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, maxAdults: 2, maxKids: 2, roomNumber: null, notes: null });
+    expect(list[0]).toEqual({ label: "1", hotelName: null, floor: 0, bedType: null, extraBeds: 0, extraBedNeeded: null, maxAdults: 2, roomNumber: null, notes: null });
 
     const again = (await (await rooms({ rooms: forty() })).json()) as RoomsResponse;
     expect(again.summary.unchanged).toBe(40);
@@ -94,23 +95,19 @@ describe("room list", () => {
     expect(unknown.results[0].errors).toEqual({ room: 'There is no room "99" on the room list' });
 
     const res = await place([
-      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: " 7", needsExtraBed: true },
+      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: " 7" },
       { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "7" },
     ]);
     expect(res.status, await res.clone().text()).toBe(200);
     const data = (await res.json()) as GuestUpsertResponse;
     expect(data.results[0].changes?.room).toEqual({ from: null, to: "7" });
-    expect(data.results[0].warnings?.room).toMatch(/No extra bed — Ram Jay needs one/);
+    expect(data.results[0].warnings).toBeUndefined();
 
     const list = await plan();
     const seven = list.find((r) => r.label === "7")!;
     expect(seven.guests.map((g) => g.name)).toEqual(["Ram Jay", "Asha Iyer"]);
-    expect(seven).toMatchObject({ adults: 2, kids: 0, unmet: ["No extra bed — Ram Jay needs one"] });
+    expect(seven).toMatchObject({ adults: 2, kids: 0, unmet: [], extraBed: { needed: false, auto: false } });
     expect(list.find((r) => r.label === "1")!.guests).toEqual([]);
-
-    // An extra bed clears the flag.
-    await rooms({ rooms: [{ label: "7", floor: 1, bedType: "king", extraBeds: 1, roomNumber: "114" }] });
-    expect((await plan()).find((r) => r.label === "7")!.unmet).toEqual([]);
   });
 
   it("removing a room makes its guests not roomed (with a warning)", async () => {
@@ -142,28 +139,73 @@ describe("room list", () => {
     expect(two.apart).toEqual(["Asha Iyer rooms with Ram Jay, who is not roomed yet"]);
   });
 
-  it("maximum occupancy: defaults to 2 adults + 2 kids, editable; a full room is an error; can't shrink below its guests", async () => {
-    await rooms({ rooms: [{ label: "1", maxAdults: 1, maxKids: 0 }, { label: "2", maxAdults: 3, maxKids: 0 }, { label: "3" }] });
-    expect((await listRooms()).map((r) => [r.label, r.maxAdults, r.maxKids])).toEqual([
-      ["1", 1, 0],
-      ["2", 3, 0],
-      ["3", 2, 2],
-    ]);
-    expect((await rooms({ rooms: [{ label: "4", maxAdults: 0 }] })).status).toBe(400);
-
-    const full = await place([
+  it("extra bed: needed for a 3rd adult or any kid, flagged until arranged; the admin can say it isn't needed", async () => {
+    await rooms({ rooms: [{ label: "1" }, { label: "2" }] });
+    const res = await place([
       { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "1" },
       { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "1" },
+      { firstName: "Kiran", lastName: "Jay", phone: null, partyName: "Ram's family", kid: true, room: "1" },
     ]);
-    expect(full.status).toBe(400);
-    const data = (await full.json()) as GuestUpsertResponse;
-    expect(data.results.some((r) => /Room 1 is full: 2 adults/.test(String(r.errors?.room)))).toBe(true);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const data = (await res.json()) as GuestUpsertResponse;
+    expect(data.results[2].warnings?.room).toBe("Room 1 needs an extra bed — not arranged with the hotel yet");
+    let one = (await plan()).find((r) => r.label === "1")!;
+    expect(one).toMatchObject({ adults: 2, kids: 1, extraBed: { needed: true, auto: true }, unmet: ["Extra bed needed — not arranged with the hotel yet"] });
+    expect(one.overCapacity).toBeUndefined();
 
-    expect((await place([
-      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "2" },
-      { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "2" },
-    ])).status).toBe(200);
-    const shrink = (await (await rooms({ rooms: [{ label: "2", maxAdults: 1, maxKids: 0 }] })).json()) as RoomsResponse;
-    expect(shrink.results[0].errors?.maxAdults).toMatch(/Room 2 has more guests than that/);
+    // The hotel sets it up: no flag.
+    await rooms({ rooms: [{ label: "1", extraBeds: 1 }] });
+    one = (await plan()).find((r) => r.label === "1")!;
+    expect(one).toMatchObject({ extraBed: { needed: true, auto: true }, unmet: [] });
+
+    // A baby who doesn't need a bed: the admin says it isn't needed (kept while the room's guests change).
+    const off = (await (await rooms({ rooms: [{ label: "1", extraBeds: 0, extraBedNeeded: false }] })).json()) as RoomsResponse;
+    expect(off.results[0].changes).toMatchObject({ extraBeds: { from: 1, to: 0 }, extraBedNeeded: { from: null, to: false } });
+    one = (await plan()).find((r) => r.label === "1")!;
+    expect(one).toMatchObject({ extraBedNeeded: false, extraBed: { needed: false, auto: true }, unmet: [] });
+    expect((await (await rooms({ rooms: [{ label: "1", extraBedNeeded: "no" }] })).json()).results[0].errors).toEqual({ extraBedNeeded: "extraBedNeeded must be true, false or null (automatic)" });
+
+    // Two adults only: not needed (automatic).
+    await place([{ firstName: "Kiran", lastName: "Jay", phone: null, room: "2" }]);
+    await rooms({ rooms: [{ label: "1" }] });
+    one = (await plan()).find((r) => r.label === "1")!;
+    expect(one).toMatchObject({ extraBedNeeded: null, extraBed: { needed: false, auto: false }, unmet: [] });
+  });
+
+  it("capacity: the beds sleep 2 adults (editable) and the extra bed 1 adult or 2 kids; a fuller room is flagged, never refused", async () => {
+    await rooms({ rooms: [{ label: "1" }, { label: "2", maxAdults: 3 }] });
+    expect((await listRooms()).map((r) => [r.label, r.maxAdults])).toEqual([
+      ["1", 2],
+      ["2", 3],
+    ]);
+    expect((await rooms({ rooms: [{ label: "4", maxAdults: 0 }] })).status).toBe(400);
+    expect((await rooms({ rooms: [{ label: "4", maxKids: 2 }] })).status).toBe(400);
+
+    // 3 adults fit (the 3rd on the extra bed); a 4th is over capacity — a warning, saved anyway.
+    const three = await place([
+      { firstName: "Ram", lastName: "Jay", phone: "+91 90000 11111", room: "1" },
+      { firstName: "Asha", lastName: "Iyer", phone: "+91 90000 33333", room: "1" },
+      { firstName: "Mala", lastName: "Jay", phone: null, partyName: "Ram's family", room: "1" },
+    ]);
+    expect(three.status, await three.clone().text()).toBe(200);
+    let one = (await plan()).find((r) => r.label === "1")!;
+    expect(one).toMatchObject({ adults: 3, kids: 0, extraBed: { needed: true, auto: true } });
+    expect(one.overCapacity).toBeUndefined();
+
+    const four = await place([{ firstName: "Gopi", lastName: "Jay", phone: null, partyName: "Ram's family", room: "1" }]);
+    expect(four.status, await four.clone().text()).toBe(200);
+    expect(((await four.json()) as GuestUpsertResponse).results[0].warnings?.room).toMatch(
+      /^Room 1 is over capacity: 4 adults — room sleeps 2 adults \+ an extra bed \(1 adult or 2 kids\)/,
+    );
+    one = (await plan()).find((r) => r.label === "1")!;
+    expect(one.guests).toHaveLength(4);
+    expect(one.overCapacity).toBe("4 adults — room sleeps 2 adults + an extra bed (1 adult or 2 kids)");
+
+    // Bigger beds clear it; smaller beds than the guests in it is a warning, saved.
+    await rooms({ rooms: [{ label: "1", maxAdults: 3 }] });
+    expect((await plan()).find((r) => r.label === "1")!.overCapacity).toBeUndefined();
+    const shrink = (await (await rooms({ rooms: [{ label: "1", maxAdults: 1 }] })).json()) as RoomsResponse;
+    expect(shrink.results[0]).toMatchObject({ action: "update", warnings: { maxAdults: "Room 1 is over capacity: 4 adults — room sleeps 1 adult + an extra bed (1 adult or 2 kids)" } });
+    expect((await listRooms()).find((r) => r.label === "1")!.maxAdults).toBe(1);
   });
 });

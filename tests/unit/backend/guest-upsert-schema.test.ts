@@ -34,8 +34,8 @@ describe("guestUpsertItemSchema", () => {
   it("accepts booleans, dates, party fields and a guest id", () => {
     const id = "6f1c1a52-6d55-4b8e-9b2a-2a8f4f7f1c11";
     expect(
-      guestUpsertItemSchema.parse({ id, stayingOnProperty: false, needsExtraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: " The  Iyers ", partyAdults: 4, role: "admin" }),
-    ).toEqual({ id, stayingOnProperty: false, needsExtraBed: true, checkIn: "2026-12-08", checkOut: null, partyName: "The Iyers", partyAdults: 4, role: "admin" });
+      guestUpsertItemSchema.parse({ id, stayingOnProperty: false, separateBeds: true, checkIn: "2026-12-08", checkOut: null, partyName: " The  Iyers ", partyAdults: 4, role: "admin" }),
+    ).toEqual({ id, stayingOnProperty: false, separateBeds: true, checkIn: "2026-12-08", checkOut: null, partyName: "The Iyers", partyAdults: 4, role: "admin" });
   });
 
   it("accepts partyAdults / partyKids as whole numbers 0–50 or null", () => {

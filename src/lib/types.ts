@@ -199,8 +199,6 @@ export interface GuestRoomNeeds {
   floorNeed?: FloorNeed | null;
   /** Separate (twin) beds, not one king bed. */
   separateBeds?: boolean;
-  /** An extra bed in their room (met by a room whose "Extra bed" is ticked). */
-  needsExtraBed?: boolean;
   /** Other guests (ids) this guest shares a room with: their rooms are one room (any number of guests). */
   roomsWith?: string[];
 }
@@ -230,7 +228,6 @@ export type GuestInput = {
   kid?: boolean;
   floorNeed?: FloorNeed | null;
   separateBeds?: boolean;
-  needsExtraBed?: boolean;
   /** Guest ids. */
   roomsWith?: string[];
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
@@ -261,7 +258,6 @@ export const GUEST_UPSERT_FIELDS = [
   "kid",
   "floorNeed",
   "separateBeds",
-  "needsExtraBed",
   "roomsWith",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
@@ -320,8 +316,6 @@ export interface GuestUpsertInput {
   floorNeed?: FloorNeed | null;
   /** Room need: separate (twin) beds; null = no. */
   separateBeds?: boolean | null;
-  /** Room need: an extra bed in their room; null = no. */
-  needsExtraBed?: boolean | null;
   /**
    * Other guests this guest shares a room with: each a guest id or a full name ("Madhuri Popuri", exactly one guest
    * on the list or in the same request). A comma-separated string is accepted too. [] / null = none.
@@ -377,16 +371,18 @@ export interface Room {
   /** 0 = ground floor, 1 = first floor, …; null = not known. */
   floor: number | null;
   bedType: BedType | null;
+  /** Extra beds the hotel has set up ("arranged"); 0 = none yet. */
   extraBeds: number;
-  /** Maximum occupancy: adults, and kids on top (a kid can also take an adult's place). Default 2 + 2. */
+  /** Whether the room needs an extra bed: null = automatic (a 3rd adult or any kid); true / false = the admin's choice. */
+  extraBedNeeded: boolean | null;
+  /** Adults the beds sleep (default 2); the extra bed sleeps 1 more adult or 2 kids. */
   maxAdults: number;
-  maxKids: number;
   /** The hotel's room number; null until the hotel assigns it. */
   roomNumber: string | null;
   notes: string | null;
 }
 
-export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "maxAdults", "maxKids", "roomNumber", "notes"] as const;
+export const ROOM_FIELDS = ["hotelName", "floor", "bedType", "extraBeds", "extraBedNeeded", "maxAdults", "roomNumber", "notes"] as const;
 export type RoomField = (typeof ROOM_FIELDS)[number];
 
 /** One room in POST /api/admin/rooms: the room with this label is created or replaced (omitted fields are empty). */
@@ -435,7 +431,9 @@ export interface RoomWithGuests extends Room {
   unmet: string[];
   /** "Rooms with" that this room splits: "Sahana Naresh rooms with Madhuri Popuri, who is in room 8 / not roomed yet". */
   apart: string[];
-  /** "3 adults, 1 kid — room holds 2 adults + 2 kids" when more guests are in it than it holds. */
+  /** The extra bed: `needed` (the admin's choice, else the automatic rule) and what the automatic rule says. */
+  extraBed: { needed: boolean; auto: boolean };
+  /** "3 adults, 1 kid — room sleeps 2 adults + an extra bed (1 adult or 2 kids)" when it's fuller than that (a warning). */
   overCapacity?: string;
 }
 

@@ -166,12 +166,12 @@ describe("buildGuestPayload party fields", () => {
   const base = { ...EMPTY_GUEST_FORM, firstName: "Asha", lastName: "Raman", phone: "+91 98400 12345" };
 
   it("includes party name, counts and the extra-bed need", () => {
-    const { payload } = buildGuestPayload({ ...base, partyName: "  The Raman  family ", partyAdults: "3", needsExtraBed: true });
-    expect(payload).toMatchObject({ partyName: "The Raman family", partyAdults: 3, partyKids: 0, needsExtraBed: true });
+    const { payload } = buildGuestPayload({ ...base, partyName: "  The Raman  family ", partyAdults: "3", separateBeds: true });
+    expect(payload).toMatchObject({ partyName: "The Raman family", partyAdults: 3, partyKids: 0, separateBeds: true });
   });
 
   it("sends null for an empty party and validates the counts", () => {
-    expect(buildGuestPayload(base).payload).toMatchObject({ partyName: null, partyAdults: null, partyKids: null, needsExtraBed: false });
+    expect(buildGuestPayload(base).payload).toMatchObject({ partyName: null, partyAdults: null, partyKids: null, separateBeds: false });
     for (const bad of ["2.5", "abc", "51"]) {
       const r = buildGuestPayload({ ...base, partyAdults: bad });
       expect(r.payload, bad).toBeNull();

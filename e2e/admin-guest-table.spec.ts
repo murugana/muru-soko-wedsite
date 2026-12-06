@@ -13,7 +13,7 @@ interface ApiGuest {
   partySize: number | null;
   partyAdults: number | null;
   partyKids: number | null;
-  needsExtraBed?: boolean;
+  separateBeds?: boolean;
   accommodation: { hotelName: string | null; stayingOnProperty: boolean; room: string | null; checkIn: string | null; checkOut: string | null };
   arrival: { flightNumber: string; arrivalAt: string } | null;
 }
@@ -46,7 +46,7 @@ test.describe("admin guest table (UI)", () => {
     await cell(1, "Party").fill(party);
     await expect(table.getByTestId("guest-table-row").first().getByTestId("party-hint")).toHaveAttribute("data-kind", "new");
     await cell(1, "Adults").fill("2");
-    await cell(1, "Needs extra bed").check();
+    await cell(1, "Separate beds").check();
     await cell(1, "Arrival flight").fill("ek 544");
     await cell(1, "Lands (IST)").fill("2026-12-08T03:35");
 
@@ -55,7 +55,7 @@ test.describe("admin guest table (UI)", () => {
     await expect(cell(2, "Last name")).toHaveValue(last);
     await cell(2, "First name").fill("Arjun");
     await cell(2, "Phone").fill(phone2);
-    await cell(2, "Needs extra bed").uncheck();
+    await cell(2, "Separate beds").uncheck();
 
     await table.getByRole("button", { name: "Preview changes" }).click();
     await expect(table.getByTestId("guest-preview-summary")).toContainText("2 new · 0 to update · 0 unchanged · 0 with errors");
@@ -87,12 +87,12 @@ test.describe("admin guest table (UI)", () => {
     expect(meera.invitations).toEqual(["mehendi", "marriage"]);
     expect(arjun.invitations).toEqual(["mehendi", "marriage"]); // duplicated row
     expect(meera.partyName).toBe(party);
-    expect(meera).toMatchObject({ partySize: 2, partyAdults: 2, partyKids: 0, needsExtraBed: true });
+    expect(meera).toMatchObject({ partySize: 2, partyAdults: 2, partyKids: 0, separateBeds: true });
     expect(meera.accommodation).toMatchObject({ hotelName: VENUE, stayingOnProperty: true, room: r1, checkIn: "2026-12-08", checkOut: "2026-12-11" });
     // 03:35 IST on Dec 8 = 22:05 UTC on Dec 7.
     expect(meera.arrival).toMatchObject({ flightNumber: "EK 544", arrivalAt: "2026-12-07T22:05:00.000Z" });
     expect(arjun.partyName).toBe(party);
-    expect(arjun).toMatchObject({ needsExtraBed: false });
+    expect(arjun).toMatchObject({ separateBeds: false });
     expect(arjun.accommodation).toMatchObject({ room: r2, stayingOnProperty: true });
 
     // The guest list shows them once the page refreshed.

@@ -374,22 +374,28 @@ describe("0016_manager_and_support on existing data", () => {
 });
 
 describe("drizzle migrator on an existing database", () => {
-  it("applies the newest migration to a database migrated up to the one before (as production is upgraded)", async () => {
+  it("applies the newest migrations to a database migrated up to older ones (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");
     const { migrate } = await import("drizzle-orm/pglite/migrator");
     const os = await import("node:os");
     const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
-    // A copy of the migrations folder without the newest migration.
-    const older = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
-    fs.mkdirSync(path.join(older, "meta"));
-    for (const e of journal.entries.slice(0, -1)) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(older, `${e.tag}.sql`));
-    fs.writeFileSync(path.join(older, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }));
+    // A copy of the migrations folder up to (and including) migration `tag`.
+    const upTo = (tag: string) => {
+      const entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith(tag)) + 1);
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+      fs.mkdirSync(path.join(folder, "meta"));
+      for (const e of entries) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+      fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+      return { folder, n: entries.length };
+    };
+    const at0019 = upTo("0019_");
+    const at0020 = upTo("0020_");
 
     const client = new PGlite();
     const db = drizzle(client);
-    await migrate(db, { migrationsFolder: older });
+    await migrate(db, { migrationsFolder: at0019.folder });
     const count = async () => Number((await rows<{ n: number }>(client, "select count(*)::int as n from drizzle.__drizzle_migrations"))[0].n);
-    expect(await count()).toBe(journal.entries.length - 1);
+    expect(await count()).toBe(at0019.n);
     // 0020 on data as production has it: party rooms, party sizes, one arrival answer per party.
     await client.exec(`insert into rooms (label, extra_beds) values ('1', 0), ('7', 0)`);
     await client.exec(`insert into guests (first_name, last_name, last_name_normalized, party_name, party_size, is_kid, extra_bed, arrival_flight, arrival_at, arrival_self_arranged) values
@@ -400,8 +406,8 @@ describe("drizzle migrator on an existing database", () => {
       ('Lone', 'Guest', 'guest', null, null, false, false, null, null, false)`);
     await client.exec(`insert into party_rooms (party_key, occupants, people, extra_bed, room_label) values
       ('ram''s family', 'Ram Jay, Divya Jay & Tara Jay', 3, true, '7')`);
-    await migrate(db, { migrationsFolder: dir });
-    expect(await count()).toBe(journal.entries.length);
+    await migrate(db, { migrationsFolder: at0020.folder });
+    expect(await count()).toBe(at0020.n);
     const g = await rows<{ first_name: string; id: string; room_label: string | null; rooms_with: string[]; needs_extra_bed: boolean; party_adults: number | null; party_kids: number | null; arrival_flight: string | null; arrival_self_arranged: boolean; arrival_by: string | null }>(
       client,
       "select first_name, id, room_label, rooms_with, needs_extra_bed, party_adults, party_kids, arrival_flight, arrival_self_arranged, arrival_by from guests order by first_name",
@@ -424,6 +430,22 @@ describe("drizzle migrator on an existing database", () => {
     const cols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'guests'")).map((c) => c.column_name);
     for (const c of ["room_number", "roommates", "party_size", "extra_bed"]) expect(cols).not.toContain(c);
     expect(await rows(client, "select key from data_versions where key = 'party_rooms'")).toEqual([]);
-    fs.rmSync(older, { recursive: true, force: true });
+
+    // 0021: the extra bed is the room's. Room 7 keeps its arranged bed; the guest need and rooms.max_kids go; the
+    // database no longer refuses a full room.
+    await client.exec(`update rooms set extra_beds = 1 where label = '7'`);
+    await migrate(db, { migrationsFolder: dir });
+    expect(await count()).toBe(journal.entries.length);
+    expect(await rows(client, "select label, extra_beds, extra_bed_needed, max_adults from rooms order by label")).toEqual([
+      { label: "1", extra_beds: 0, extra_bed_needed: null, max_adults: 2 },
+      { label: "7", extra_beds: 1, extra_bed_needed: null, max_adults: 2 },
+    ]);
+    const guestCols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'guests'")).map((c) => c.column_name);
+    expect(guestCols).not.toContain("needs_extra_bed");
+    const roomCols = (await rows<{ column_name: string }>(client, "select column_name from information_schema.columns where table_name = 'rooms'")).map((c) => c.column_name);
+    expect(roomCols).not.toContain("max_kids");
+    await client.exec(`update guests set room_label = '7'`);
+    expect(Number((await rows<{ n: number }>(client, "select count(*)::int as n from guests where room_label = '7'"))[0].n)).toBe(5);
+    for (const f of [at0019.folder, at0020.folder]) fs.rmSync(f, { recursive: true, force: true });
   });
 });
