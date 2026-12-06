@@ -195,3 +195,19 @@ export function resortHotelName(guests: readonly { accommodation: { hotelName: s
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? fallback;
 }
+
+/**
+ * The room form's Hotel choices: the wedding resort first (stored as no hotel name), then the other hotels of the
+ * Hotels tab. `hotelNames`: the Hotels tab's hotels; `resortNames`: how the resort is named (content/site.json venue).
+ */
+export interface HotelChoices {
+  resort: string;
+  others: string[];
+}
+
+export function hotelChoices(hotelNames: readonly string[], resortNames: readonly string[]): HotelChoices {
+  const key = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const resortKeys = new Set(resortNames.map(key));
+  const resort = hotelNames.find((h) => resortKeys.has(key(h))) ?? resortNames[resortNames.length - 1] ?? "The wedding resort";
+  return { resort, others: hotelNames.filter((h) => !resortKeys.has(key(h))).sort((a, b) => a.localeCompare(b)) };
+}
