@@ -122,7 +122,7 @@
     "roomsTitle": "Your party's rooms",
     "partyTitle": "Your party",
     "room": "Room {number}",
-    "roomUnassigned": "Room to be assigned",
+    "roomUnassigned": "Room to be assigned on check-in",
     "yourRoom": "Your room",
     "extraBed": "Extra bed",
     "sharingWith": "Sharing with {who}",
