@@ -206,7 +206,10 @@
     "newPartyName": "The {lastName} family",
     "noticeTitle": "Your details",
     "noticeUpdated": "{name} updated your details: {fields}.",
-    "noticeAdded": "{name} added you to {party}."
+    "noticeAdded": "{name} added you to {party}.",
+    "transportNoticeTitle": "Transport needed: {name}",
+    "transportNoticeSelf": "{name} ({party}) said they will need transport.",
+    "transportNoticeOther": "{actor} said {name} ({party}) will need transport."
   },
   "join": {
     "title": "Join us",
