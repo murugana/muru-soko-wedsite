@@ -8,6 +8,7 @@ import { expect, loginViaApi, test, uid } from "./support/fixtures";
  */
 test.describe("room list", () => {
   test("admin puts guests in a room in the Rooms tab (extra bed ticks itself, admin ticks / unticks, over capacity flagged); the Directory and the guest see it", async ({ page, browser, baseURL, makeGuest, admin }) => {
+    test.slow(); // four put-in-room rounds, the Directory and a guest login (WebKit in CI took 38–48s of the 45s)
     // Labels and party names are unique per test (the e2e database is shared).
     const id = uid();
     const label = `e2e${id}`;
