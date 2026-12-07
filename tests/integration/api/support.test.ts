@@ -95,10 +95,10 @@ describe("support requests", () => {
     expect(request.messages).toEqual([expect.objectContaining({ kind: "message", body: "We land at 3 AM — is there a car?", authorName: "Priya Sharma", authorStaff: false, mine: true })]);
     // The guest never gets the assignee or History.
     expect(request.staff).toBeUndefined();
-    // Assigned on opening: everyone has 0 open requests → admins first, then by name → Admin Admin.
+    // Nobody is assigned automatically: it starts unassigned.
     const [queued] = (await (await queue(req("GET", "/x", { cookie: manager }))).json()).requests as SupportRequest[];
-    expect(queued.staff!.assignee).toEqual({ id: ids.Admin, name: "Admin Admin" });
-    expect(queued.staff!.history).toEqual([expect.objectContaining({ kind: "created", actorName: "Priya Sharma", toText: "Admin Admin", fromText: null })]);
+    expect(queued.staff!.assignee).toBeNull();
+    expect(queued.staff!.history).toEqual([expect.objectContaining({ kind: "created", actorName: "Priya Sharma", toText: null, fromText: null })]);
 
     expect(pushedTo()).toEqual(["admin", "boss", "manager"]);
     expect(payloads()[0]).toMatchObject({ title: "Help request from Priya Sharma", url: `/admin?request=${requestId}#support`, tag: `support-${requestId}` });
@@ -133,9 +133,11 @@ describe("support requests", () => {
     const { request } = (await res.json()) as { request: SupportRequest };
     expect(request.status).toBe("open");
     expect(request.messages.at(-1)).toMatchObject({ authorName: "Mani Kandan", authorStaff: true, mine: true, kind: "message" });
-    // The creator and the assignee (Admin Admin) are told.
-    expect(pushedTo()).toEqual(["admin", "priya"]);
+    // The creator is told (nobody is assigned yet).
+    expect(pushedTo()).toEqual(["priya"]);
     expect(payloads().find((p) => p.url === `/support#request-${requestId}`)).toMatchObject({ title: "Mani Kandan replied: Airport pickup", body: "Yes — a driver will meet you." });
+    // Replying doesn't assign it to the helper.
+    expect(request.staff!.assignee).toBeNull();
     expect(request.staff!.history.map((h) => h.kind)).toEqual(["created", "replied"]);
     const priyaInbox = await inboxOf(priya);
     expect(priyaInbox.find((n) => n.kind === "support-update")?.title).toBe("Mani Kandan replied: Airport pickup");
@@ -151,10 +153,10 @@ describe("support requests", () => {
     const { request } = (await res.json()) as { request: SupportRequest };
     expect(request).toMatchObject({ status: "resolved", resolution: "Driver booked: Ravi, +91 98400 00000.", resolvedByName: "Asha Boss" });
     expect(request.messages.at(-1)).toMatchObject({ kind: "resolution", authorName: "Asha Boss" });
-    expect(pushedTo()).toEqual(["admin", "manager", "priya"]);
+    expect(pushedTo()).toEqual(["manager", "priya"]);
     expect(request.staff!.history.at(-1)).toMatchObject({ kind: "resolved", actorName: "Asha Boss" });
-    // Resolving doesn't change the assignee (anyone can resolve).
-    expect(request.staff!.assignee!.name).toBe("Admin Admin");
+    // Resolving doesn't assign it either.
+    expect(request.staff!.assignee).toBeNull();
     const byUrl = Object.fromEntries(payloads().map((p) => [p.url, p.title]));
     expect(byUrl[`/support#request-${requestId}`]).toBe("Resolved: Airport pickup");
     expect(byUrl[`/admin?request=${requestId}#support`]).toBe("Resolved: Airport pickup");
@@ -170,10 +172,10 @@ describe("support requests", () => {
     const { request } = (await res.json()) as { request: SupportRequest };
     expect(request).toMatchObject({ status: "open", resolution: null, resolvedByName: null });
     expect(request.messages.at(-1)).toMatchObject({ kind: "reopened", body: "Our flight moved to 5 AM.", mine: true });
-    expect(pushedTo()).toEqual(["admin", "boss", "manager"]);
+    expect(pushedTo()).toEqual(["boss", "manager"]);
     expect(payloads()[0]).toMatchObject({ title: "Priya Sharma reopened: Airport pickup", url: `/admin?request=${requestId}#support` });
     const [row] = await latest("support-update", 1);
-    expect([...row.recipientGuestIds].sort()).toEqual([ids.Admin, ids.Boss, ids.Kandan].sort());
+    expect([...row.recipientGuestIds].sort()).toEqual([ids.Boss, ids.Kandan].sort());
     // A bystander guest gets nothing.
     expect((await inboxOf(olga)).some((n) => n.kind === "support-update")).toBe(false);
   });
@@ -230,13 +232,13 @@ describe("support requests", () => {
     expect(after.find((r) => r.id === requestId)!.messages.find((m) => m.id === resolution.id)!.body).toBe("Driver booked: Ravi, +91 98400 00000.");
   });
 
-  it("any admin or manager reassigns a request: the new assignee is notified, History records it; only admins / managers can be assignees", async () => {
-    // The manager gives it to the other admin.
+  it("any admin or manager assigns / reassigns a request: the new assignee is notified, History records it; only admins / managers can be assignees", async () => {
+    // The manager gives the unassigned request to the other admin.
     const res = await assign(req("POST", "/x", { cookie: manager, body: { assigneeId: ids.Boss } }), ctx(requestId));
     expect(res.status, await res.clone().text()).toBe(200);
     const { request } = (await res.json()) as { request: SupportRequest };
     expect(request.staff!.assignee).toEqual({ id: ids.Boss, name: "Asha Boss" });
-    expect(request.staff!.history.at(-1)).toMatchObject({ kind: "assigned", actorName: "Mani Kandan", fromText: "Admin Admin", toText: "Asha Boss" });
+    expect(request.staff!.history.at(-1)).toMatchObject({ kind: "assigned", actorName: "Mani Kandan", fromText: null, toText: "Asha Boss" });
     expect(pushedTo()).toEqual(["boss"]);
     expect(payloads()[0]).toMatchObject({ title: "Mani Kandan assigned you: Airport pickup", url: `/admin?request=${requestId}#support` });
     // Same assignee again: nothing changes, nobody notified.
@@ -267,11 +269,10 @@ describe("support requests", () => {
     const thirdId = ((await third.json()) as { request: SupportRequest }).request.id;
     const all = (await (await queue(req("GET", "/x", { cookie: manager }))).json()).requests as SupportRequest[];
     expect(all.map((r) => r.id)).toEqual([requestId, thirdId, secondId]);
-    // New requests go to whoever has the fewest open ones: Admin Admin has the first, so Asha Boss gets the next;
-    // the second was resolved, so the third goes to Asha Boss again (0 open) rather than Mani Kandan (admins first).
+    // New requests stay unassigned (resolving the second didn't assign it either).
     const byId = Object.fromEntries(all.map((r) => [r.id, r]));
-    expect(byId[secondId].staff!.assignee!.name).toBe("Asha Boss");
-    expect(byId[thirdId].staff!.assignee!.name).toBe("Asha Boss");
+    expect(byId[secondId].staff!.assignee).toBeNull();
+    expect(byId[thirdId].staff!.assignee).toBeNull();
     const open = (await (await queue(req("GET", "/x?status=open", { cookie: admin }))).json()).requests as SupportRequest[];
     expect(open.map((r) => r.status)).toEqual(["open", "open"]);
     expect((await queue(req("GET", "/x?status=nope", { cookie: admin }))).status).toBe(400);
@@ -291,7 +292,7 @@ describe("support requests", () => {
     expect((await editMessage(req("PATCH", "/x", { cookie, body: { body: "y" } }), msgCtx(requestId, seen[0].messages[0].id))).status).toBe(403);
   });
 
-  it("an unassigned request (e.g. its assignee was removed) shows unassigned; the next helper who replies takes it", async () => {
+  it("an unassigned request (e.g. its assignee was removed) shows unassigned; a helper replying doesn't take it", async () => {
     const db = await getDb();
     const { supportRequests } = await import("@/server/db/schema");
     await db.update(supportRequests).set({ assigneeId: null }).where(eq(supportRequests.id, requestId));
@@ -299,11 +300,8 @@ describe("support requests", () => {
     expect(before.staff!.assignee).toBeNull();
     const res = await staffMessage(req("POST", "/x", { cookie: boss, body: { body: "I'll take this one." } }), ctx(requestId));
     const { request } = (await res.json()) as { request: SupportRequest };
-    expect(request.staff!.assignee).toEqual({ id: ids.Boss, name: "Asha Boss" });
-    expect(request.staff!.history.slice(-2).map((h) => [h.kind, h.actorName, h.fromText, h.toText])).toEqual([
-      ["replied", "Asha Boss", null, null],
-      ["assigned", "Asha Boss", null, "Asha Boss"],
-    ]);
+    expect(request.staff!.assignee).toBeNull();
+    expect(request.staff!.history.at(-1)).toMatchObject({ kind: "replied", actorName: "Asha Boss" });
   });
 
   it("deleting the creator removes their requests (cascade)", async () => {

@@ -192,26 +192,24 @@ test.describe("support requests", () => {
     const id = uid();
     const subject = `Wheelchair at the airport ${id}`;
     const guest = await makeGuest({ firstName: "Indu" });
-    const meera = await makeGuest({ firstName: "Meera", role: "manager" });
     const nila = await makeGuest({ firstName: "Nila", role: "manager" });
     await loginViaApi(page, guest.lastName, guest.last4);
     const res = await page.request.post("/api/support", { data: { subject, message: "My mother needs a wheelchair." } });
     expect(res.status(), await res.text()).toBe(201);
     const requestId = ((await res.json()) as { request: { id: string } }).request.id;
 
-    // The admin opens it: it's already assigned to someone; History is there but collapsed.
+    // The admin opens it: nobody is assigned automatically; History is there but collapsed.
     await loginViaApi(page, "Admin", "0000");
     await page.goto(`/admin?request=${requestId}#support`);
     const item = page.getByTestId("support-queue-item").filter({ hasText: subject });
-    await expect(item.getByTestId("support-assigned-to")).toHaveText(/^Assigned to .+/);
+    await expect(item.getByTestId("support-assigned-to")).toHaveText("Unassigned");
     const history = item.getByTestId("support-history");
     await expect(history).not.toHaveAttribute("open", "");
     await expect(history.locator("summary")).toHaveText("History (1)");
     await expect(item.getByTestId("support-history-entry")).toBeHidden();
 
-    // Assign it to a manager who doesn't have it (it may have gone to one of them: fewest open requests).
-    const was = (await item.getByTestId("support-assigned-to").textContent())!.replace("Assigned to ", "");
-    const to = was === `Meera ${meera.lastName}` ? `Nila ${nila.lastName}` : `Meera ${meera.lastName}`;
+    // Assign it to a manager.
+    const to = `Nila ${nila.lastName}`;
     await item.getByTestId("support-assignee").getByLabel("Assigned to").selectOption({ label: `${to} (manager)` });
     await expect(item.getByTestId("support-assignee").getByRole("status")).toHaveText(`Assigned to ${to}.`);
     await expect(item.getByTestId("support-assigned-to")).toHaveText(`Assigned to ${to}`);
@@ -219,8 +217,8 @@ test.describe("support requests", () => {
     await history.locator("summary").click();
     const entries = item.getByTestId("support-history-entry");
     await expect(entries).toHaveCount(2);
-    await expect(entries.first()).toContainText(`Indu ${guest.lastName} opened it · assigned to`);
-    await expect(entries.last()).toContainText(`Admin Admin assigned it to ${to} (was ${was})`);
+    await expect(entries.first()).toHaveText(new RegExp(`Indu ${guest.lastName} opened it$`));
+    await expect(entries.last()).toContainText(`Admin Admin assigned it to ${to} (was unassigned)`);
 
     // A reply and the resolution land in History too; anyone (here the admin, not the assignee) can resolve.
     await item.getByTestId("support-staff-reply").getByLabel("Reply").fill("Booked one at arrivals.");
