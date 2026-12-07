@@ -176,6 +176,20 @@
       "when": 1797600000000,
       "tag": "0024_signup_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797686400000,
+      "tag": "0025_support_message_edits",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797772800000,
+      "tag": "0026_support_assignee_history",
+      "breakpoints": true
     }
   ]
 }

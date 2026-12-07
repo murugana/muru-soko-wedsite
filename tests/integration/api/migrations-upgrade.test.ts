@@ -373,6 +373,65 @@ describe("0016_manager_and_support on existing data", () => {
   });
 });
 
+
+describe("0026_support_assignee_history on existing data", () => {
+  it("builds each request's History from its messages and assigns it to its resolver, else the last helper who replied, else nobody", async () => {
+    // Through the real migrator (0020 needs its transaction), up to 0025, then 0026.
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const os = await import("node:os");
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+    const upTo = (tag: string) => {
+      const entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith(tag)) + 1);
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+      fs.mkdirSync(path.join(folder, "meta"));
+      for (const e of entries) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+      fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+      return folder;
+    };
+    const db = new PGlite();
+    await migrate(drizzle(db), { migrationsFolder: upTo("0025_") });
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,phone,phone_last4,role) values
+      ('a','Admin','admin','1111','1111','admin'), ('m','Manager','manager','2222','2222','manager'), ('g','Guest','guest','3333','3333','guest')`);
+    const id = async (last: string) => (await rows<{ id: string }>(db, `select id from guests where last_name = '${last}'`))[0].id;
+    const [admin, manager, guest] = [await id("Admin"), await id("Manager"), await id("Guest")];
+    const t = (min: number) => `'2026-12-01T10:${String(min).padStart(2, "0")}:00Z'`;
+    // A: replied by the manager, resolved by the admin, reopened by the guest. B: replied by the manager. C: no reply.
+    await db.exec(`insert into support_requests (subject, guest_id, created_at, status, resolved_by_id) values
+      ('A', '${guest}', ${t(0)}, 'open', null), ('B', '${guest}', ${t(0)}, 'open', null), ('C', '${guest}', ${t(0)}, 'open', null)`);
+    const req = async (subject: string) => (await rows<{ id: string }>(db, `select id from support_requests where subject = '${subject}'`))[0].id;
+    const [a, b, c] = [await req("A"), await req("B"), await req("C")];
+    await db.exec(`update support_requests set resolved_by_id = '${admin}' where id = '${a}';
+      insert into support_messages (request_id, author_id, author_name, author_staff, kind, body, created_at) values
+      ('${a}', '${guest}', 'g Guest', false, 'message', 'help', ${t(0)}),
+      ('${a}', '${manager}', 'm Manager', true, 'message', 'on it', ${t(1)}),
+      ('${a}', '${admin}', 'a Admin', true, 'resolution', 'done', ${t(2)}),
+      ('${a}', '${guest}', 'g Guest', false, 'reopened', 'again', ${t(3)}),
+      ('${b}', '${guest}', 'g Guest', false, 'message', 'help', ${t(0)}),
+      ('${b}', '${manager}', 'm Manager', true, 'message', 'on it', ${t(1)}),
+      ('${c}', '${guest}', 'g Guest', false, 'message', 'help', ${t(0)})`);
+    await migrate(drizzle(db), { migrationsFolder: upTo("0026_") });
+    const hist = await rows<{ subject: string; kind: string; actor_name: string }>(
+      db,
+      "select r.subject, h.kind, h.actor_name from support_history h join support_requests r on r.id = h.request_id order by r.subject, h.created_at, h.seq",
+    );
+    expect(hist.map((h) => `${h.subject} ${h.kind} ${h.actor_name}`)).toEqual([
+      "A created g Guest",
+      "A replied m Manager",
+      "A resolved a Admin",
+      "A reopened g Guest",
+      "B created g Guest",
+      "B replied m Manager",
+      "C created g Guest",
+    ]);
+    expect(await rows(db, "select subject, assignee_id from support_requests order by subject")).toEqual([
+      { subject: "A", assignee_id: admin },
+      { subject: "B", assignee_id: manager },
+      { subject: "C", assignee_id: null },
+    ]);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migrations to a database migrated up to older ones (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");

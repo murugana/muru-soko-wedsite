@@ -624,8 +624,10 @@ export interface SupportMessage {
   authorName: string;
   /** Written by an admin / manager helping (not by the creator). */
   authorStaff: boolean;
-  /** Written by the person looking at it. */
+  /** Written by the person looking at it (they can edit it unless it's a resolution). */
   mine: boolean;
+  /** When the author last edited it, or null. */
+  editedAt: string | null;
 }
 
 export interface SupportRequest {
@@ -641,6 +643,33 @@ export interface SupportRequest {
   /** Who asked. */
   guest: { id: string; firstName: string; lastName: string; partyName: string | null };
   messages: SupportMessage[];
+  /** Only for admins / managers (Admin → Support); never sent to guests. */
+  staff?: SupportStaffView;
+}
+
+/** One entry in a request's History (Admin → Support). */
+export interface SupportHistoryEntry {
+  id: string;
+  kind: "created" | "assigned" | "replied" | "edited" | "resolved" | "reopened";
+  actorName: string;
+  /** assigned: the previous assignee's name (null = unassigned); edited: the old text. */
+  fromText: string | null;
+  /** created / assigned: the assignee's name; edited: the new text. */
+  toText: string | null;
+  createdAt: string;
+}
+
+/** What admins and managers see on top of the conversation: who it's assigned to and what happened (oldest first). */
+export interface SupportStaffView {
+  assignee: { id: string; name: string } | null;
+  history: SupportHistoryEntry[];
+}
+
+/** An admin or manager a request can be assigned to. */
+export interface SupportStaffMember {
+  id: string;
+  name: string;
+  role: "admin" | "manager";
 }
 
 /** POST /api/support. */
