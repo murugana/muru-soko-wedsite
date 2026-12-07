@@ -314,7 +314,7 @@ export const supportMessages = pgTable(
 /**
  * What happened to a request, for its History (admins / managers only): opened, assigned, replied, edited, resolved,
  * reopened. Names are copied at write time so they survive the people's removal. `fromText` / `toText`: the old and
- * new assignee names (assigned), the old and new text (edited), the first assignee (created).
+ * new assignee names (assigned), the old and new text (edited) (created entries from before Dec 2026 may name a first assignee).
  */
 export const supportHistory = pgTable(
   "support_history",

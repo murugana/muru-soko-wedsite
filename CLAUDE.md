@@ -32,5 +32,6 @@ Read `docs/ARCHITECTURE.md` (contract), `docs/FRONTEND.md`, `docs/TESTING.md` an
 - Run `npm run typecheck`, `npx vitest run` and `npm run test:e2e` before merging. Only merge when all are green.
 - Also wait for the PR's GitHub CI to finish green before merging — it runs the iPhone project on real WebKit
   (Safari), which can't run locally. "mergeable_state: unstable" means CI is still running or failing: don't merge.
-- Work on a feature branch, open a PR into `main`, and merge it once tests are green (standing instruction from the
-  owners). Vercel deploys `main` to production: https://muru-soko-wedsite.vercel.app
+- Work on a feature branch and open a PR into `main`. **Don't merge until the owners say so** (Dec 2026: they may have
+  other requests queued for the same release), even when every test is green. Vercel deploys `main` to production:
+  https://muru-soko-wedsite.vercel.app

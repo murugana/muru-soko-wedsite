@@ -355,11 +355,10 @@ assigns each to its resolver, else the last helper who replied). Logic in `src/s
 - **Admin → Support** tab (`SupportQueue`, "Support (n)" while requests are open): filters Open / Resolved / All;
   each request shows who asked, the conversation, Reply and Resolve (a resolution message is required). Admins and
   managers can both act.
-- **Assignee**: every request is assigned when it's opened — to the admin / manager with the fewest open requests
-  (ties: admins first, then by name; not the asker if anyone else can take it). Any admin or manager can reassign it
-  ("Assigned to" picker) or resolve it, whoever it's assigned to. A helper who replies to / resolves an unassigned
-  request (its assignee was removed) takes it. The assignee is notified of activity like everyone who acted.
-- **History** (Admin → Support only; never sent to guests — `SupportRequest.staff`): opened (+ first assignee),
+- **Assignee**: new requests start unassigned ("Unassigned — choose someone"); nothing assigns them automatically,
+  not even replying or resolving. Any admin or manager can assign or reassign it ("Assigned to" picker) or resolve it,
+  whoever it's assigned to. The new assignee is notified; after that they're notified of activity like everyone who acted.
+- **History** (Admin → Support only; never sent to guests — `SupportRequest.staff`): opened,
   assigned (from → to), replied, edited (old and new text), resolved, reopened; a collapsed "History (n)" section in
   each request.
 - **Editing**: everyone can edit their own messages and replies (an "Edit" link under each; saved ones show "· edited").

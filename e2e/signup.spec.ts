@@ -47,7 +47,7 @@ test.describe("sign-up codes", () => {
 
     const welcome = page.getByTestId("welcome");
     await expect(welcome).toHaveAttribute("data-hydrated", "true");
-    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 5");
+    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 6");
     await welcome.getByTestId("party-stay").selectOption("none");
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "attending");
@@ -65,7 +65,24 @@ test.describe("sign-up codes", () => {
     await add.getByRole("button", { name: "Add to my party" }).click();
     await expect(welcome.getByTestId("welcome-added")).toContainText(`Tara ${lastName} is now in your party.`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-    await welcome.getByRole("button", { name: "Done — take me home" }).click();
+    await welcome.getByRole("button", { name: "Next" }).click();
+
+    // Last step: notifications. No Next or Skip: turn them on, or say no explicitly.
+    await expect(welcome).toHaveAttribute("data-step", "notifications");
+    await expect(welcome.getByRole("heading", { name: "Can we send you notifications?" })).toBeVisible();
+    await expect(welcome.getByRole("button", { name: "Next" })).toHaveCount(0);
+    await expect(welcome.getByRole("button", { name: "Skip for now" })).toHaveCount(0);
+    const notify = welcome.getByTestId("welcome-notify");
+    if (testInfo.project.name === "iphone") {
+      // iPhone Safari outside the Home Screen: the steps, then an explicit "later".
+      await expect(notify).toHaveAttribute("data-state", "ios-needs-install");
+      await expect(notify).toContainText("Add to Home Screen");
+      await notify.getByRole("button", { name: "I'll do it later" }).click();
+    } else {
+      await expect(notify).toHaveAttribute("data-state", "default");
+      await expect(notify.getByRole("button", { name: "Turn on notifications" })).toBeVisible();
+      await notify.getByRole("button", { name: "No thanks" }).click();
+    }
     await expect(page).toHaveURL(/\/$/);
     // Answers are saved; the home page doesn't send them back to /welcome.
     await page.goto("/");

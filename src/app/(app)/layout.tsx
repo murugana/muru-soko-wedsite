@@ -1,4 +1,5 @@
 import { AdminViewAs } from "@/components/AdminViewAs";
+import { NotifyBanner } from "@/components/NotifyBanner";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { getSite, getUi, listPages } from "@/lib/content";
@@ -19,6 +20,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       <SiteHeader site={site} links={links} />
+      {/* "Turn on notifications" while this device has them off (decided in the browser, so pages stay static). */}
+      <NotifyBanner copy={ui.notifyBanner} />
       <main id="main" className="overflow-x-clip">
         {children}
       </main>

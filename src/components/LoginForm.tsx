@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { resetNotifyBanner } from "./NotifyBanner";
 
 type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "error"; message: string };
 
@@ -44,6 +45,7 @@ export function LoginForm({ helpText }: { helpText?: string }) {
       return;
     }
     if (res.ok) {
+      resetNotifyBanner(); // a fresh login asks about notifications again
       router.replace("/");
       router.refresh();
       return;

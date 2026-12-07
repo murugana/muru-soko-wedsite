@@ -11,10 +11,9 @@
  * Push failures are logged and never fail the save; the inbox entry is still recorded.
  * Editing a message (its author only; never a resolution) notifies nobody.
  *
- * Assignee: every request is assigned to an admin / manager when it's opened (whoever has the fewest open requests;
- * ties → admins first, then by name; not the asker when anyone else can take it). Any admin or manager can reassign
- * it (the new assignee is notified) or resolve it. A helper who replies to / resolves an unassigned request (e.g. its
- * assignee was removed) takes it. The assignee is notified of activity like everyone who acted.
+ * Assignee: new requests start unassigned; nothing assigns them automatically. Any admin or manager can assign or
+ * reassign one (the new assignee is notified) or resolve it, whoever has it. The assignee is notified of activity like
+ * everyone who acted.
  * History (`support_history`, staff only): opened, assigned, replied, edited (old + new text), resolved, reopened.
  * See docs/ARCHITECTURE.md → Support requests.
  */
@@ -158,19 +157,6 @@ export async function listSupportStaff(): Promise<SupportStaffMember[]> {
     .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "admin" ? -1 : 1));
 }
 
-/** Who a new request goes to: the admin / manager with the fewest open requests (ties → admins first, then name), not the asker if anyone else can take it. */
-async function pickAssignee(askerId: string): Promise<SupportStaffMember | null> {
-  const staff = await listSupportStaff();
-  const candidates = staff.length > 1 ? staff.filter((s) => s.id !== askerId) : staff;
-  if (candidates.length === 0) return null;
-  const db = await getDb();
-  const open = await db.select({ assigneeId: supportRequests.assigneeId }).from(supportRequests).where(eq(supportRequests.status, "open"));
-  const load = new Map<string, number>();
-  for (const r of open) if (r.assigneeId) load.set(r.assigneeId, (load.get(r.assigneeId) ?? 0) + 1);
-  // `staff` is already admins first, then by name: a stable sort keeps that order among equal loads.
-  return [...candidates].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0))[0];
-}
-
 async function getRow(id: string): Promise<SupportRequestRow | null> {
   const db = await getDb();
   const [row] = await db.select().from(supportRequests).where(eq(supportRequests.id, id)).limit(1);
@@ -196,13 +182,6 @@ async function logHistory(
   detail: { fromText?: string | null; toText?: string | null } = {},
 ) {
   await tx.insert(supportHistory).values({ requestId, actorId: actor.id, actorName: fullName(actor), kind, fromText: detail.fromText ?? null, toText: detail.toText ?? null, createdAt: at });
-}
-
-/** A helper acting on an unassigned request takes it (recorded in History). */
-async function takeIfUnassigned(tx: Tx, row: SupportRequestRow, actor: Actor, asStaff: boolean, at: Date) {
-  if (!asStaff || row.assigneeId || !isSupportStaff(actor.role)) return;
-  await tx.update(supportRequests).set({ assigneeId: actor.id }).where(eq(supportRequests.id, row.id));
-  await logHistory(tx, row.id, actor, "assigned", at, { fromText: null, toText: fullName(actor) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -256,14 +235,13 @@ async function notifyParticipants(row: SupportRequestRow, actorId: string, title
 export async function createSupportRequest(guest: Actor, input: { subject: string; message: string }): Promise<SupportRequest> {
   const db = await getDb();
   const now = new Date();
-  const assignee = await pickAssignee(guest.id);
   const row = await db.transaction(async (tx) => {
     const [r] = await tx
       .insert(supportRequests)
-      .values({ guestId: guest.id, subject: input.subject, createdAt: now, updatedAt: now, assigneeId: assignee?.id ?? null })
+      .values({ guestId: guest.id, subject: input.subject, createdAt: now, updatedAt: now })
       .returning();
     await tx.insert(supportMessages).values({ requestId: r.id, authorId: guest.id, authorName: fullName(guest), authorStaff: false, kind: "message", body: input.message, createdAt: now });
-    await logHistory(tx, r.id, guest, "created", now, { toText: assignee?.name ?? null });
+    await logHistory(tx, r.id, guest, "created", now);
     return r;
   });
   try {
@@ -308,7 +286,6 @@ export async function addSupportMessage(actor: Actor, requestId: string, body: s
       .set(reopen ? { updatedAt: now, status: "open", resolvedAt: null, resolution: null } : { updatedAt: now })
       .where(eq(supportRequests.id, requestId));
     await logHistory(tx, requestId, actor, reopen ? "reopened" : "replied", now);
-    await takeIfUnassigned(tx, row, actor, opts.asStaff, now);
   });
   const ui = await getUi();
   const values = { name: fullName(actor), subject: row.subject };
@@ -362,7 +339,6 @@ export async function resolveSupportRequest(actor: Actor, requestId: string, res
       .set({ status: "resolved", resolvedAt: now, resolvedById: actor.id, resolution, updatedAt: now })
       .where(and(eq(supportRequests.id, requestId), eq(supportRequests.status, "open")));
     await logHistory(tx, requestId, actor, "resolved", now);
-    await takeIfUnassigned(tx, row, actor, true, now);
   });
   const ui = await getUi();
   await notifyParticipants((await getRow(requestId)) ?? row, actor.id, fill(ui.support.notifyResolvedTitle, { name: fullName(actor), subject: row.subject }), snippet(resolution));
