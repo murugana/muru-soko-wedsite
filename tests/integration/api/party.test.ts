@@ -25,7 +25,7 @@ async function row(id: string) {
   const db = await getDb();
   return (await db.select().from(guests).where(eq(guests.id, id)))[0];
 }
-async function kinds(kind: "party-update" | "guest-change") {
+async function kinds(kind: "party-update" | "guest-change" | "transport-request") {
   const db = await getDb();
   return (await db.select().from(notifications).where(eq(notifications.kind, kind))).sort((a, b) => +a.sentAt - +b.sentAt);
 }
@@ -109,7 +109,33 @@ describe("/api/me/party", () => {
     const staff = (await kinds("guest-change")).at(-1)!;
     expect(staff.recipientGuestIds).toContain(id.Mani);
     expect(staff.recipientGuestIds).not.toContain(id.Priya);
-    expect(pushedTo()).toEqual(["admin", "manager", "raj"]);
+    // "Needs transport: Yes" also sends the staff a separate transport notice (so they're pushed twice).
+    const transport = (await kinds("transport-request")).at(-1)!;
+    expect(transport).toMatchObject({ title: "Transport needed: Raj Sharma", body: "Priya Sharma said Raj Sharma (The Sharma family) will need transport.", url: "/admin#guests" });
+    expect([...transport.recipientGuestIds].sort()).toEqual([id.Admin, id.Mani].sort());
+    expect(pushedTo()).toEqual(["admin", "admin", "manager", "manager", "raj"]);
+  });
+
+  it("transport notice: only when an answer changes to Yes — their own, a member's, or someone added with Yes", async () => {
+    const count = async () => (await kinds("transport-request")).length;
+    const before = await count();
+    // Raj already said Yes: answering Yes again, or No, sends nothing.
+    expect((await patch(priya, id.Raj, { needsTransport: true })).status).toBe(200);
+    expect((await patch(priya, id.Raj, { needsTransport: false })).status).toBe(200);
+    expect((await patch(priya, id.Raj, { needsTransport: null })).status).toBe(200);
+    expect(await count()).toBe(before);
+    // Her own answer.
+    expect((await patch(priya, id.Priya, { needsTransport: true })).status).toBe(200);
+    expect(await count()).toBe(before + 1);
+    expect((await kinds("transport-request")).at(-1)).toMatchObject({ title: "Transport needed: Priya Sharma", body: "Priya Sharma (The Sharma family) said they will need transport." });
+    // Someone added with Yes.
+    const add = await addMember(req("POST", "/x", { cookie: priya, body: { firstName: "Kavi", lastName: "Sharma", needsTransport: true } }));
+    expect(add.status, await add.clone().text()).toBe(201);
+    expect(await count()).toBe(before + 2);
+    expect((await kinds("transport-request")).at(-1)!.body).toBe("Priya Sharma said Kavi Sharma (The Sharma family) will need transport.");
+    // Put the answers back for the tests below.
+    expect((await patch(priya, id.Priya, { needsTransport: null })).status).toBe(200);
+    expect((await removeMember(req("DELETE", "/x", { cookie: priya }), ctx((await add.json()).addedId))).status).toBe(200);
   });
 
   it("stay: resort, none and cleared map to the right columns; their own answers don't send party-update", async () => {

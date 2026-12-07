@@ -4,6 +4,7 @@
  * adding / correcting / removing members who can't log in. Every write goes through the guest upsert procedure
  * (./guest-upsert.ts) with the guest as the actor, so its checks apply and admins + managers are told
  * ("guest-change"). Each other member whose details changed is told who did it ("party-update", ./party-notify.ts).
+ * Answering "We need transport: Yes" also sends admins + managers a separate "transport-request" (./transport-notify.ts).
  */
 import { eq, sql } from "drizzle-orm";
 import { partyKey } from "@/lib/arrival";
@@ -17,6 +18,7 @@ import { upsertGuests } from "./guest-upsert";
 import { listHotelsDb } from "./hotels";
 import { HttpError } from "./http";
 import { notifyMemberAdded, notifyMemberUpdated } from "./party-notify";
+import { notifyTransportRequested } from "./transport-notify";
 import type { PartyMemberAdd, PartyMemberPatch, ProfileAnswerKey, ProfileAnswers } from "./validation";
 
 const loose = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -140,6 +142,8 @@ export async function updatePartyMember(actor: GuestProfile, memberId: string, b
   const r = response.results[0];
   if (r.action === "error") upsertError(r.errors, false);
   if (r.action === "update" && member.id !== actor.id) await notifyMemberUpdated(actor, member.id, Object.keys(r.changes ?? {}));
+  // "Yes, we need transport" → admins + managers get their own notice.
+  if (r.action === "update" && r.changes?.needsTransport?.to === true) await notifyTransportRequested(actor, member, member.partyName);
   return (await getPartyView(actor.id))!;
 }
 
@@ -180,6 +184,7 @@ export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd):
     if (saved.response.results[0].action === "error") upsertError(saved.response.results[0].errors, false);
   }
   await notifyMemberAdded(actor, addedId, partyName);
+  if (body.needsTransport === true) await notifyTransportRequested(actor, { id: addedId, firstName: body.firstName, lastName: body.lastName }, partyName);
   return { party: (await getPartyView(actor.id))!, addedId };
 }
 

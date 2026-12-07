@@ -531,8 +531,9 @@ export interface BroadcastNotification {
    *  "guest-change" = guests added / changed / removed (addressed to admins + managers, except who saved);
    *  "guest-signup" = someone joined with a sign-up code on /join (admins + managers);
    *  "party-update" = someone in the party changed this guest's details on /party or added them (that guest only);
-   *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "guest-signup" | "party-update" | "support-request" | "support-update";
+   *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it);
+   *  "transport-request" = a guest said they or a party member need transport (admins + managers). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "guest-signup" | "party-update" | "support-request" | "support-update" | "transport-request";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */

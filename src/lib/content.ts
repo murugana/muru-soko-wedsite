@@ -210,6 +210,10 @@ export interface UiCopy {
     /** `{name}` = who did it, `{fields}` = what changed ("events, transport"). */
     noticeUpdated: string;
     noticeAdded: string;
+    /** Admins' + managers' "transport-request" notice: {actor}, {name}, {party}. */
+    transportNoticeTitle: string;
+    transportNoticeSelf: string;
+    transportNoticeOther: string;
   };
   join: {
     title: string;
