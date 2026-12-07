@@ -280,6 +280,7 @@ export interface UiCopy {
     editSave: string;
     editCancel: string;
     edited: string;
+    notifyAssignedTitle: string;
     notifyNewTitle: string;
     notifyReplyTitle: string;
     notifyResolvedTitle: string;

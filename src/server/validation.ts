@@ -499,6 +499,8 @@ export const supportRequestSchema = z.object({ subject: supportText("Subject", 1
 export const supportMessageSchema = z.object({ body: supportText("Message", 4000) }).strict();
 /** POST /api/admin/support/:id/resolve: the resolution message is required. */
 export const supportResolveSchema = z.object({ resolution: supportText("Resolution message", 4000) }).strict();
+/** POST /api/admin/support/:id/assign */
+export const supportAssignSchema = z.object({ assigneeId: z.string().uuid("Choose an admin or manager") }).strict();
 /** GET /api/admin/support?status= */
 export const supportStatusSchema = z.enum(["open", "resolved", "all"]).default("all");
 

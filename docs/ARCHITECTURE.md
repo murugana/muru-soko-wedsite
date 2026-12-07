@@ -124,6 +124,7 @@ admins only. The exceptions: managers may reply to and resolve help requests (`r
 | `GET /api/admin/support` | admin / manager / token | `?status=open\|resolved\|all` (default all) → `{ requests }`: open oldest-first, then resolved newest-first; `400` bad status |
 | `POST /api/admin/support/:id/messages` | admin / manager / token | `{ body }` → `{ request }` (reply); the creator and everyone else who acted is notified; `404` unknown id |
 | `PATCH /api/support/:id/messages/:messageId` | the message's author (guest, admin or manager) | `{ body }` → `{ request }`; edits their own message or reply and marks it edited (`editedAt`). Nobody is notified; the request's last activity doesn't change. `409` for a resolution message (never editable); `404` for anyone else's message; `403` while viewing as a guest |
+| `POST /api/admin/support/:id/assign` | admin / manager | `{ assigneeId }` (an admin or manager) → `{ request }`; recorded in History; the new assignee is notified (`support-update`, "{name} assigned you: …") unless they assigned themselves. Same assignee → no change. `400 issues.assigneeId` if not an admin / manager |
 | `POST /api/admin/support/:id/resolve` | admin / manager / token | `{ resolution }` (required) → `{ request }`; adds the resolution message, notifies the creator and everyone who acted; `409` already resolved |
 | `GET /api/cron/reminders` | `Authorization: Bearer $CRON_SECRET` | → `{ sent: number, events: string[] }` |
 
@@ -344,18 +345,28 @@ the stored values; the API still accepts `viewer` as input and saves it as `mana
 Guests ask for help on **/support** (menu "Help"; copy in `content/ui.json` → `support`). Tables (migration 0016):
 `support_requests` (guest, subject, status `open|resolved`, resolution, resolved by/at; cascades with the guest) and
 `support_messages` (request, author — name and staff flag copied at write time so they survive the author's removal —,
-kind `message|resolution|reopened`, body, `edited_at` — migration 0025). Logic in `src/server/support.ts`; read fresh (not data-cached).
+kind `message|resolution|reopened`, body, `edited_at` — migration 0025), `support_requests.assignee_id` and
+`support_history` (request, actor name, kind `created|assigned|replied|edited|resolved|reopened`, from / to text, time,
+`seq` for same-instant order — migration 0026, which also builds History for existing requests from their messages and
+assigns each to its resolver, else the last helper who replied). Logic in `src/server/support.ts`; read fresh (not data-cached).
 
 - **Guest**: new request form; their open and resolved requests, each a conversation with a reply box. Writing on a
   resolved request reopens it (a `reopened` message; resolution cleared).
 - **Admin → Support** tab (`SupportQueue`, "Support (n)" while requests are open): filters Open / Resolved / All;
   each request shows who asked, the conversation, Reply and Resolve (a resolution message is required). Admins and
   managers can both act.
+- **Assignee**: every request is assigned when it's opened — to the admin / manager with the fewest open requests
+  (ties: admins first, then by name; not the asker if anyone else can take it). Any admin or manager can reassign it
+  ("Assigned to" picker) or resolve it, whoever it's assigned to. A helper who replies to / resolves an unassigned
+  request (its assignee was removed) takes it. The assignee is notified of activity like everyone who acted.
+- **History** (Admin → Support only; never sent to guests — `SupportRequest.staff`): opened (+ first assignee),
+  assigned (from → to), replied, edited (old and new text), resolved, reopened; a collapsed "History (n)" section in
+  each request.
 - **Editing**: everyone can edit their own messages and replies (an "Edit" link under each; saved ones show "· edited").
   A resolution message can't be edited. Editing notifies nobody and doesn't reopen or re-sort the request.
 - **Notifications** (push + inbox, addressed only to the listed `recipient_guest_ids`): a new request →
   every admin and manager except the asker (`support-request`, links `/admin?request=<id>#support`). A reply,
-  resolution or reopen → the creator plus everyone who has acted on the request (authored a message or resolved it),
+  resolution or reopen → the creator, the assignee and everyone who has acted on the request (authored a message or resolved it),
   minus whoever did it (`support-update`; the creator's link is `/support#request-<id>`, helpers' the admin link).
 
 ### View as guest
