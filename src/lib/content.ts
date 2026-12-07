@@ -275,6 +275,11 @@ export interface UiCopy {
     reopenNote: string;
     resolvedBy: string;
     reopened: string;
+    edit: string;
+    editLabel: string;
+    editSave: string;
+    editCancel: string;
+    edited: string;
     notifyNewTitle: string;
     notifyReplyTitle: string;
     notifyResolvedTitle: string;

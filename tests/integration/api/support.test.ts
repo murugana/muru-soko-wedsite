@@ -14,6 +14,7 @@ import { POST as guestMessage } from "@/app/api/support/[id]/messages/route";
 import { GET as queue } from "@/app/api/admin/support/route";
 import { POST as staffMessage } from "@/app/api/admin/support/[id]/messages/route";
 import { POST as resolve } from "@/app/api/admin/support/[id]/resolve/route";
+import { PATCH as editMessage } from "@/app/api/support/[id]/messages/[messageId]/route";
 import { GET as inbox } from "@/app/api/notifications/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
@@ -23,6 +24,7 @@ import type { BroadcastNotification, SupportRequest } from "@/lib/types";
 import { ctx, loginAs, req } from "./_helpers";
 
 const sub = (name: string) => ({ subscription: { endpoint: `https://push.example/${name}`, expirationTime: null, keys: { p256dh: "p", auth: "a" } } });
+const msgCtx = (id: string, messageId: string) => ({ params: Promise.resolve({ id, messageId }) });
 const inboxOf = async (cookie: string) => (await (await inbox(req("GET", "/x", { cookie }))).json()).notifications as BroadcastNotification[];
 
 describe("support requests", () => {
@@ -164,6 +166,51 @@ describe("support requests", () => {
     expect((await inboxOf(admin)).some((n) => n.kind === "support-update" && n.title.includes("reopened"))).toBe(false);
   });
 
+  it("authors edit their own messages and replies (marked edited, nobody notified); never a resolution, never someone else's", async () => {
+    const before = (await (await myRequests(req("GET", "/x", { cookie: priya }))).json()).requests as SupportRequest[];
+    const thread = before[0].messages;
+    const first = thread[0]; // Priya's opening message
+    const reply = thread.find((m) => m.authorStaff && m.kind === "message")!; // the manager's reply
+    const resolution = thread.find((m) => m.kind === "resolution")!;
+    const reopened = thread.find((m) => m.kind === "reopened")!;
+    expect(first.editedAt).toBeNull();
+
+    // The guest edits her opening message: saved, marked edited, nobody notified, queue order unchanged.
+    const res = await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: "We land at 4:30 AM — can someone meet us?" } }), msgCtx(requestId, first.id));
+    expect(res.status, await res.clone().text()).toBe(200);
+    const { request } = (await res.json()) as { request: SupportRequest };
+    expect(request.messages[0]).toMatchObject({ id: first.id, body: "We land at 4:30 AM — can someone meet us?", mine: true });
+    expect(request.messages[0].editedAt).not.toBeNull();
+    expect(request.updatedAt).toBe(before[0].updatedAt);
+    expect(request.messages.map((m) => m.id)).toEqual(thread.map((m) => m.id));
+    // Her "reopened" message is hers too.
+    expect((await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: "Our flight moved to 5:15 AM." } }), msgCtx(requestId, reopened.id))).status).toBe(200);
+
+    // The manager edits their reply.
+    const mres = await editMessage(req("PATCH", "/x", { cookie: manager, body: { body: "Yes — Ravi will meet you at arrivals." } }), msgCtx(requestId, reply.id));
+    expect(mres.status).toBe(200);
+    expect(((await mres.json()) as { request: SupportRequest }).request.messages.find((m) => m.id === reply.id)).toMatchObject({ body: "Yes — Ravi will meet you at arrivals.", authorStaff: true });
+
+    // A resolution message can't be edited, not even by whoever wrote it.
+    const r409 = await editMessage(req("PATCH", "/x", { cookie: boss, body: { body: "changed" } }), msgCtx(requestId, resolution.id));
+    expect(r409.status).toBe(409);
+    expect((await r409.json()).error).toBe("A resolution message can't be edited");
+    // Someone else's message: 404 (the guest can't edit the helper's reply; an admin can't edit the guest's).
+    expect((await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: "x" } }), msgCtx(requestId, reply.id))).status).toBe(404);
+    expect((await editMessage(req("PATCH", "/x", { cookie: admin, body: { body: "x" } }), msgCtx(requestId, first.id))).status).toBe(404);
+    expect((await editMessage(req("PATCH", "/x", { cookie: olga, body: { body: "x" } }), msgCtx(requestId, first.id))).status).toBe(404);
+    // Wrong request id, bad ids, empty text, anonymous.
+    expect((await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: "x" } }), msgCtx("00000000-0000-4000-8000-000000000000", first.id))).status).toBe(404);
+    expect((await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: "x" } }), msgCtx(requestId, "nope"))).status).toBe(404);
+    expect((await editMessage(req("PATCH", "/x", { cookie: priya, body: { body: " " } }), msgCtx(requestId, first.id))).status).toBe(400);
+    expect((await editMessage(req("PATCH", "/x", { body: { body: "x" } }), msgCtx(requestId, first.id))).status).toBe(401);
+
+    // Nothing was pushed or recorded for any of it; the resolution text is unchanged.
+    expect(sender).not.toHaveBeenCalled();
+    const after = (await (await queue(req("GET", "/x", { cookie: admin }))).json()).requests as SupportRequest[];
+    expect(after.find((r) => r.id === requestId)!.messages.find((m) => m.id === resolution.id)!.body).toBe("Driver booked: Ravi, +91 98400 00000.");
+  });
+
   it("the queue lists open requests first (longest waiting on top), then resolved; filters by status", async () => {
     const second = await createRequest(req("POST", "/x", { cookie: olga, body: { subject: "Dietary needs", message: "Vegan, please." } }));
     const secondId = ((await second.json()) as { request: SupportRequest }).request.id;
@@ -188,6 +235,7 @@ describe("support requests", () => {
     expect(seen.map((r) => r.id)).toEqual([requestId]);
     expect((await createRequest(req("POST", "/x", { cookie, body: { subject: "x", message: "y" } }))).status).toBe(403);
     expect((await guestMessage(req("POST", "/x", { cookie, body: { body: "y" } }), ctx(requestId))).status).toBe(403);
+    expect((await editMessage(req("PATCH", "/x", { cookie, body: { body: "y" } }), msgCtx(requestId, seen[0].messages[0].id))).status).toBe(403);
   });
 
   it("deleting the creator removes their requests (cascade)", async () => {

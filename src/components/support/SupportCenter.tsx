@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { UiCopy } from "@/lib/content";
 import type { SupportRequest } from "@/lib/types";
-import { MessageForm, postSupport, SupportMessages, upsertRequest } from "./SupportThread";
+import { editSupportMessage, MessageForm, postSupport, SupportMessages, upsertRequest } from "./SupportThread";
 
 type Copy = UiCopy["support"];
 
@@ -19,7 +19,7 @@ function RequestCard({ request, timeZone, copy, onChange }: { request: SupportRe
         </span>
       </div>
       <div className="mt-4">
-        <SupportMessages request={request} timeZone={timeZone} copy={copy} />
+        <SupportMessages request={request} timeZone={timeZone} copy={copy} onEdit={async (id, body) => onChange(await editSupportMessage(request.id, id, body))} />
       </div>
       <div className="mt-4">
         <MessageForm

@@ -303,6 +303,8 @@ export const supportMessages = pgTable(
     kind: text("kind", { enum: ["message", "resolution", "reopened"] }).notNull().default("message"),
     body: text("body").notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
+    /** When the author last edited it (null = never). A resolution message is never edited. */
+    editedAt: ts("edited_at"),
   },
   (t) => [index("support_messages_request_idx").on(t.requestId, t.createdAt)],
 );

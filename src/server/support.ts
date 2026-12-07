@@ -9,6 +9,7 @@
  *   except whoever just acted — kind "support-update". The creator's entry links to /support, the helpers' to
  *   Admin → Support.
  * Push failures are logged and never fail the save; the inbox entry is still recorded.
+ * Editing a message (its author only; never a resolution) notifies nobody.
  * See docs/ARCHITECTURE.md → Support requests.
  */
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
@@ -55,6 +56,7 @@ function toMessage(m: SupportMessageRow, viewerId: string): SupportMessage {
     authorName: m.authorName,
     authorStaff: m.authorStaff,
     mine: m.authorId === viewerId,
+    editedAt: m.editedAt ? m.editedAt.toISOString() : null,
   };
 }
 
@@ -226,6 +228,24 @@ export async function addSupportMessage(actor: Actor, requestId: string, body: s
   const ui = await getUi();
   const values = { name: fullName(actor), subject: row.subject };
   await notifyParticipants(row, actor.id, fill(reopen ? ui.support.notifyReopenedTitle : ui.support.notifyReplyTitle, values), snippet(body));
+  return readOne(requestId, actor.id);
+}
+
+/**
+ * The author edits one of their own messages (a guest's message or a helper's reply). A resolution message can't be
+ * edited (409). Only the author may edit (404 for anyone else, as if it didn't exist). Marks it edited; nobody is
+ * notified and the request's last-activity time (queue order) doesn't change.
+ */
+export async function editSupportMessage(actor: Actor, requestId: string, messageId: string, body: string): Promise<SupportRequest> {
+  const db = await getDb();
+  const [msg] = await db
+    .select()
+    .from(supportMessages)
+    .where(and(eq(supportMessages.id, messageId), eq(supportMessages.requestId, requestId)))
+    .limit(1);
+  if (!msg || msg.authorId !== actor.id) throw new HttpError(404, "Message not found");
+  if (msg.kind === "resolution") throw new HttpError(409, "A resolution message can't be edited");
+  if (msg.body !== body) await db.update(supportMessages).set({ body, editedAt: new Date() }).where(eq(supportMessages.id, messageId));
   return readOne(requestId, actor.id);
 }
 

@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageForm, postSupport, SupportMessages, upsertRequest } from "@/components/support/SupportThread";
+import { editSupportMessage, MessageForm, postSupport, SupportMessages, upsertRequest } from "@/components/support/SupportThread";
 import { formatDateTimeShort, tzAbbreviation } from "@/lib/time";
 import type { SupportRequest } from "@/lib/types";
 
 type Filter = "open" | "resolved" | "all";
 
-const THREAD_COPY = { you: "You", resolvedBy: "Resolved by {name}", reopened: "Reopened by the guest" };
+const THREAD_COPY = {
+  you: "You",
+  resolvedBy: "Resolved by {name}",
+  reopened: "Reopened by the guest",
+  edit: "Edit",
+  editLabel: "Edit your reply",
+  editSave: "Save",
+  editCancel: "Cancel",
+  edited: "edited",
+};
 
 /** One request in the queue: who asked, the conversation, Reply, and (while open) Resolve with a message. */
 function QueueItem({
@@ -42,7 +51,7 @@ function QueueItem({
           </p>
         </summary>
         <div className="grid gap-5 border-t border-[var(--line-soft)] px-5 pt-4 pb-5 sm:px-6">
-          <SupportMessages request={request} timeZone={timeZone} copy={THREAD_COPY} />
+          <SupportMessages request={request} timeZone={timeZone} copy={THREAD_COPY} onEdit={async (id, body) => onChange(await editSupportMessage(request.id, id, body))} />
           <MessageForm
             label="Reply"
             submitLabel="Send reply"

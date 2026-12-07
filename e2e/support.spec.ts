@@ -104,6 +104,74 @@ test.describe("support requests", () => {
     await a.context().close();
   });
 
+  test("authors edit their own messages and replies (marked edited); a resolution and other people's messages have no Edit", async ({ page, browser, makeGuest, admin }, testInfo) => {
+    test.slow();
+    const id = uid();
+    const subject = `Late check-out ${id}`;
+    const guest = await makeGuest({ firstName: "Esha" });
+    await loginViaApi(page, guest.lastName, guest.last4);
+    const created = await page.request.post("/api/support", { data: { subject, message: "Can we check out at 2 PM?" } });
+    expect(created.status(), await created.text()).toBe(201);
+    const requestId = ((await created.json()) as { request: { id: string } }).request.id;
+    expect((await admin.post(`/api/admin/support/${requestId}/messages`, { data: { body: "Let me ask the front desk." } })).status()).toBe(200);
+    expect((await admin.post(`/api/admin/support/${requestId}/resolve`, { data: { resolution: "2 PM is fine." } })).status()).toBe(200);
+
+    // The guest edits their message on the Help page; it says "edited". The helper's reply and the resolution have no Edit.
+    await page.goto("/support");
+    const card = page.getByTestId("support-request").filter({ hasText: subject });
+    const msgs = card.getByTestId("support-message");
+    await expect(msgs).toHaveCount(3);
+    await expect(card.getByTestId("support-edit")).toHaveCount(1);
+    await expect(msgs.nth(1).getByTestId("support-edit")).toHaveCount(0);
+    await expect(card.locator('[data-kind="resolution"]').getByTestId("support-edit")).toHaveCount(0);
+    await msgs.first().getByTestId("support-edit").click();
+    const edit = msgs.first().getByTestId("support-edit-form");
+    await expect(edit.getByLabel("Edit your message")).toHaveValue("Can we check out at 2 PM?");
+    // Cancel leaves it as it was.
+    await edit.getByLabel("Edit your message").fill("something else");
+    await edit.getByRole("button", { name: "Cancel" }).click();
+    await expect(msgs.first()).toContainText("Can we check out at 2 PM?");
+    await expect(msgs.first().getByTestId("support-edited")).toHaveCount(0);
+    await msgs.first().getByTestId("support-edit").click();
+    await msgs.first().getByLabel("Edit your message").fill(" ");
+    await msgs.first().getByRole("button", { name: "Save" }).click();
+    await expect(msgs.first().getByRole("alert")).toHaveText("Edit your message is required");
+    await msgs.first().getByLabel("Edit your message").fill("Can we check out at 3 PM?");
+    await msgs.first().getByRole("button", { name: "Save" }).click();
+    await expect(msgs.first().getByTestId("support-edit-form")).toHaveCount(0);
+    await expect(msgs.first()).toContainText("Can we check out at 3 PM?");
+    await expect(msgs.first().getByTestId("support-edited")).toHaveText("· edited");
+    // Still resolved: editing doesn't reopen it.
+    await expect(card.getByTestId("support-status")).toHaveText("Resolved");
+    await page.reload();
+    await expect(msgs.first()).toContainText("Can we check out at 3 PM?");
+
+    // The admin edits their reply in Admin → Support; the guest's message and the resolution have no Edit.
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } = testInfo.project.use;
+    const ctx = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
+    const a = await ctx.newPage();
+    await loginViaApi(a, "Admin", "0000");
+    await a.goto(`/admin?request=${requestId}#support`);
+    const item = a.getByTestId("support-queue-item").filter({ hasText: subject });
+    const thread = item.getByTestId("support-message");
+    await expect(thread).toHaveCount(3);
+    await expect(thread.first()).toContainText("Can we check out at 3 PM?");
+    await expect(thread.first()).toContainText("edited");
+    await expect(item.getByTestId("support-edit")).toHaveCount(1);
+    await thread.nth(1).getByTestId("support-edit").click();
+    await thread.nth(1).getByLabel("Edit your reply").fill("I asked the front desk.");
+    await thread.nth(1).getByRole("button", { name: "Save" }).click();
+    await expect(thread.nth(1)).toContainText("I asked the front desk.");
+    await expect(thread.nth(1).getByTestId("support-edited")).toBeVisible();
+    await expect(thread.nth(2)).toContainText("2 PM is fine.");
+    await ctx.close();
+
+    // The guest sees the edited reply.
+    await page.reload();
+    await expect(msgs.nth(1)).toContainText("I asked the front desk.");
+    await expect(msgs.nth(1).getByTestId("support-edited")).toBeVisible();
+  });
+
   test("other guests never see someone else's request, and guests can't use the helpers' API", async ({ page, makeGuest }) => {
     const owner = await makeGuest({ firstName: "Owen" });
     const other = await makeGuest({ firstName: "Olga" });

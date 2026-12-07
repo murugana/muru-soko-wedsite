@@ -624,8 +624,10 @@ export interface SupportMessage {
   authorName: string;
   /** Written by an admin / manager helping (not by the creator). */
   authorStaff: boolean;
-  /** Written by the person looking at it. */
+  /** Written by the person looking at it (they can edit it unless it's a resolution). */
   mine: boolean;
+  /** When the author last edited it, or null. */
+  editedAt: string | null;
 }
 
 export interface SupportRequest {
