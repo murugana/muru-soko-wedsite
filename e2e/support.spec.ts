@@ -53,7 +53,7 @@ test.describe("support requests", () => {
     const m = await helper(manager.lastName, manager.last4);
     await m.goto(newOnes[0].url);
     const item = m.getByTestId("support-queue-item").filter({ hasText: subject });
-    await expect(item.locator("details")).toHaveAttribute("open", "");
+    await expect(item.locator(":scope > details")).toHaveAttribute("open", "");
     await expect(item).toContainText("We land at 3 AM");
     await item.getByTestId("support-staff-reply").getByLabel("Reply").fill("Yes — a driver will meet you.");
     await item.getByTestId("support-staff-reply").getByRole("button", { name: "Send reply" }).click();
@@ -71,7 +71,7 @@ test.describe("support requests", () => {
     const a = await helper("Admin", "0000");
     await a.goto("/admin#support");
     const adminItem = a.getByTestId("support-queue-item").filter({ hasText: subject });
-    await adminItem.locator("summary").click();
+    await adminItem.locator("summary").first().click();
     await adminItem.getByTestId("support-resolve").getByRole("button", { name: "Resolve" }).click();
     await expect(adminItem.getByTestId("support-resolve").getByRole("alert")).toHaveText("Resolution message is required");
     await adminItem.getByTestId("support-resolve").getByLabel("Resolution message").fill("Driver booked: Ravi.");
@@ -104,6 +104,74 @@ test.describe("support requests", () => {
     await a.context().close();
   });
 
+  test("authors edit their own messages and replies (marked edited); a resolution and other people's messages have no Edit", async ({ page, browser, makeGuest, admin }, testInfo) => {
+    test.slow();
+    const id = uid();
+    const subject = `Late check-out ${id}`;
+    const guest = await makeGuest({ firstName: "Esha" });
+    await loginViaApi(page, guest.lastName, guest.last4);
+    const created = await page.request.post("/api/support", { data: { subject, message: "Can we check out at 2 PM?" } });
+    expect(created.status(), await created.text()).toBe(201);
+    const requestId = ((await created.json()) as { request: { id: string } }).request.id;
+    expect((await admin.post(`/api/admin/support/${requestId}/messages`, { data: { body: "Let me ask the front desk." } })).status()).toBe(200);
+    expect((await admin.post(`/api/admin/support/${requestId}/resolve`, { data: { resolution: "2 PM is fine." } })).status()).toBe(200);
+
+    // The guest edits their message on the Help page; it says "edited". The helper's reply and the resolution have no Edit.
+    await page.goto("/support");
+    const card = page.getByTestId("support-request").filter({ hasText: subject });
+    const msgs = card.getByTestId("support-message");
+    await expect(msgs).toHaveCount(3);
+    await expect(card.getByTestId("support-edit")).toHaveCount(1);
+    await expect(msgs.nth(1).getByTestId("support-edit")).toHaveCount(0);
+    await expect(card.locator('[data-kind="resolution"]').getByTestId("support-edit")).toHaveCount(0);
+    await msgs.first().getByTestId("support-edit").click();
+    const edit = msgs.first().getByTestId("support-edit-form");
+    await expect(edit.getByLabel("Edit your message")).toHaveValue("Can we check out at 2 PM?");
+    // Cancel leaves it as it was.
+    await edit.getByLabel("Edit your message").fill("something else");
+    await edit.getByRole("button", { name: "Cancel" }).click();
+    await expect(msgs.first()).toContainText("Can we check out at 2 PM?");
+    await expect(msgs.first().getByTestId("support-edited")).toHaveCount(0);
+    await msgs.first().getByTestId("support-edit").click();
+    await msgs.first().getByLabel("Edit your message").fill(" ");
+    await msgs.first().getByRole("button", { name: "Save" }).click();
+    await expect(msgs.first().getByRole("alert")).toHaveText("Edit your message is required");
+    await msgs.first().getByLabel("Edit your message").fill("Can we check out at 3 PM?");
+    await msgs.first().getByRole("button", { name: "Save" }).click();
+    await expect(msgs.first().getByTestId("support-edit-form")).toHaveCount(0);
+    await expect(msgs.first()).toContainText("Can we check out at 3 PM?");
+    await expect(msgs.first().getByTestId("support-edited")).toHaveText("· edited");
+    // Still resolved: editing doesn't reopen it.
+    await expect(card.getByTestId("support-status")).toHaveText("Resolved");
+    await page.reload();
+    await expect(msgs.first()).toContainText("Can we check out at 3 PM?");
+
+    // The admin edits their reply in Admin → Support; the guest's message and the resolution have no Edit.
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } = testInfo.project.use;
+    const ctx = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, extraHTTPHeaders: { "x-forwarded-for": uniqueIp(testInfo) } });
+    const a = await ctx.newPage();
+    await loginViaApi(a, "Admin", "0000");
+    await a.goto(`/admin?request=${requestId}#support`);
+    const item = a.getByTestId("support-queue-item").filter({ hasText: subject });
+    const thread = item.getByTestId("support-message");
+    await expect(thread).toHaveCount(3);
+    await expect(thread.first()).toContainText("Can we check out at 3 PM?");
+    await expect(thread.first()).toContainText("edited");
+    await expect(item.getByTestId("support-edit")).toHaveCount(1);
+    await thread.nth(1).getByTestId("support-edit").click();
+    await thread.nth(1).getByLabel("Edit your reply").fill("I asked the front desk.");
+    await thread.nth(1).getByRole("button", { name: "Save" }).click();
+    await expect(thread.nth(1)).toContainText("I asked the front desk.");
+    await expect(thread.nth(1).getByTestId("support-edited")).toBeVisible();
+    await expect(thread.nth(2)).toContainText("2 PM is fine.");
+    await ctx.close();
+
+    // The guest sees the edited reply.
+    await page.reload();
+    await expect(msgs.nth(1)).toContainText("I asked the front desk.");
+    await expect(msgs.nth(1).getByTestId("support-edited")).toBeVisible();
+  });
+
   test("other guests never see someone else's request, and guests can't use the helpers' API", async ({ page, makeGuest }) => {
     const owner = await makeGuest({ firstName: "Owen" });
     const other = await makeGuest({ firstName: "Olga" });
@@ -118,4 +186,61 @@ test.describe("support requests", () => {
     expect((await page.request.get("/api/admin/support")).status()).toBe(403);
     expect((await page.request.post(`/api/admin/support/${request.id}/resolve`, { data: { resolution: "x" } })).status()).toBe(403);
   });
+
+  test("any admin or manager assigns a request to another; the assignee is notified; History (collapsed) records it", async ({ page, makeGuest, admin }) => {
+    test.slow();
+    const id = uid();
+    const subject = `Wheelchair at the airport ${id}`;
+    const guest = await makeGuest({ firstName: "Indu" });
+    const meera = await makeGuest({ firstName: "Meera", role: "manager" });
+    const nila = await makeGuest({ firstName: "Nila", role: "manager" });
+    await loginViaApi(page, guest.lastName, guest.last4);
+    const res = await page.request.post("/api/support", { data: { subject, message: "My mother needs a wheelchair." } });
+    expect(res.status(), await res.text()).toBe(201);
+    const requestId = ((await res.json()) as { request: { id: string } }).request.id;
+
+    // The admin opens it: it's already assigned to someone; History is there but collapsed.
+    await loginViaApi(page, "Admin", "0000");
+    await page.goto(`/admin?request=${requestId}#support`);
+    const item = page.getByTestId("support-queue-item").filter({ hasText: subject });
+    await expect(item.getByTestId("support-assigned-to")).toHaveText(/^Assigned to .+/);
+    const history = item.getByTestId("support-history");
+    await expect(history).not.toHaveAttribute("open", "");
+    await expect(history.locator("summary")).toHaveText("History (1)");
+    await expect(item.getByTestId("support-history-entry")).toBeHidden();
+
+    // Assign it to a manager who doesn't have it (it may have gone to one of them: fewest open requests).
+    const was = (await item.getByTestId("support-assigned-to").textContent())!.replace("Assigned to ", "");
+    const to = was === `Meera ${meera.lastName}` ? `Nila ${nila.lastName}` : `Meera ${meera.lastName}`;
+    await item.getByTestId("support-assignee").getByLabel("Assigned to").selectOption({ label: `${to} (manager)` });
+    await expect(item.getByTestId("support-assignee").getByRole("status")).toHaveText(`Assigned to ${to}.`);
+    await expect(item.getByTestId("support-assigned-to")).toHaveText(`Assigned to ${to}`);
+    await expect(history.locator("summary")).toHaveText("History (2)");
+    await history.locator("summary").click();
+    const entries = item.getByTestId("support-history-entry");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.first()).toContainText(`Indu ${guest.lastName} opened it · assigned to`);
+    await expect(entries.last()).toContainText(`Admin Admin assigned it to ${to} (was ${was})`);
+
+    // A reply and the resolution land in History too; anyone (here the admin, not the assignee) can resolve.
+    await item.getByTestId("support-staff-reply").getByLabel("Reply").fill("Booked one at arrivals.");
+    await item.getByTestId("support-staff-reply").getByRole("button", { name: "Send reply" }).click();
+    await item.getByTestId("support-resolve").getByLabel("Resolution message").fill("Wheelchair booked.");
+    await item.getByTestId("support-resolve").getByRole("button", { name: "Resolve" }).click();
+    await page.getByTestId("support-filter-resolved").click();
+    const done = page.getByTestId("support-queue-item").filter({ hasText: subject });
+    // Still expanded (it was open before the filter changed).
+    await expect(done.locator(":scope > details")).toHaveAttribute("open", "");
+    await done.getByTestId("support-history").locator("summary").click();
+    await expect(done.getByTestId("support-history-entry")).toHaveCount(4);
+    await expect(done.getByTestId("support-history-entry").nth(2)).toContainText("Admin Admin replied");
+    await expect(done.getByTestId("support-history-entry").nth(3)).toContainText("Admin Admin resolved it");
+    await expect(done.getByTestId("support-assigned-to")).toHaveText(`Assigned to ${to}`);
+
+    // The manager was told they were assigned.
+    const n = await admin.get("/api/admin/notifications?kind=support-update");
+    const mine = ((await n.json()).notifications as { title: string; recipientNames: string[] }[]).find((x) => x.title === `Admin Admin assigned you: ${subject}`);
+    expect(mine?.recipientNames).toEqual([to]);
+  });
 });
+

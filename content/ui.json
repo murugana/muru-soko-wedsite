@@ -272,9 +272,15 @@
     "reopenNote": "Writing again will reopen this request.",
     "resolvedBy": "Resolved by {name}",
     "reopened": "Reopened",
+    "edit": "Edit",
+    "editLabel": "Edit your message",
+    "editSave": "Save",
+    "editCancel": "Cancel",
+    "edited": "edited",
     "notifyNewTitle": "Help request from {name}",
     "notifyReplyTitle": "{name} replied: {subject}",
     "notifyResolvedTitle": "Resolved: {subject}",
-    "notifyReopenedTitle": "{name} reopened: {subject}"
+    "notifyReopenedTitle": "{name} reopened: {subject}",
+    "notifyAssignedTitle": "{name} assigned you: {subject}"
   }
 }

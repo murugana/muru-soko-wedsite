@@ -4,6 +4,7 @@
  */
 import {
   bigint,
+  bigserial,
   boolean,
   check,
   date,
@@ -283,6 +284,8 @@ export const supportRequests = pgTable(
     resolvedById: uuid("resolved_by_id").references(() => guests.id, { onDelete: "set null" }),
     /** The resolution message (also in the thread as a `resolution` message). */
     resolution: text("resolution"),
+    /** The admin / manager looking after it (set when it's opened; anyone can change it). Null = unassigned. */
+    assigneeId: uuid("assignee_id").references(() => guests.id, { onDelete: "set null" }),
   },
   (t) => [index("support_requests_status_updated_idx").on(t.status, t.updatedAt), index("support_requests_guest_idx").on(t.guestId)],
 );
@@ -303,10 +306,36 @@ export const supportMessages = pgTable(
     kind: text("kind", { enum: ["message", "resolution", "reopened"] }).notNull().default("message"),
     body: text("body").notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
+    /** When the author last edited it (null = never). A resolution message is never edited. */
+    editedAt: ts("edited_at"),
   },
   (t) => [index("support_messages_request_idx").on(t.requestId, t.createdAt)],
 );
+/**
+ * What happened to a request, for its History (admins / managers only): opened, assigned, replied, edited, resolved,
+ * reopened. Names are copied at write time so they survive the people's removal. `fromText` / `toText`: the old and
+ * new assignee names (assigned), the old and new text (edited), the first assignee (created).
+ */
+export const supportHistory = pgTable(
+  "support_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => supportRequests.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => guests.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    kind: text("kind", { enum: ["created", "assigned", "replied", "edited", "resolved", "reopened"] }).notNull(),
+    fromText: text("from_text"),
+    toText: text("to_text"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    /** Write order: keeps entries made in the same instant (e.g. a reply and the helper taking it) in order. */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+  },
+  (t) => [index("support_history_request_idx").on(t.requestId, t.createdAt)],
+);
 export type SupportRequestRow = typeof supportRequests.$inferSelect;
+export type SupportHistoryRow = typeof supportHistory.$inferSelect;
 export type SupportMessageRow = typeof supportMessages.$inferSelect;
 
 /** Small key/value table for one-off flags (e.g. whether seed events were ever loaded). */
