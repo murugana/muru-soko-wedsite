@@ -5,26 +5,32 @@ import { useEffect, useRef, useState } from "react";
 import type { UiCopy } from "@/lib/content";
 import type { PartyView } from "@/lib/types";
 import { ArrivalForm, type ArrivalCopy } from "./ArrivalForm";
-import { AddMember } from "./PartyManager";
+import { AddMember, contextFor } from "./PartyManager";
+import { bodyFor, PROFILE_ORDER, PROFILE_QUESTIONS, QuestionEditor, sameValue, valuesOf, type ProfileKey, type ProfileValues } from "./profile-questions";
 
 const fill = (t: string, vars: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
-const STEPS = ["stay", "events", "transport", "arrival", "party"] as const;
-type Step = (typeof STEPS)[number];
+
+/** One step per profile question (src/components/profile-questions.tsx, in order), then the flight, then the party. */
+export const WELCOME_STEPS = [...PROFILE_ORDER, "arrival", "party"] as const;
+type Step = ProfileKey | "arrival" | "party";
 
 /**
- * /welcome, one question per step: where they're staying → which events → transport → their flight (the /travel
- * form) → add their party → home. Answers are saved as they go (PATCH /api/me/party/:id, the same as /party); every
- * step can be skipped. Finishing (or skipping the last step) clears the pending flag (POST /api/me/welcome).
+ * /welcome, one question per step: every profile question (the same forms as on /party) → their flight (the /travel
+ * form) → add their party (with "Same as …" for each question) → home. Answers are saved as they go (PATCH
+ * /api/me/party/:id); every step can be skipped. Finishing clears the pending flag (POST /api/me/welcome).
  */
 export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZone }: { initial: PartyView; copy: UiCopy["welcome"]; party: UiCopy["party"]; arrival: ArrivalCopy; timeZone: string }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
   const me = view.members.find((m) => m.you)!;
   const [index, setIndex] = useState(0);
-  const step: Step = STEPS[index];
-  const [stay, setStay] = useState(me.stay === "hotel" ? `hotel:${me.hotelName}` : (me.stay ?? ""));
-  const [attending, setAttending] = useState<string[]>(me.attending ?? me.events.map((e) => e.id));
-  const [transport, setTransport] = useState<boolean | null>(me.needsTransport);
+  const step = WELCOME_STEPS[index] as Step;
+  const [values, setValues] = useState<ProfileValues>(() => {
+    const v = valuesOf(me);
+    // Not answered yet: start with every event ticked (most guests come to all of theirs).
+    return v.attending === null ? { ...v, attending: me.events.map((e) => e.id) } : v;
+  });
+  const setValue = <K extends ProfileKey>(k: K, v: ProfileValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string[]>([]);
@@ -37,6 +43,7 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
     if (moved.current) headingRef.current?.focus();
     moved.current = true;
   }, [index]);
+  const isQuestion = (s: Step): s is ProfileKey => (PROFILE_ORDER as string[]).includes(s);
 
   async function save(body: Record<string, unknown>): Promise<boolean> {
     setBusy(true);
@@ -69,82 +76,36 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
     router.refresh();
   }
 
-  const next = () => (index === STEPS.length - 1 ? void finish() : setIndex(index + 1));
+  const next = () => (index === WELCOME_STEPS.length - 1 ? void finish() : setIndex(index + 1));
 
   async function saveAndNext() {
-    let body: Record<string, unknown> | null = null;
-    if (step === "stay" && stay) body = stay.startsWith("hotel:") ? { stay: "hotel", hotelName: stay.slice(6) } : { stay };
-    if (step === "events") body = { attending };
-    if (step === "transport" && transport !== null) body = { needsTransport: transport };
-    if (body && !(await save(body))) return;
+    if (isQuestion(step)) {
+      const saved = valuesOf(me);
+      const v = values[step];
+      // "Not answered" stays unsaved; anything else that differs from what's stored is saved.
+      const blank = v === null || v === "";
+      if (!blank && !sameValue(step, v as never, saved[step] as never) && !(await save(bodyFor(step, v as never)))) return;
+    }
     next();
   }
 
-  const title = { stay: copy.stayTitle, events: copy.eventsTitle, transport: copy.transportTitle, arrival: copy.arrivalTitle, party: copy.partyTitle }[step];
+  const title = isQuestion(step) ? PROFILE_QUESTIONS[step].welcomeTitle(copy) : step === "arrival" ? copy.arrivalTitle : copy.partyTitle;
+  const help = step === "needsTransport" ? copy.transportHelp : null;
 
   return (
     <div className="grid gap-6" data-testid="welcome" data-step={step} data-hydrated={hydrated ? "true" : undefined}>
       <section className="card px-6 py-7 sm:px-9 sm:py-8" aria-labelledby="welcome-step-title">
         <p className="eyebrow" data-testid="welcome-progress">
-          {fill(copy.step, { n: String(index + 1), total: String(STEPS.length) })}
+          {fill(copy.step, { n: String(index + 1), total: String(WELCOME_STEPS.length) })}
         </p>
         <h2 id="welcome-step-title" ref={headingRef} tabIndex={-1} className="mt-2 text-2xl font-normal outline-none">
           {title}
         </h2>
+        {help ? <p className="mt-1 text-sm text-ink-soft">{help}</p> : null}
 
         <div className="mt-5">
-          {step === "stay" ? (
-            <fieldset className="grid gap-2">
-              <legend className="sr-only">{title}</legend>
-              {[
-                { value: "resort", label: fill(partyCopy.stayResort, { resort: view.resortName }) },
-                ...view.hotels.map((h) => ({ value: `hotel:${h}`, label: h })),
-                { value: "none", label: partyCopy.stayNone },
-              ].map((o) => (
-                <label key={o.value} className="check">
-                  <input type="radio" name="welcome-stay" checked={stay === o.value} onChange={() => setStay(o.value)} />
-                  <span>{o.label}</span>
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
-
-          {step === "events" ? (
-            <fieldset className="grid gap-2">
-              <legend className="sr-only">{title}</legend>
-              {me.events.length === 0 ? <p className="text-sm text-ink-soft italic">{partyCopy.eventsNone}</p> : null}
-              {me.events.map((ev) => (
-                <label key={ev.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={attending.includes(ev.id)}
-                    onChange={(e) => setAttending((a) => (e.target.checked ? [...a.filter((x) => x !== ev.id), ev.id] : a.filter((x) => x !== ev.id)))}
-                  />
-                  <span>{ev.title}</span>
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
-
-          {step === "transport" ? (
-            <fieldset className="grid gap-2">
-              <legend className="sr-only">{title}</legend>
-              <p className="mb-1 text-sm text-ink-soft">{copy.transportHelp}</p>
-              <div className="flex flex-wrap gap-5">
-                <label className="check">
-                  <input type="radio" name="welcome-transport" checked={transport === true} onChange={() => setTransport(true)} />
-                  <span>{partyCopy.transportYes}</span>
-                </label>
-                <label className="check">
-                  <input type="radio" name="welcome-transport" checked={transport === false} onChange={() => setTransport(false)} />
-                  <span>{partyCopy.transportNo}</span>
-                </label>
-              </div>
-            </fieldset>
-          ) : null}
-
+          {isQuestion(step) ? <QuestionEditor k={step} values={values} setValue={setValue} ctx={contextFor(me, view, "welcome")} copy={partyCopy} /> : null}
           {step === "arrival" ? <ArrivalForm copy={arrival} timeZone={timeZone} /> : null}
-
           {step === "party" ? (
             <div className="grid gap-4">
               <p className="text-ink-soft italic">{copy.partyIntro}</p>
@@ -180,7 +141,7 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
               {copy.back}
             </button>
           ) : null}
-          {step !== "party" && step !== "arrival" ? (
+          {isQuestion(step) ? (
             <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={next}>
               {copy.skip}
             </button>
@@ -190,6 +151,7 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
 
       {step === "party" ? (
         <AddMember
+          party={view}
           copy={partyCopy}
           hydrated={hydrated}
           onAdded={(p) => {

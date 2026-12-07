@@ -186,4 +186,34 @@ describe("/api/me/party", () => {
     expect((await patch(as, id.Priya, { needsTransport: true })).status).toBe(403);
     expect((await addMember(req("POST", "/x", { cookie: as, body: { firstName: "Z", lastName: "Sharma" } }))).status).toBe(403);
   });
+
+  it("POST: the new person gets the adder's invitations and exactly the answers the form sent (copied or set)", async () => {
+    const me = (await view(priya)).members[0];
+    const events = me.events.map((e) => e.id);
+    expect(events.length).toBeGreaterThan(1);
+    const res = await addMember(
+      req("POST", "/x", { cookie: priya, body: { firstName: "Mira", lastName: "Sharma", kid: true, stay: "hotel", hotelName: "Seaside Inn", attending: events, needsTransport: false } }),
+    );
+    expect(res.status, await res.clone().text()).toBe(201);
+    const { party, addedId } = (await res.json()) as { party: PartyView; addedId: string };
+    const r = await row(addedId);
+    expect(r.invitations.sort()).toEqual((await row(id.Priya)).invitations.sort());
+    expect(r).toMatchObject({ hotelName: "Seaside Inn", stayingOnProperty: false, noHotel: false, needsTransport: false });
+    expect([...(r.attendingEventIds ?? [])].sort()).toEqual([...events].sort());
+    expect(party.members.find((m) => m.guestId === addedId)).toMatchObject({ stay: "hotel", hotelName: "Seaside Inn", needsTransport: false });
+    // No answers sent → nothing filled in behind the scenes.
+    const plain = await addMember(req("POST", "/x", { cookie: priya, body: { firstName: "Nila", lastName: "Sharma" } }));
+    const n = await row(((await plain.json()) as { addedId: string }).addedId);
+    expect(n).toMatchObject({ hotelName: null, stayingOnProperty: false, noHotel: false, needsTransport: null, attendingEventIds: null });
+    // Answers are checked like on the cards.
+    expect((await addMember(req("POST", "/x", { cookie: priya, body: { firstName: "X", lastName: "Sharma", stay: "hotel", hotelName: "Nowhere" } }))).status).toBe(400);
+    expect((await addMember(req("POST", "/x", { cookie: priya, body: { firstName: "Y", lastName: "Sharma", attending: ["00000000-0000-4000-8000-000000000000"] } }))).status).toBe(400);
+  });
+
+  it("every profile-answer column maps to an answer parameter (and so to a question on /party, /welcome and the add form)", async () => {
+    const { ANSWER_PATCH_KEYS } = await import("@/server/party");
+    const { PROFILE_ORDER } = await import("@/components/profile-questions");
+    expect(Object.values(ANSWER_PATCH_KEYS).every((k) => (PROFILE_ORDER as string[]).includes(k))).toBe(true);
+    expect([...new Set(Object.values(ANSWER_PATCH_KEYS))].sort()).toEqual([...PROFILE_ORDER].sort());
+  });
 });

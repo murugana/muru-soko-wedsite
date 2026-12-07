@@ -44,12 +44,31 @@ test.describe("your party", () => {
     await add.getByLabel("First name").fill("Baby");
     await add.getByLabel("Last name").fill(asha.lastName);
     await add.getByLabel("This is a child").check();
+    // Their details: "Same as Asha" for every question, ticked; no forms until one is unticked.
+    const same = add.getByTestId("party-add-same");
+    await expect(same).toHaveCount(3);
+    await expect(same.filter({ hasText: "Staying at" })).toContainText("Same as Asha");
+    for (const box of await same.getByRole("checkbox").all()) await expect(box).toBeChecked();
+    await expect(add.getByTestId("party-add-question")).toHaveCount(0);
+    // Untick transport, then staying: both forms open, one under the other in question order.
+    await same.filter({ hasText: "We need transport" }).getByRole("checkbox").uncheck();
+    await same.filter({ hasText: "Staying at" }).getByRole("checkbox").uncheck();
+    await expect(add.getByTestId("party-add-question")).toHaveCount(2);
+    await expect(add.getByTestId("party-add-question").first()).toHaveAttribute("data-question", "stay");
+    await expect(add.getByTestId("party-add-question").nth(1)).toHaveAttribute("data-question", "needsTransport");
+    await add.getByTestId("party-add-question").first().getByTestId("party-stay").selectOption("none");
+    await add.getByTestId("party-add-question").nth(1).getByLabel("Yes").check();
     await add.getByRole("button", { name: "Add to my party" }).click();
     await expect(add.getByTestId("party-add-status")).toHaveText(`Baby ${asha.lastName} is now in your party.`);
     await expect(members).toHaveCount(3);
     const baby = members.filter({ hasText: `Baby ${asha.lastName}` });
     await expect(baby).toContainText("Kid");
     await expect(baby).toContainText("No login");
+    // What the form showed is what was saved: their own stay + transport, Asha's events (same invitations).
+    await expect(baby.getByTestId("party-stay")).toHaveValue("none");
+    await expect(baby.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
+    const ashaEvents = await members.first().getByTestId("party-events").getByRole("checkbox").count();
+    await expect(baby.getByTestId("party-events").getByRole("checkbox")).toHaveCount(ashaEvents);
     await baby.getByRole("button", { name: "Edit name" }).click();
     await baby.getByLabel("First name").fill("Bindu");
     await baby.getByRole("button", { name: "Save name" }).click();

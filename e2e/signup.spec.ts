@@ -48,11 +48,11 @@ test.describe("sign-up codes", () => {
     const welcome = page.getByTestId("welcome");
     await expect(welcome).toHaveAttribute("data-hydrated", "true");
     await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 5");
-    await welcome.getByLabel("Not staying at a hotel").check();
+    await welcome.getByTestId("party-stay").selectOption("none");
     await welcome.getByRole("button", { name: "Next" }).click();
-    await expect(welcome).toHaveAttribute("data-step", "events");
+    await expect(welcome).toHaveAttribute("data-step", "attending");
     await welcome.getByRole("button", { name: "Next" }).click();
-    await expect(welcome).toHaveAttribute("data-step", "transport");
+    await expect(welcome).toHaveAttribute("data-step", "needsTransport");
     await welcome.getByLabel("Yes").check();
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "arrival");

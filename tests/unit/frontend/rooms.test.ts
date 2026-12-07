@@ -72,6 +72,18 @@ describe("roomPlan", () => {
     expect(parties[0]).toMatchObject({ name: "Popuri", hotel: "Fortune Beach Resort", groups: [["5", "6"]] });
     expect(parties[0].guests.map((g) => g.name)).toEqual(["Madhuri Popuri", "Anu Popuri"]);
   });
+
+  it("unroomedParties: a member who hasn't said where they're staying is listed with a party that has; 'not at a hotel' never", () => {
+    const none = { room: null, hotelName: null, stayingOnProperty: false };
+    const gopi = guest("g1", "Gopi", "Krishna", "Gks", null);
+    const latha = guest("g2", "Latha", "Subbu", "gks", null, { accommodation: none });
+    const away = guest("g3", "Away", "Subbu", "Gks", null, { accommodation: none, noHotel: true });
+    const lone = guest("g4", "Lone", "Party", "Nobody stays", null, { accommodation: none });
+    const parties = unroomedParties([latha, gopi, away, lone]);
+    expect(parties).toHaveLength(1);
+    expect(parties[0]).toMatchObject({ hotel: "Fortune Beach Resort" });
+    expect(parties[0].guests.map((g) => g.name)).toEqual(["Latha Subbu", "Gopi Krishna"]);
+  });
 });
 
 describe("resortHotelName", () => {

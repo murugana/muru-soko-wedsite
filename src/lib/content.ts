@@ -173,6 +173,7 @@ export interface UiCopy {
     stayNone: string;
     eventsLabel: string;
     eventsNone: string;
+    eventsNoneChosen: string;
     transportLabel: string;
     transportYes: string;
     transportNo: string;
@@ -190,6 +191,9 @@ export interface UiCopy {
     phone: string;
     phoneHelp: string;
     kidLabel: string;
+    answersTitle: string;
+    answersIntro: string;
+    sameAs: string;
     add: string;
     added: string;
     addConflict: string;

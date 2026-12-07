@@ -8,7 +8,7 @@
 import { eq, sql } from "drizzle-orm";
 import { partyKey } from "@/lib/arrival";
 import { fill, getSite, getUi } from "@/lib/content";
-import type { GuestProfile, PartyMemberView, PartyView, StayChoice } from "@/lib/types";
+import type { GuestAnswers, GuestProfile, PartyMemberView, PartyView, StayChoice } from "@/lib/types";
 import { getDb } from "./db";
 import { guests, type GuestRow } from "./db/schema";
 import { listEventsForGuestDb } from "./events";
@@ -17,7 +17,7 @@ import { upsertGuests } from "./guest-upsert";
 import { listHotelsDb } from "./hotels";
 import { HttpError } from "./http";
 import { notifyMemberAdded, notifyMemberUpdated } from "./party-notify";
-import type { PartyMemberAdd, PartyMemberPatch } from "./validation";
+import type { PartyMemberAdd, PartyMemberPatch, ProfileAnswerKey, ProfileAnswers } from "./validation";
 
 const loose = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const fullName = (g: { firstName: string; lastName: string }) => `${g.firstName} ${g.lastName}`.trim();
@@ -79,6 +79,42 @@ export async function getPartyView(guestId: string): Promise<PartyView | null> {
   return { partyName, members, resortName: site.venue.shortName, hotels };
 }
 
+/**
+ * Every profile-answer column (GuestAnswers) and the /api/me/party parameter that sets it. A new column breaks the
+ * build here until it has a parameter, and the parameter breaks it in src/components/profile-questions.tsx until it
+ * has a question — so a new guest field always shows up on /party, in the welcome questions and in the add form.
+ */
+export const ANSWER_PATCH_KEYS: Record<keyof GuestAnswers, ProfileAnswerKey> = {
+  noHotel: "stay",
+  needsTransport: "needsTransport",
+  attendingEventIds: "attending",
+};
+
+/** Answer parameters → upsert parameters (checks the hotel is on the list and the events are theirs). */
+async function answersToUpsert(body: ProfileAnswers, who: { role: GuestRow["role"]; invitations: string[] }): Promise<Record<string, unknown>> {
+  const item: Record<string, unknown> = {};
+  if (body.stay !== undefined) {
+    if (body.stay === null) Object.assign(item, { hotelName: null, stayingOnProperty: false, noHotel: false });
+    else if (body.stay === "none") Object.assign(item, { noHotel: true });
+    else if (body.stay === "resort") Object.assign(item, { stayingOnProperty: true, hotelName: (await getSite()).venue.name });
+    else {
+      const resort = await resortNames();
+      const hotel = (await listHotelsDb()).find((h) => loose(h.name) === loose(body.hotelName));
+      if (!hotel) throw new HttpError(400, "Pick one of the hotels on the list", { hotelName: "Pick one of the hotels on the list" });
+      Object.assign(item, { stayingOnProperty: resort.map(loose).includes(loose(hotel.name)), hotelName: hotel.name });
+    }
+  }
+  if (body.attending !== undefined) {
+    if (body.attending !== null) {
+      const visible = new Set((await listEventsForGuestDb(who)).map((e) => e.id));
+      if (body.attending.some((id) => !visible.has(id.toLowerCase()))) throw new HttpError(400, "That event isn't one they're invited to", { attending: "Pick from their events" });
+    }
+    item.attending = body.attending === null ? null : body.attending.map((id) => id.toLowerCase());
+  }
+  if (body.needsTransport !== undefined) item.needsTransport = body.needsTransport;
+  return item;
+}
+
 /** The first problem a failed upsert reported, as a 400 (or 409 for a duplicate). */
 function upsertError(errors: Record<string, string> | undefined, conflict: boolean): never {
   const message = Object.values(errors ?? {})[0] ?? "Invalid input";
@@ -95,28 +131,7 @@ export async function updatePartyMember(actor: GuestProfile, memberId: string, b
   if (!editable && (body.firstName !== undefined || body.lastName !== undefined || body.kid !== undefined))
     throw new HttpError(403, "Only the names of people who can't log in can be changed here — ask us on the Help page");
 
-  const item: Record<string, unknown> = { id: member.id };
-  if (body.stay !== undefined) {
-    if (body.stay === null) Object.assign(item, { hotelName: null, stayingOnProperty: false, noHotel: false });
-    else if (body.stay === "none") Object.assign(item, { noHotel: true });
-    else if (body.stay === "resort") Object.assign(item, { stayingOnProperty: true, hotelName: (await getSite()).venue.name });
-    else {
-      const resort = await resortNames();
-      const hotel = (await listHotelsDb()).find((h) => loose(h.name) === loose(body.hotelName));
-      if (!hotel) throw new HttpError(400, "Pick one of the hotels on the list", { hotelName: "Pick one of the hotels on the list" });
-      if (resort.map(loose).includes(loose(hotel.name))) Object.assign(item, { stayingOnProperty: true, hotelName: hotel.name });
-      else Object.assign(item, { stayingOnProperty: false, hotelName: hotel.name });
-    }
-  }
-  if (body.attending !== undefined) {
-    if (body.attending !== null) {
-      const visible = new Set((await listEventsForGuestDb({ role: member.role, invitations: member.invitations ?? [] })).map((e) => e.id));
-      const unknown = body.attending.find((id) => !visible.has(id.toLowerCase()));
-      if (unknown) throw new HttpError(400, "That event isn't one they're invited to", { attending: "Pick from their events" });
-    }
-    item.attending = body.attending === null ? null : body.attending.map((id) => id.toLowerCase());
-  }
-  if (body.needsTransport !== undefined) item.needsTransport = body.needsTransport;
+  const item: Record<string, unknown> = { id: member.id, ...(await answersToUpsert(body, { role: member.role, invitations: member.invitations ?? [] })) };
   if (body.firstName !== undefined) item.firstName = body.firstName;
   if (body.lastName !== undefined) item.lastName = body.lastName;
   if (body.kid !== undefined) item.kid = body.kid;
@@ -136,7 +151,19 @@ export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd):
   const partyName = loaded.self.partyName?.trim() || fill(ui.party.newPartyName, { lastName: loaded.self.lastName });
   const name = fullName(body);
   const { response } = await upsertGuests(
-    [{ firstName: body.firstName, lastName: body.lastName, phone: body.phone, kid: body.kid ?? false, partyName }],
+    // Same invitations as the person adding them (so they can choose from the same events); their answers are what the
+    // add form sent — copied from the adder ("Same as …", ticked) or set there.
+    [
+      {
+        firstName: body.firstName,
+        lastName: body.lastName,
+        phone: body.phone,
+        kid: body.kid ?? false,
+        partyName,
+        invitations: loaded.self.invitations ?? [],
+        ...(await answersToUpsert(body, { role: "guest", invitations: loaded.self.invitations ?? [] })),
+      },
+    ],
     { actorId: actor.id, createOnly: true },
   );
   const r = response.results[0];

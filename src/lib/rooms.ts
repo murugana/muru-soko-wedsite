@@ -17,6 +17,8 @@ export function fill(template: string, values: Record<string, string | number>):
 /** A guest as the room plan needs them. */
 export interface PlanGuest extends NeedsGuest {
   accommodation: { room: string | null; hotelName: string | null; stayingOnProperty: boolean };
+  /** Said "not staying at a hotel" (/party). */
+  noHotel?: boolean;
 }
 
 const looseLabel = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, "").toLowerCase();
@@ -87,7 +89,7 @@ export function roomPlan(rooms: readonly Room[], guests: readonly PlanGuest[]): 
 /** A guest with a stay (a hotel, or "staying at the resort") — not everyone stays at a hotel. */
 export const hasStayPlace = (g: PlanGuest) => !!(g.accommodation.hotelName?.trim() || g.accommodation.stayingOnProperty);
 
-/** Guests still to be roomed, by party: a stay but no room. */
+/** Guests still to be roomed, by party: a stay (their own, or their party's when they gave none) but no room. */
 export interface UnroomedParty {
   key: string;
   /** The party name, else the guest's full name. */
@@ -104,8 +106,12 @@ export function unroomedParties(guests: readonly PlanGuest[]): UnroomedParty[] {
   const nameOf = nameLookup(guests);
   const groupsOf = roomsWithGroups(guests);
   const parties = new Map<string, PlanGuest[]>();
+  // Parties where someone has a hotel / the resort: members who haven't said where they're staying (e.g. a child
+  // added from /party) are roomed with them. A guest who said "not staying at a hotel" is never listed.
+  const stayingParties = new Set(guests.filter(hasStayPlace).map((g) => partyKey(g.partyName)).filter((k): k is string => !!k));
   for (const g of guests) {
-    if (g.accommodation.room || !hasStayPlace(g)) continue;
+    if (g.accommodation.room || g.noHotel) continue;
+    if (!hasStayPlace(g) && !stayingParties.has(partyKey(g.partyName) ?? "")) continue;
     const key = partyKey(g.partyName) ?? `guest:${g.id}`;
     parties.set(key, [...(parties.get(key) ?? []), g]);
   }
@@ -118,7 +124,7 @@ export function unroomedParties(guests: readonly PlanGuest[]): UnroomedParty[] {
     out.push({
       key,
       name: members[0].partyName?.trim() || fullName(members[0]),
-      hotel: members[0].accommodation.hotelName?.trim() || "At the resort",
+      hotel: members.find(hasStayPlace)?.accommodation.hotelName?.trim() || "At the resort",
       guests: members.map((m) => toRoomGuest(m, guests, nameOf)),
       groups: groups.map((gr) => gr.filter((id) => ids.has(id))),
     });
