@@ -506,25 +506,38 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Route ids: anything that isn't a UUID is simply not found (Postgres would reject it). */
 export const isUuid = (s: string): boolean => UUID_RE.test(s);
 
+/**
+ * The profile answers a guest gives for themselves or anyone in their party (/party, /welcome, the add form). One
+ * key per question in src/components/profile-questions.tsx (`hotelName` goes with `stay: "hotel"`); a build-time check
+ * there keeps the two lists equal.
+ */
+const profileAnswersShape = {
+  stay: z.enum(["resort", "hotel", "none"], { message: "stay must be resort, hotel or none" }).nullable().optional(),
+  hotelName: z.string().trim().min(1).max(200).optional(),
+  attending: z
+    .array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "attending must be event ids"))
+    .max(50)
+    .nullable()
+    .optional(),
+  needsTransport: z.boolean().nullable().optional(),
+};
+/** The answer parameters, one per profile question ("hotelName" is part of "stay"). */
+export type ProfileAnswerKey = Exclude<keyof typeof profileAnswersShape, "hotelName">;
+export type ProfileAnswers = { [K in keyof typeof profileAnswersShape]?: z.infer<(typeof profileAnswersShape)[K]> };
+const hotelNeedsName = (b: { stay?: string | null; hotelName?: string }, ctx: z.RefinementCtx) => {
+  if (b.stay === "hotel" && !b.hotelName) ctx.addIssue({ code: "custom", path: ["hotelName"], message: "Pick a hotel" });
+};
+
 /** PATCH /api/me/party/:id — a party member's answers (and, for members who can't log in, their name / kid). */
 export const partyMemberPatchSchema = z
   .object({
-    stay: z.enum(["resort", "hotel", "none"], { message: "stay must be resort, hotel or none" }).nullable().optional(),
-    hotelName: z.string().trim().min(1).max(200).optional(),
-    attending: z
-      .array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "attending must be event ids"))
-      .max(50)
-      .nullable()
-      .optional(),
-    needsTransport: z.boolean().nullable().optional(),
+    ...profileAnswersShape,
     firstName: z.string().trim().min(1, "First name is required").max(100).optional(),
     lastName: z.string().trim().min(1, "Last name is required").max(100).optional(),
     kid: z.boolean().optional(),
   })
   .strict()
-  .superRefine((b, ctx) => {
-    if (b.stay === "hotel" && !b.hotelName) ctx.addIssue({ code: "custom", path: ["hotelName"], message: "Pick a hotel" });
-  });
+  .superRefine(hotelNeedsName);
 export type PartyMemberPatch = z.infer<typeof partyMemberPatchSchema>;
 
 /** POST /api/me/party — add someone to the guest's party (no phone = can't log in). */
@@ -533,6 +546,8 @@ export const partyMemberAddSchema = z
     firstName: z.string().trim().min(1, "First name is required").max(100),
     lastName: z.string().trim().min(1, "Last name is required").max(100),
     kid: z.boolean().optional(),
+    // Their answers: copied from the adder ("Same as …") or set in the add form.
+    ...profileAnswersShape,
     phone: z
       .string()
       .trim()
@@ -541,7 +556,8 @@ export const partyMemberAddSchema = z
       .transform((v) => (v ? v : null))
       .refine((p) => p === null || digitsOnly(p).length >= 4, "Phone must contain at least 4 digits"),
   })
-  .strict();
+  .strict()
+  .superRefine(hotelNeedsName);
 export type PartyMemberAdd = z.infer<typeof partyMemberAddSchema>;
 
 /** A sign-up code: 4–20 letters / digits (stored upper case; matched ignoring case, spaces and dashes). */

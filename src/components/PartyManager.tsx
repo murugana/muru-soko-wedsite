@@ -2,18 +2,22 @@
 
 import { useEffect, useState } from "react";
 import type { UiCopy } from "@/lib/content";
-import type { PartyMemberView, PartyView, StayChoice } from "@/lib/types";
+import type { PartyMemberView, PartyView } from "@/lib/types";
+import { bodyFor, PROFILE_ORDER, PROFILE_QUESTIONS, QuestionEditor, sameValue, valuesOf, type ProfileKey, type ProfileValues, type QuestionContext } from "./profile-questions";
 
 type Copy = UiCopy["party"];
 
 const fill = (t: string, vars: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 const nameOf = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.trim();
 
-/** The "Staying at" select's value: "" (not answered), "resort", "none" or "hotel:<name>". */
-const stayValue = (m: Pick<PartyMemberView, "stay" | "hotelName">) => (m.stay === "hotel" ? `hotel:${m.hotelName}` : (m.stay ?? ""));
-
-/** The same answer: both "not answered" (null) or the same events in any order. */
-const sameEvents = (a: string[] | null, b: string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((x) => b.includes(x)));
+/** The questions' context for one member: their events, the hotels, a saved hotel no longer on the list. */
+export const contextFor = (m: PartyMemberView, party: PartyView, idPrefix: string): QuestionContext => ({
+  resortName: party.resortName,
+  hotels: party.hotels,
+  events: m.events,
+  savedHotel: m.stay === "hotel" ? m.hotelName : null,
+  idPrefix,
+});
 
 async function call(url: string, method: string, body?: unknown): Promise<{ ok: true; data: unknown } | { ok: false; error: string | null }> {
   try {
@@ -54,7 +58,7 @@ export function PartyManager({ initial, copy }: { initial: PartyView; copy: Copy
           </>
         ) : null}
       </p>
-      <AddMember copy={copy} hydrated={hydrated} onAdded={setParty} />
+      <AddMember party={party} copy={copy} hydrated={hydrated} onAdded={setParty} />
     </div>
   );
 }
@@ -72,9 +76,8 @@ function MemberCard({
   hydrated: boolean;
   onSaved: (p: PartyView) => void;
 }) {
-  const [stay, setStay] = useState(stayValue(m));
-  const [attending, setAttending] = useState<string[] | null>(m.attending);
-  const [transport, setTransport] = useState<boolean | null>(m.needsTransport);
+  const [values, setValues] = useState<ProfileValues>(valuesOf(m));
+  const setValue = <K extends ProfileKey>(k: K, v: ProfileValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -88,16 +91,16 @@ function MemberCard({
   // card doesn't throw away unsaved edits on another.
   const serverKey = JSON.stringify([m.stay, m.hotelName, m.attending, m.needsTransport, m.firstName, m.lastName, m.kid]);
   useEffect(() => {
-    setStay(stayValue(m));
-    setAttending(m.attending);
-    setTransport(m.needsTransport);
+    setValues(valuesOf(m));
     setFirst(m.firstName);
     setLast(m.lastName);
     setKid(m.kid);
   }, [serverKey]);
 
-  const eventsChanged = !sameEvents(attending, m.attending);
-  const dirty = stay !== stayValue(m) || eventsChanged || transport !== m.needsTransport;
+  const saved = valuesOf(m);
+  const changed = PROFILE_ORDER.filter((k) => !sameValue(k, values[k] as never, saved[k] as never));
+  const dirty = changed.length > 0;
+  const ctx = contextFor(m, party, id);
 
   async function save(body: Record<string, unknown>, okText: string) {
     setSaving(true);
@@ -111,13 +114,7 @@ function MemberCard({
 
   function saveAnswers(e: React.FormEvent) {
     e.preventDefault();
-    const body: Record<string, unknown> = {};
-    if (stay !== stayValue(m)) {
-      if (stay.startsWith("hotel:")) Object.assign(body, { stay: "hotel", hotelName: stay.slice(6) });
-      else body.stay = (stay || null) as StayChoice;
-    }
-    if (eventsChanged) body.attending = attending;
-    if (transport !== m.needsTransport) body.needsTransport = transport;
+    const body: Record<string, unknown> = Object.assign({}, ...changed.map((k) => bodyFor(k, values[k] as never)));
     void save(body, m.you ? copy.saved : fill(copy.savedFor, { name: m.firstName }));
   }
 
@@ -135,12 +132,6 @@ function MemberCard({
     if (!r.ok) return setMsg({ kind: "error", text: r.error ?? copy.error });
     onSaved(r.data as PartyView);
   }
-
-  const toggleEvent = (eventId: string, on: boolean) =>
-    setAttending((a) => {
-      const now = a ?? [];
-      return on ? [...now.filter((x) => x !== eventId), eventId] : now.filter((x) => x !== eventId);
-    });
 
   return (
     <section className="card px-6 py-7 sm:px-9 sm:py-8" aria-labelledby={`${id}-name`} data-testid="party-member" data-guest-id={m.guestId} data-you={m.you ? "true" : undefined}>
@@ -177,46 +168,10 @@ function MemberCard({
           </div>
         </form>
       ) : (
-        <form onSubmit={saveAnswers} className="mt-5 grid gap-5" aria-label={`${name}: ${copy.stayLabel}, ${copy.eventsLabel}, ${copy.transportLabel}`}>
-          <label className="field">
-            <span>{copy.stayLabel}</span>
-            <select className="input" value={stay} onChange={(e) => setStay(e.target.value)} data-testid="party-stay">
-              <option value="">{copy.stayNotAnswered}</option>
-              <option value="resort">{fill(copy.stayResort, { resort: party.resortName })}</option>
-              {party.hotels.map((h) => (
-                <option key={h} value={`hotel:${h}`}>
-                  {h}
-                </option>
-              ))}
-              {m.stay === "hotel" && m.hotelName && !party.hotels.includes(m.hotelName) ? <option value={`hotel:${m.hotelName}`}>{m.hotelName}</option> : null}
-              <option value="none">{copy.stayNone}</option>
-            </select>
-          </label>
-
-          <fieldset className="grid gap-2" data-testid="party-events">
-            <legend className="mb-1 font-medium">{copy.eventsLabel}</legend>
-            {m.events.length === 0 ? <p className="text-sm text-ink-soft italic">{copy.eventsNone}</p> : null}
-            {m.events.map((ev) => (
-              <label key={ev.id} className="check">
-                <input type="checkbox" checked={!!attending?.includes(ev.id)} onChange={(e) => toggleEvent(ev.id, e.target.checked)} />
-                <span>{ev.title}</span>
-              </label>
-            ))}
-          </fieldset>
-
-          <fieldset className="grid gap-2" data-testid="party-transport">
-            <legend className="mb-1 font-medium">{copy.transportLabel}</legend>
-            <div className="flex flex-wrap gap-5">
-              <label className="check">
-                <input type="radio" name={`${id}-transport`} checked={transport === true} onChange={() => setTransport(true)} />
-                <span>{copy.transportYes}</span>
-              </label>
-              <label className="check">
-                <input type="radio" name={`${id}-transport`} checked={transport === false} onChange={() => setTransport(false)} />
-                <span>{copy.transportNo}</span>
-              </label>
-            </div>
-          </fieldset>
+        <form onSubmit={saveAnswers} className="mt-5 grid gap-5" aria-label={`${name}: ${PROFILE_ORDER.map((k) => PROFILE_QUESTIONS[k].label(copy)).join(", ")}`}>
+          {PROFILE_ORDER.map((k) => (
+            <QuestionEditor key={k} k={k} values={values} setValue={setValue} ctx={ctx} copy={copy} />
+          ))}
 
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="btn btn-gold" disabled={!hydrated || saving || !dirty}>
@@ -247,19 +202,37 @@ function MemberCard({
   );
 }
 
-export function AddMember({ copy, hydrated, onAdded }: { copy: Copy; hydrated: boolean; onAdded: (p: PartyView) => void }) {
+/**
+ * "Add someone to your party". The new person gets the adder's invitations, and for every profile question a
+ * "Same as {name}: …" checkbox (ticked = copy the adder's answer). Unticking one opens that question's form below —
+ * the same form as on the member cards — one under another in question order. What's shown is what's saved.
+ */
+export function AddMember({ party, copy, hydrated, onAdded }: { party: PartyView; copy: Copy; hydrated: boolean; onAdded: (p: PartyView) => void }) {
+  const adder = party.members.find((m) => m.you) ?? party.members[0];
+  const ctx = contextFor(adder, party, "party-add");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [phone, setPhone] = useState("");
   const [kid, setKid] = useState(false);
+  const [same, setSame] = useState<Record<ProfileKey, boolean>>(() => Object.fromEntries(PROFILE_ORDER.map((k) => [k, true])) as Record<ProfileKey, boolean>);
+  const [values, setValues] = useState<ProfileValues>(() => valuesOf(adder));
+  const setValue = <K extends ProfileKey>(k: K, v: ProfileValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const adderValues = valuesOf(adder);
+
+  function toggleSame(k: ProfileKey, on: boolean) {
+    setSame((x) => ({ ...x, [k]: on }));
+    // Opening the form starts from the adder's answer, so only what's different needs changing.
+    if (!on) setValue(k, adderValues[k] as never);
+  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setMsg(null);
-    const r = await call("/api/me/party", "POST", { firstName: first, lastName: last, kid, phone: phone.trim() || null });
+    const answers = Object.assign({}, ...PROFILE_ORDER.map((k) => bodyFor(k, (same[k] ? adderValues[k] : values[k]) as never)));
+    const r = await call("/api/me/party", "POST", { firstName: first, lastName: last, kid, phone: phone.trim() || null, ...answers });
     setSaving(false);
     if (!r.ok) return setMsg({ kind: "error", text: r.error ?? copy.error });
     onAdded((r.data as { party: PartyView }).party);
@@ -268,6 +241,7 @@ export function AddMember({ copy, hydrated, onAdded }: { copy: Copy; hydrated: b
     setLast("");
     setPhone("");
     setKid(false);
+    setSame(Object.fromEntries(PROFILE_ORDER.map((k) => [k, true])) as Record<ProfileKey, boolean>);
   }
 
   return (
@@ -296,6 +270,29 @@ export function AddMember({ copy, hydrated, onAdded }: { copy: Copy; hydrated: b
           <input type="checkbox" checked={kid} onChange={(e) => setKid(e.target.checked)} />
           <span>{copy.kidLabel}</span>
         </label>
+
+        <fieldset className="grid gap-3 sm:col-span-2" data-testid="party-add-answers">
+          <legend className="mb-1 font-medium">{copy.answersTitle}</legend>
+          <p className="-mt-1 text-sm text-ink-soft">{copy.answersIntro}</p>
+          {PROFILE_ORDER.map((k) => {
+            const q = PROFILE_QUESTIONS[k];
+            return (
+              <label key={k} className="check" data-testid="party-add-same" data-question={k}>
+                <input type="checkbox" checked={same[k]} onChange={(e) => toggleSame(k, e.target.checked)} />
+                <span>
+                  {q.label(copy)}: {fill(copy.sameAs, { name: adder.firstName })}{" "}
+                  <span className="text-ink-soft">({(q.summary as (v: unknown, c: QuestionContext, cp: Copy) => string)(adderValues[k], ctx, copy)})</span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+        {PROFILE_ORDER.filter((k) => !same[k]).map((k) => (
+          <div key={k} className="sm:col-span-2" data-testid="party-add-question" data-question={k}>
+            <QuestionEditor k={k} values={values} setValue={setValue} ctx={ctx} copy={copy} />
+          </div>
+        ))}
+
         <div className="sm:col-span-2">
           <button type="submit" className="btn btn-gold" disabled={!hydrated || saving || !first.trim() || !last.trim()}>
             {saving ? copy.saving : copy.add}
