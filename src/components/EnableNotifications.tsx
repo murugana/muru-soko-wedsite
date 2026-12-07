@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { detectPushSupport, urlBase64ToUint8Array } from "@/lib/push";
 import { BellIcon, PlusSquareIcon, ShareIcon } from "./ornaments";
 
+/** Fired when notifications are turned on, so every usePushSetup on the page (card, banner) shows it. */
+const ENABLED_EVENT = "push-enabled";
+
 export type NotifyState =
   | "loading"
   | "unsupported"
@@ -48,11 +51,11 @@ async function sendSubscription(sub: PushSubscription): Promise<void> {
 }
 
 /**
- * "Enable notifications" control. Asks for permission ONLY on tap (required on iOS),
- * subscribes via pushManager and registers the subscription with the server.
- * Also offers "Add to Home Screen" guidance on iOS Safari and an install button on Android.
+ * This device's notification state and the actions to turn them on. Shared by the "Notifications" card, the welcome
+ * step and the banner (NotifyBanner), so they all behave the same. `enable` asks for permission ONLY on tap
+ * (required on iOS), subscribes via pushManager and registers the subscription with the server.
  */
-export function EnableNotifications({ variant = "card" }: { variant?: "card" | "compact" }) {
+export function usePushSetup() {
   const [state, setState] = useState<NotifyState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -85,12 +88,15 @@ export function EnableNotifications({ variant = "card" }: { variant?: "card" | "
       setInstallEvent(e as BeforeInstallPromptEvent);
     };
     const onInstalled = () => setInstallEvent(null);
+    const onEnabled = () => setState("enabled");
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener(ENABLED_EVENT, onEnabled);
     return () => {
       cancelled = true;
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener(ENABLED_EVENT, onEnabled);
     };
   }, []);
 
@@ -110,6 +116,7 @@ export function EnableNotifications({ variant = "card" }: { variant?: "card" | "
         (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) }));
       await sendSubscription(sub);
       setState("enabled");
+      window.dispatchEvent(new Event(ENABLED_EVENT));
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
       setState("error");
@@ -122,6 +129,33 @@ export function EnableNotifications({ variant = "card" }: { variant?: "card" | "
     await installEvent.userChoice.catch(() => null);
     setInstallEvent(null);
   }
+
+  return { state, error, enable, installEvent, install };
+}
+
+/** iPhone: how to add the site to the Home Screen (needed before notifications can be turned on). */
+export function IosInstallSteps() {
+  return (
+    <ol className="mt-2 space-y-1.5">
+      <li className="flex items-center gap-2">
+        <span className="label w-4 text-gold-deep">1</span> Tap <ShareIcon className="inline h-5 w-5 text-ocean-deep" aria-label="Share" /> <span className="italic">Share</span> in Safari
+      </li>
+      <li className="flex items-center gap-2">
+        <span className="label w-4 text-gold-deep">2</span> Choose <PlusSquareIcon className="inline h-5 w-5 text-ocean-deep" /> <span className="italic">Add to Home Screen</span>
+      </li>
+      <li className="flex items-center gap-2">
+        <span className="label w-4 text-gold-deep">3</span> Open it from your Home Screen and tap here again
+      </li>
+    </ol>
+  );
+}
+
+/**
+ * "Enable notifications" control (see usePushSetup). Also offers "Add to Home Screen" guidance on iOS Safari and an
+ * install button on Android.
+ */
+export function EnableNotifications({ variant = "card" }: { variant?: "card" | "compact" }) {
+  const { state, error, enable, installEvent, install } = usePushSetup();
 
   let body: React.ReactNode;
   switch (state) {
@@ -153,19 +187,7 @@ export function EnableNotifications({ variant = "card" }: { variant?: "card" | "
       body = (
         <div className="text-ink-soft" role="status">
           <p>To receive notifications on iPhone, add this site to your Home Screen first:</p>
-          <ol className="mt-2 space-y-1.5">
-            <li className="flex items-center gap-2">
-              <span className="label w-4 text-gold-deep">1</span> Tap <ShareIcon className="inline h-5 w-5 text-ocean-deep" aria-label="Share" />{" "}
-              <span className="italic">Share</span> in Safari
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="label w-4 text-gold-deep">2</span> Choose <PlusSquareIcon className="inline h-5 w-5 text-ocean-deep" />{" "}
-              <span className="italic">Add to Home Screen</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="label w-4 text-gold-deep">3</span> Open it from your Home Screen and tap here again
-            </li>
-          </ol>
+          <IosInstallSteps />
         </div>
       );
       break;

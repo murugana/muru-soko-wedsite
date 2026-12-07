@@ -250,6 +250,28 @@ export interface UiCopy {
     skip: string;
     finish: string;
     added: string;
+    notifyTitle: string;
+    notifyIntro: string;
+    notifyEnable: string;
+    notifyEnabling: string;
+    notifyOn: string;
+    notifyNo: string;
+    notifyIos: string;
+    notifyLater: string;
+    notifyBlocked: string;
+    notifyUnsupported: string;
+    notifyContinue: string;
+  };
+  /** The "turn on notifications" banner under the header (NotifyBanner). */
+  notifyBanner: {
+    text: string;
+    enable: string;
+    enabling: string;
+    enabled: string;
+    notNow: string;
+    ios: string;
+    iosHow: string;
+    blocked: string;
   };
   support: {
     menuLabel: string;

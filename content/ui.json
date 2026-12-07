@@ -246,7 +246,28 @@
     "back": "Back",
     "skip": "Skip for now",
     "finish": "Done — take me home",
-    "added": "{name} is now in your party."
+    "added": "{name} is now in your party.",
+    "notifyTitle": "Can we send you notifications?",
+    "notifyIntro": "We'll let you know about schedule changes, reminders before each event and replies to your questions. Nothing else.",
+    "notifyEnable": "Turn on notifications",
+    "notifyEnabling": "Turning on…",
+    "notifyOn": "Notifications are on for this device. Thank you!",
+    "notifyNo": "No thanks",
+    "notifyIos": "On iPhone, add this site to your Home Screen first, then open it from there and turn notifications on (we'll ask again).",
+    "notifyLater": "I'll do it later",
+    "notifyBlocked": "Notifications are blocked for this site. You can allow them later in your phone or browser settings.",
+    "notifyUnsupported": "This browser can't show notifications. Check this site for updates instead.",
+    "notifyContinue": "Continue"
+  },
+  "notifyBanner": {
+    "text": "Turn on notifications so you don't miss schedule changes, event reminders or replies.",
+    "enable": "Turn on",
+    "enabling": "Turning on…",
+    "enabled": "Notifications are on for this device.",
+    "notNow": "Not now",
+    "ios": "To get notifications on iPhone, add this site to your Home Screen and open it from there.",
+    "iosHow": "Show me how",
+    "blocked": "Notifications are blocked for this site. Allow them in your phone or browser settings to get updates."
   },
   "support": {
     "menuLabel": "Help",
