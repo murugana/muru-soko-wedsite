@@ -3,6 +3,7 @@ import type { TransportNote } from "@/lib/transport-note";
 import { CATEGORY_LABEL, type WeddingEvent } from "@/lib/types";
 import { formatDualTime, formatTime, formatTimeRange, tzAbbreviation } from "@/lib/time";
 import { CalendarIcon, ClockIcon, DressIcon, MapPinIcon } from "./ornaments";
+import { LinkifiedText } from "./LinkifiedText";
 import { TransportInline } from "./TransportInfo";
 import uiJson from "../../content/ui.json";
 
@@ -58,7 +59,11 @@ export function EventCard({
       <h3 id={titleId} className="mt-4 text-[1.65rem] leading-tight sm:text-3xl">
         {event.title}
       </h3>
-      {event.description ? <p className="mt-2 text-ink-soft">{event.description}</p> : null}
+      {event.description ? (
+        <p className="mt-2 text-ink-soft" data-testid="event-description">
+          <LinkifiedText text={event.description} />
+        </p>
+      ) : null}
 
       <dl className="mt-5 grid gap-3 text-[1.02rem]">
         <div className="flex items-start gap-3">
