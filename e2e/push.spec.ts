@@ -236,7 +236,7 @@ test.describe("push notifications", () => {
     const welcome = page.getByTestId("welcome");
     await expect(welcome).toHaveAttribute("data-hydrated", "true");
     // Straight to the last step (the others can be skipped).
-    for (let i = 0; i < 5; i++) await welcome.getByRole("button", { name: "Next" }).click();
+    for (let i = 0; i < 6; i++) await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "notifications");
     // No banner on the welcome page: the step asks.
     await expect(page.getByTestId("notify-banner")).toHaveCount(0);
