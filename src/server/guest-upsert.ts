@@ -98,6 +98,10 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   noHotel: "noHotel",
   attending: "attendingEventIds",
   needsTransport: "needsTransport",
+  needsReturnTransport: "needsReturnTransport",
+  leaveAt: "leaveAt",
+  departureFlight: "departureFlight",
+  departureAt: "departureAt",
 };
 const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   invitations: [],
@@ -110,6 +114,11 @@ const CLEARED: Partial<Record<GuestUpsertField, unknown>> = {
   noHotel: false,
 };
 const ARRIVAL_FIELDS = new Set<GuestUpsertField>(["arrivalFlight", "arrivalAt", "arrivalSelfArranged"]);
+/** The flight home: resolved together by resolveDepartureFlight. */
+const DEPARTURE_FLIGHT_FIELDS = new Set<GuestUpsertField>(["departureFlight", "departureAt"]);
+const DEPARTURE_FIELDS = new Set<GuestUpsertField>(["leaveAt", "departureFlight", "departureAt"]);
+/** Fields stored as timestamps (sent and reported as UTC ISO strings). */
+const TIMESTAMP_FIELDS = new Set<GuestUpsertField>(["arrivalAt", "leaveAt", "departureAt"]);
 /** Resolved together by resolvePartyCounts. */
 const PARTY_FIELDS = new Set<GuestUpsertField>(PARTY_COUNT_FIELDS);
 
@@ -165,6 +174,26 @@ const same = (a: unknown, b: unknown): boolean =>
   Array.isArray(a) && Array.isArray(b) ? [...a].sort().join("\u0000") === [...b].sort().join("\u0000") : a === b;
 
 /** zod issues → { field: message }, with unknown fields reported per field. */
+/**
+ * The flight home (departureFlight + departureAt): both or neither. Clearing one alone clears the other. Returns the
+ * resulting values (only when either was sent), or per-field errors.
+ */
+export function resolveDepartureFlight(
+  item: Pick<GuestUpsertItem, "departureFlight" | "departureAt">,
+  existing: Pick<GuestRow, "departureFlight" | "departureAt"> | undefined,
+): { set: { departureFlight?: string | null; departureAt?: string | null } } | { errors: Record<string, string> } {
+  const hasFlight = item.departureFlight !== undefined;
+  const hasAt = item.departureAt !== undefined;
+  if (!hasFlight && !hasAt) return { set: {} };
+  let flight = hasFlight ? (item.departureFlight ?? null) : (existing?.departureFlight ?? null);
+  let at = hasAt ? (item.departureAt ?? null) : (existing?.departureAt?.toISOString() ?? null);
+  if (hasFlight && item.departureFlight === null && !hasAt) at = null;
+  if (hasAt && item.departureAt === null && !hasFlight) flight = null;
+  if (flight && !at) return { errors: { departureAt: "departureAt (when the flight leaves) is required with departureFlight" } };
+  if (at && !flight) return { errors: { departureFlight: "departureFlight is required with departureAt" } };
+  return { set: { departureFlight: flight, departureAt: at } };
+}
+
 export function upsertIssues(err: ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of err.issues) {
@@ -345,6 +374,8 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       if ("errors" in arrival) return fail(arrival.errors, "invalid", login);
       const counts = resolvePartyCounts(item, existing);
       if ("errors" in counts) return fail(counts.errors, "invalid", login);
+      const departure = resolveDepartureFlight(item, existing);
+      if ("errors" in departure) return fail(departure.errors, "invalid", login);
 
       seenKeys.set(key, index);
       if (existing) seenIds.set(existing.id, index);
@@ -353,12 +384,12 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
       const desired: Partial<Record<GuestUpsertField, unknown>> = {};
       let hotel: GuestUpsertResult["hotel"];
       for (const f of GUEST_UPSERT_FIELDS) {
-        if (ARRIVAL_FIELDS.has(f) || PARTY_FIELDS.has(f)) continue;
+        if (ARRIVAL_FIELDS.has(f) || PARTY_FIELDS.has(f) || DEPARTURE_FLIGHT_FIELDS.has(f)) continue;
         const v = item[f];
         if (v === undefined) continue;
         desired[f] = v === null ? (CLEARED[f] ?? null) : v;
       }
-      Object.assign(desired, arrival.set, counts.set);
+      Object.assign(desired, arrival.set, counts.set, departure.set);
       let party: GuestUpsertResult["party"];
       if (typeof desired.partyName === "string") {
         const k = partyKey(desired.partyName)!;
@@ -439,11 +470,12 @@ async function plan(db: Db, input: readonly unknown[], opts: UpsertOptions, dryR
               ? { from: slugs(from), to: slugs(to) }
               : { from: from ?? null, to };
         (write as Record<string, unknown>)[COLUMN[f]] =
-          f === "arrivalAt" && typeof to === "string" ? new Date(to) : f === "roomsWith" ? (to as string[]).filter((r) => !r.startsWith("@")) : to;
+          TIMESTAMP_FIELDS.has(f) && typeof to === "string" ? new Date(to) : f === "roomsWith" ? (to as string[]).filter((r) => !r.startsWith("@")) : to;
         if (f === "roomsWith" && (to as string[]).some((r) => r.startsWith("@"))) roomsWithRefs = to as string[];
       }
       if ([...ARRIVAL_FIELDS].some((f) => f in changes))
         write.arrivalUpdatedAt = desired.arrivalFlight || desired.arrivalSelfArranged ? new Date() : null;
+      if ([...DEPARTURE_FIELDS].some((f) => f in changes)) write.departureUpdatedAt = new Date();
 
       if (!existing) {
         Object.assign(write, {

@@ -103,6 +103,9 @@ describe("parseGuestTsv", () => {
     expect(r.guests[2]).not.toHaveProperty("arrivalSelfArranged");
     expect(r.guests[3]).toMatchObject({ arrivalSelfArranged: true });
     expect(r.guests[3]).not.toHaveProperty("arrivalFlight");
+    // Departure columns: a return flight with a leave-by time; a ride back with no flight.
+    expect(r.guests[2]).toMatchObject({ leaveAt: "2026-12-11 07:00", departureFlight: "EK 545", departureAt: "2026-12-11 10:15" });
+    expect(r.guests[3]).toMatchObject({ needsReturnTransport: true, leaveAt: "2026-12-10 16:00" });
   });
 
   it("parses the arrival columns (yes/no, clear with -)", () => {

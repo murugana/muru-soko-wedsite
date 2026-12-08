@@ -63,7 +63,7 @@ export function PartyManager({ initial, copy }: { initial: PartyView; copy: Copy
   );
 }
 
-function MemberCard({
+export function MemberCard({
   member: m,
   party,
   copy,
@@ -89,7 +89,7 @@ function MemberCard({
 
   // What the server has now (after a save, or someone else's change on refresh). Keyed on the values, so saving one
   // card doesn't throw away unsaved edits on another.
-  const serverKey = JSON.stringify([m.stay, m.hotelName, m.attending, m.needsTransport, m.firstName, m.lastName, m.kid]);
+  const serverKey = JSON.stringify([valuesOf(m), m.firstName, m.lastName, m.kid]);
   useEffect(() => {
     setValues(valuesOf(m));
     setFirst(m.firstName);

@@ -18,8 +18,9 @@ import { upsertGuests } from "./guest-upsert";
 import { listHotelsDb } from "./hotels";
 import { HttpError } from "./http";
 import { notifyMemberAdded, notifyMemberUpdated } from "./party-notify";
-import { notifyTransportRequested } from "./transport-notify";
-import type { PartyMemberAdd, PartyMemberPatch, ProfileAnswerKey, ProfileAnswers } from "./validation";
+import { notifyTransportRequested, transportYes } from "./transport-notify";
+import { toDeparture } from "./mappers";
+import type { DepartureBody, PartyMemberAdd, PartyMemberPatch, ProfileAnswerKey, ProfileAnswers } from "./validation";
 
 const loose = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const fullName = (g: { firstName: string; lastName: string }) => `${g.firstName} ${g.lastName}`.trim();
@@ -72,6 +73,8 @@ export async function getPartyView(guestId: string): Promise<PartyView | null> {
         ...stayOf(g, resort),
         attending: g.attendingEventIds == null ? null : g.attendingEventIds.filter((id) => visible.has(id)),
         needsTransport: g.needsTransport ?? null,
+        needsReturnTransport: g.needsReturnTransport ?? null,
+        departure: toDeparture(g),
         events,
         editable: g.id !== guestId && !g.phone,
       };
@@ -89,6 +92,7 @@ export async function getPartyView(guestId: string): Promise<PartyView | null> {
 export const ANSWER_PATCH_KEYS: Record<keyof GuestAnswers, ProfileAnswerKey> = {
   noHotel: "stay",
   needsTransport: "needsTransport",
+  needsReturnTransport: "needsReturnTransport",
   attendingEventIds: "attending",
 };
 
@@ -114,6 +118,7 @@ async function answersToUpsert(body: ProfileAnswers, who: { role: GuestRow["role
     item.attending = body.attending === null ? null : body.attending.map((id) => id.toLowerCase());
   }
   if (body.needsTransport !== undefined) item.needsTransport = body.needsTransport;
+  if (body.needsReturnTransport !== undefined) item.needsReturnTransport = body.needsReturnTransport;
   return item;
 }
 
@@ -142,8 +147,30 @@ export async function updatePartyMember(actor: GuestProfile, memberId: string, b
   const r = response.results[0];
   if (r.action === "error") upsertError(r.errors, false);
   if (r.action === "update" && member.id !== actor.id) await notifyMemberUpdated(actor, member.id, Object.keys(r.changes ?? {}));
-  // "Yes, we need transport" → admins + managers get their own notice.
-  if (r.action === "update" && r.changes?.needsTransport?.to === true) await notifyTransportRequested(actor, member, member.partyName);
+  // "Yes, we need transport" (either way) → admins + managers get their own notice.
+  if (r.action === "update") await notifyTransportRequested(actor, member, member.partyName, transportYes(r.changes));
+  return (await getPartyView(actor.id))!;
+}
+
+/**
+ * Leaving time / return flight for the guest and (applyTo) others in their party, through the upsert with the guest as
+ * the actor (so admins + managers get the "guest-change" notice). Each other member whose details changed is told.
+ */
+export async function setDeparture(actor: GuestProfile, body: DepartureBody): Promise<PartyView> {
+  const loaded = await loadPartyRows(actor.id);
+  if (!loaded) throw new HttpError(401, "Please log in");
+  const ids = body.applyTo?.map((id) => id.toLowerCase()) ?? [actor.id];
+  const inParty = new Set(loaded.party.map((m) => m.id));
+  if (ids.some((id) => !inParty.has(id))) throw new HttpError(404, "That person isn't in your party");
+  const set: Record<string, unknown> = {};
+  for (const k of ["leaveAt", "departureFlight", "departureAt"] as const) if (body[k] !== undefined) set[k] = body[k];
+  if (Object.keys(set).length === 0) return (await getPartyView(actor.id))!;
+  const { response } = await upsertGuests(ids.map((id) => ({ id, ...set })), { actorId: actor.id });
+  const failed = response.results.find((r) => r.action === "error");
+  if (failed) upsertError(failed.errors, false);
+  for (const r of response.results) {
+    if (r.action === "update" && r.guestId && r.guestId !== actor.id) await notifyMemberUpdated(actor, r.guestId, Object.keys(r.changes ?? {}));
+  }
   return (await getPartyView(actor.id))!;
 }
 
@@ -184,7 +211,10 @@ export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd):
     if (saved.response.results[0].action === "error") upsertError(saved.response.results[0].errors, false);
   }
   await notifyMemberAdded(actor, addedId, partyName);
-  if (body.needsTransport === true) await notifyTransportRequested(actor, { id: addedId, firstName: body.firstName, lastName: body.lastName }, partyName);
+  await notifyTransportRequested(actor, { id: addedId, firstName: body.firstName, lastName: body.lastName }, partyName, {
+    there: body.needsTransport === true,
+    back: body.needsReturnTransport === true,
+  });
   return { party: (await getPartyView(actor.id))!, addedId };
 }
 

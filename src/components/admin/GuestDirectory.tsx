@@ -1,14 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { directoryTotals, extraBedLabel, filterDirectory, floorText, groupDirectory, transportLabel, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
+import { directoryTotals, extraBedLabel, filterDirectory, floorText, groupDirectory, transportText, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
 
 const VIEWS: [DirectoryView, string][] = [
   ["party", "By party"],
   ["room", "By room"],
   ["hotel", "By hotel"],
   ["arrival", "By arrival"],
+  ["departure", "By departure"],
+  ["transport", "By transport"],
 ];
+
+/** Leave-by time and return flight. */
+function DepartureCell({ row: r, text }: { row: DirectoryRow; text: string }) {
+  return (
+    <td className="py-2 pr-3 whitespace-nowrap" data-testid="directory-departure">
+      {r.departureSort ? text : <span className="text-ink-soft italic">{text}</span>}
+    </td>
+  );
+}
 
 /** The guest's (party's) arrival; "entered by …" when another member of the party entered it. */
 function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
@@ -22,13 +33,17 @@ function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
 
 /**
  * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel / arrival (landing day +
- * hour), search on any field. Totals (of the guests shown): how many are coming to each event and need transport.
+ * hour) / departure (leave-by day + hour) / transport (both ways, there only, back only, none), search on any field,
+ * "Needs transport back" narrows to those who need a ride heading back. Totals (of the guests shown): how many are
+ * coming to each event, need transport each way, and gave a leave-by time / return flight.
  * Rows are built on the server (`buildDirectory`) from the cached guest list and rooms.
  */
 export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[]; eventTitles?: string[] }) {
   const [view, setView] = useState<DirectoryView>("party");
   const [query, setQuery] = useState("");
-  const shown = useMemo(() => filterDirectory(rows, query), [rows, query]);
+  const [backOnly, setBackOnly] = useState(false);
+  const shown = useMemo(() => filterDirectory(rows, query, { returnTransportOnly: backOnly }), [rows, query, backOnly]);
+  const narrowed = !!query.trim() || backOnly;
   const totals = useMemo(() => directoryTotals(shown, eventTitles), [shown, eventTitles]);
   const groups = useMemo(() => groupDirectory(shown, view), [shown, view]);
 
@@ -57,8 +72,12 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
             </button>
           ))}
         </div>
+        <label className="check">
+          <input type="checkbox" checked={backOnly} onChange={(e) => setBackOnly(e.target.checked)} data-testid="directory-back-only" />
+          <span>Needs transport back</span>
+        </label>
         <p className="text-ink-soft" data-testid="directory-count" data-count={shown.length}>
-          {query.trim() ? `${shown.length} of ${rows.length} guests match` : `${rows.length} guests`}
+          {narrowed ? `${shown.length} of ${rows.length} guests match` : `${rows.length} guests`}
         </p>
       </div>
 
@@ -73,8 +92,18 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
         <div>
           <dt className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">Transport</dt>
           <dd data-testid="directory-totals-transport">
-            Need transport {totals.transport.yes} · no {totals.transport.no}
+            Getting there {totals.transport.yes} · no {totals.transport.no}
             {totals.transport.notAnswered ? <span className="text-ink-soft"> · not answered {totals.transport.notAnswered}</span> : null}
+          </dd>
+          <dd data-testid="directory-totals-return-transport">
+            Heading back {totals.returnTransport.yes} · no {totals.returnTransport.no}
+            {totals.returnTransport.notAnswered ? <span className="text-ink-soft"> · not answered {totals.returnTransport.notAnswered}</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">Departures</dt>
+          <dd data-testid="directory-totals-departures">
+            Leave-by times {totals.departures.leaveBy} · return flights {totals.departures.flights}
           </dd>
         </div>
       </dl>
@@ -94,18 +123,20 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
             <span className="text-sm text-ink-soft">({g.rows.length})</span>
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-left text-sm">
+            <table className="w-full min-w-[64rem] text-left text-sm">
               <thead className="text-[0.7rem] tracking-[0.12em] text-ink-soft uppercase">
                 <tr>
                   {view !== "party" ? <th className="py-1 pr-3 font-semibold">Party</th> : null}
                   <th className="py-1 pr-3 font-semibold">Guest</th>
                   {view === "arrival" ? <th className="py-1 pr-3 font-semibold">Lands</th> : null}
+                  {view === "departure" ? <th className="py-1 pr-3 font-semibold">Leaves</th> : null}
                   {view !== "room" ? <th className="py-1 pr-3 font-semibold">Room</th> : null}
                   <th className="py-1 pr-3 font-semibold">Shared</th>
                   <th className="py-1 pr-3 font-semibold">Extra bed</th>
                   <th className="py-1 pr-3 font-semibold">Floor</th>
                   {view !== "hotel" ? <th className="py-1 pr-3 font-semibold">Hotel</th> : null}
                   {view !== "arrival" ? <th className="py-1 pr-3 font-semibold">Arrival</th> : null}
+                  {view !== "departure" ? <th className="py-1 pr-3 font-semibold">Departure</th> : null}
                   <th className="py-1 pr-3 font-semibold">Coming to</th>
                   <th className="py-1 font-semibold">Transport</th>
                 </tr>
@@ -121,6 +152,7 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
                     ) : null}
                     <td className="py-2 pr-3 font-medium">{r.name}</td>
                     {view === "arrival" ? <ArrivalCell row={r} text={r.arrivalShort} /> : null}
+                    {view === "departure" ? <DepartureCell row={r} text={r.departureShort} /> : null}
                     {view !== "room" ? (
                       <td className="py-2 pr-3">{r.roomText ?? <span className="text-ink-soft italic">Not assigned</span>}</td>
                     ) : null}
@@ -137,11 +169,12 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
                     </td>
                     {view !== "hotel" ? <td className="py-2 pr-3">{r.hotel}</td> : null}
                     {view !== "arrival" ? <ArrivalCell row={r} text={r.arrivalText} /> : null}
+                    {view !== "departure" ? <DepartureCell row={r} text={r.departureText} /> : null}
                     <td className="py-2 pr-3" data-testid="directory-events">
                       {r.events == null ? <span className="text-ink-soft italic">{r.eventsText}</span> : r.eventsText}
                     </td>
-                    <td className="py-2 whitespace-nowrap" data-testid="directory-transport">
-                      {r.transport == null ? <span className="text-ink-soft italic">{transportLabel(r.transport)}</span> : transportLabel(r.transport)}
+                    <td className="py-2 whitespace-nowrap" data-testid="directory-transport" data-there={String(r.transport)} data-back={String(r.returnTransport)}>
+                      {r.transport == null && r.returnTransport == null ? <span className="text-ink-soft italic">{transportText(r)}</span> : transportText(r)}
                     </td>
                   </tr>
                 ))}

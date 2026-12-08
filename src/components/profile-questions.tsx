@@ -25,7 +25,10 @@ export interface ProfileValues {
   stay: string;
   /** Event ids; null = not answered. */
   attending: string[] | null;
+  /** Transport getting there (airport → hotel, and between the events). */
   needsTransport: boolean | null;
+  /** Transport heading back (hotel → airport). */
+  needsReturnTransport: boolean | null;
 }
 export type ProfileKey = keyof ProfileValues;
 
@@ -65,6 +68,36 @@ export interface ProfileQuestion<K extends ProfileKey> {
   /** PATCH / POST parameters for this answer. */
   toBody: (v: ProfileValues[K]) => Record<string, unknown>;
   Editor: (p: EditorProps<K>) => React.ReactElement;
+}
+
+type YesNoKey = "needsTransport" | "needsReturnTransport";
+
+/** A Yes / No radio question (the two transport questions). */
+function yesNoQuestion<K extends YesNoKey>(key: K, label: (c: PartyCopy) => string, welcomeTitle: (c: WelcomeCopy) => string, testId: string): ProfileQuestion<K> {
+  return {
+    key,
+    label,
+    welcomeTitle,
+    fromMember: (m) => m[key] as ProfileValues[K],
+    same: (a, b) => a === b,
+    summary: (v, _ctx, c) => (v === null ? c.stayNotAnswered : v ? c.transportYes : c.transportNo),
+    toBody: (v) => ({ [key]: v }),
+    Editor: ({ value, onChange, ctx, copy }) => (
+      <fieldset className="grid gap-2" data-testid={testId}>
+        <legend className="mb-1 font-medium">{label(copy)}</legend>
+        <div className="flex flex-wrap gap-5">
+          <label className="check">
+            <input type="radio" name={`${ctx.idPrefix}-${key}`} checked={value === true} onChange={() => onChange(true as ProfileValues[K])} />
+            <span>{copy.transportYes}</span>
+          </label>
+          <label className="check">
+            <input type="radio" name={`${ctx.idPrefix}-${key}`} checked={value === false} onChange={() => onChange(false as ProfileValues[K])} />
+            <span>{copy.transportNo}</span>
+          </label>
+        </div>
+      </fieldset>
+    ),
+  };
 }
 
 const sameEvents = (a: string[] | null, b: string[] | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((x) => b.includes(x)));
@@ -128,30 +161,8 @@ export const PROFILE_QUESTIONS: { [K in ProfileKey]: ProfileQuestion<K> } = {
       </fieldset>
     ),
   },
-  needsTransport: {
-    key: "needsTransport",
-    label: (c) => c.transportLabel,
-    welcomeTitle: (c) => c.transportTitle,
-    fromMember: (m) => m.needsTransport,
-    same: (a, b) => a === b,
-    summary: (v, _ctx, c) => (v === null ? c.stayNotAnswered : v ? c.transportYes : c.transportNo),
-    toBody: (v) => ({ needsTransport: v }),
-    Editor: ({ value, onChange, ctx, copy }) => (
-      <fieldset className="grid gap-2" data-testid="party-transport">
-        <legend className="mb-1 font-medium">{copy.transportLabel}</legend>
-        <div className="flex flex-wrap gap-5">
-          <label className="check">
-            <input type="radio" name={`${ctx.idPrefix}-transport`} checked={value === true} onChange={() => onChange(true)} />
-            <span>{copy.transportYes}</span>
-          </label>
-          <label className="check">
-            <input type="radio" name={`${ctx.idPrefix}-transport`} checked={value === false} onChange={() => onChange(false)} />
-            <span>{copy.transportNo}</span>
-          </label>
-        </div>
-      </fieldset>
-    ),
-  },
+  needsTransport: yesNoQuestion("needsTransport", (c) => c.transportLabel, (c) => c.transportTitle, "party-transport"),
+  needsReturnTransport: yesNoQuestion("needsReturnTransport", (c) => c.returnTransportLabel, (c) => c.returnTransportTitle, "party-return-transport"),
 };
 
 /** The questions in the order they're asked. */

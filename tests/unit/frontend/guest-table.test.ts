@@ -182,9 +182,9 @@ describe("pasteIntoRows", () => {
   });
 
   it("columns past the last one are counted and left out; quoted cells are unquoted", () => {
-    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}first${T}yes${T}Anu Rao${T}no${T}wedding${T}yes${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
+    const res = pasteIntoRows([emptyRow()], `"EK ""544"""${T}2026-12-08 03:35${T}no${T}y${T}first${T}yes${T}Anu Rao${T}no${T}wedding${T}yes${T}yes${T}2026-12-11 07:00${T}EK 545${T}2026-12-11 10:15:00${T}extra${T}more`, { row: 0, field: "arrivalFlight" })!;
     expect(res.droppedColumns).toBe(2);
-    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes", floorNeed: "first", separateBeds: "yes", roomsWith: "Anu Rao", noHotel: "no", attending: "wedding", needsTransport: "yes" });
+    expect(res.rows[0].cells).toMatchObject({ arrivalFlight: 'EK "544"', arrivalAt: "2026-12-08T03:35", arrivalSelfArranged: "no", kid: "yes", floorNeed: "first", separateBeds: "yes", roomsWith: "Anu Rao", noHotel: "no", attending: "wedding", needsTransport: "yes", needsReturnTransport: "yes", leaveAt: "2026-12-11T07:00", departureFlight: "EK 545", departureAt: "2026-12-11T10:15" });
   });
 
   it("pasting into a loaded guest's row keeps its id (so it becomes an update)", () => {

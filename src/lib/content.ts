@@ -175,6 +175,7 @@ export interface UiCopy {
     eventsNone: string;
     eventsNoneChosen: string;
     transportLabel: string;
+    returnTransportLabel: string;
     transportYes: string;
     transportNo: string;
     save: string;
@@ -210,10 +211,46 @@ export interface UiCopy {
     /** `{name}` = who did it, `{fields}` = what changed ("events, transport"). */
     noticeUpdated: string;
     noticeAdded: string;
-    /** Admins' + managers' "transport-request" notice: {actor}, {name}, {party}. */
+    /** Admins' + managers' "transport-request" notice: {actor}, {name}, {party}, {way} (one of transportWay*). */
     transportNoticeTitle: string;
     transportNoticeSelf: string;
     transportNoticeOther: string;
+    transportWayThere: string;
+    transportWayBack: string;
+    transportWayBoth: string;
+  };
+  /** /profile ("Your profile"). summaryLeave / summaryFlight: {when}, {flight}; stayNote: {page}. */
+  profile: {
+    menuLabel: string;
+    menuSummary: string;
+    title: string;
+    intro: string;
+    answersTitle: string;
+    stayNote: string;
+    stayPage: string;
+    departureTitle: string;
+    departureIntro: string;
+    leaveDate: string;
+    leaveTime: string;
+    flightNumber: string;
+    flightDate: string;
+    flightTime: string;
+    summaryLeave: string;
+    summaryFlight: string;
+    summaryNone: string;
+    edit: string;
+    cancel: string;
+    clear: string;
+    save: string;
+    saving: string;
+    saved: string;
+    whoFor: string;
+    whoForYou: string;
+    whoForPickOne: string;
+    leaveNeeded: string;
+    flightNeedsNumber: string;
+    flightNeedsTime: string;
+    error: string;
   };
   join: {
     title: string;
@@ -246,6 +283,8 @@ export interface UiCopy {
     eventsTitle: string;
     transportTitle: string;
     transportHelp: string;
+    returnTransportTitle: string;
+    returnTransportHelp: string;
     arrivalTitle: string;
     partyTitle: string;
     partyIntro: string;

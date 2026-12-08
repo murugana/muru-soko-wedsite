@@ -47,13 +47,16 @@ test.describe("sign-up codes", () => {
 
     const welcome = page.getByTestId("welcome");
     await expect(welcome).toHaveAttribute("data-hydrated", "true");
-    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 6");
+    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 7");
     await welcome.getByTestId("party-stay").selectOption("none");
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "attending");
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "needsTransport");
     await welcome.getByLabel("Yes").check();
+    await welcome.getByRole("button", { name: "Next" }).click();
+    await expect(welcome).toHaveAttribute("data-step", "needsReturnTransport");
+    await welcome.getByLabel("No").check();
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "arrival");
     await welcome.getByRole("button", { name: "Next" }).click();
@@ -91,6 +94,7 @@ test.describe("sign-up codes", () => {
     const me = page.getByTestId("party-member").first();
     await expect(me.getByTestId("party-stay")).toHaveValue("none");
     await expect(me.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
+    await expect(me.getByTestId("party-return-transport").getByLabel("No")).toBeChecked();
 
     // Admin sees them under the code.
     await admin.reload();

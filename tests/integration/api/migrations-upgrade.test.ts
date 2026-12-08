@@ -432,6 +432,33 @@ describe("0026_support_assignee_history on existing data", () => {
   });
 });
 
+describe("0027_profile_departures on existing data", () => {
+  it("copies each guest's transport answer to 'heading back' (unanswered stays unanswered) and adds empty departure fields", async () => {
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const os = await import("node:os");
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+    const upTo = (tag: string) => {
+      const entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith(tag)) + 1);
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+      fs.mkdirSync(path.join(folder, "meta"));
+      for (const e of entries) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+      fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+      return folder;
+    };
+    const db = new PGlite();
+    await migrate(drizzle(db), { migrationsFolder: upTo("0026_") });
+    await db.exec(`insert into guests (first_name,last_name,last_name_normalized,needs_transport) values
+      ('y','Yes','yes',true), ('n','No','no',false), ('u','Unanswered','unanswered',null)`);
+    await migrate(drizzle(db), { migrationsFolder: upTo("0027_") });
+    expect(await rows(db, "select last_name, needs_transport, needs_return_transport, leave_at, departure_flight, departure_at, departure_updated_at from guests order by last_name")).toEqual([
+      { last_name: "No", needs_transport: false, needs_return_transport: false, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+      { last_name: "Unanswered", needs_transport: null, needs_return_transport: null, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+      { last_name: "Yes", needs_transport: true, needs_return_transport: true, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+    ]);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migrations to a database migrated up to older ones (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");

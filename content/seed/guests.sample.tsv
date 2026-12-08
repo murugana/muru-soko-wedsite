@@ -1,5 +1,5 @@
-firstName	lastName	phone	role	invitations	hotelName	stayingOnProperty	room	checkIn	checkOut	notes	partyName	partyAdults	partyKids	arrivalFlight	arrivalAt	arrivalSelfArranged	kid	floorNeed	separateBeds	roomsWith	noHotel	attending	needsTransport
-Admin	Admin	+10000000000	admin	all	Fortune Beach Resort, ECR Chennai	yes		2026-12-08	2026-12-11	Test administrator account	Admin	2								
-Test	Guest	+10000000000	guest	all	Fortune Beach Resort, ECR Chennai	yes		2026-12-08	2026-12-11	Sea-view room (placeholder)	Guest	1								
-Offsite	Visitor	+10000001111	guest	mehendi; marriage	Placeholder Nearby Hotel	no		2026-12-08	2026-12-11	Shuttle pickups from your hotel lobby, 9 AM	The Visitor family	2	1	EK 544	2026-12-08 03:35					
-Local	Friend	+10000002222	guest		Placeholder Nearby Hotel	no		2026-12-09	2026-12-10		The Friend family	2				yes				
+firstName	lastName	phone	role	invitations	hotelName	stayingOnProperty	room	checkIn	checkOut	notes	partyName	partyAdults	partyKids	arrivalFlight	arrivalAt	arrivalSelfArranged	kid	floorNeed	separateBeds	roomsWith	noHotel	attending	needsTransport	needsReturnTransport	leaveAt	departureFlight	departureAt
+Admin	Admin	+10000000000	admin	all	Fortune Beach Resort, ECR Chennai	yes		2026-12-08	2026-12-11	Test administrator account	Admin	2															
+Test	Guest	+10000000000	guest	all	Fortune Beach Resort, ECR Chennai	yes		2026-12-08	2026-12-11	Sea-view room (placeholder)	Guest	1															
+Offsite	Visitor	+10000001111	guest	mehendi; marriage	Placeholder Nearby Hotel	no		2026-12-08	2026-12-11	Shuttle pickups from your hotel lobby, 9 AM	The Visitor family	2	1	EK 544	2026-12-08 03:35										2026-12-11 07:00	EK 545	2026-12-11 10:15
+Local	Friend	+10000002222	guest		Placeholder Nearby Hotel	no		2026-12-09	2026-12-10		The Friend family	2				yes								yes	2026-12-10 16:00		

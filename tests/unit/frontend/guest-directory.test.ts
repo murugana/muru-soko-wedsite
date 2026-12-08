@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDirectory, directoryTotals, extraBedLabel, transportLabel, filterDirectory, groupDirectory } from "@/lib/guest-directory";
+import { buildDirectory, directoryTotals, extraBedLabel, transportLabel, transportText, filterDirectory, groupDirectory } from "@/lib/guest-directory";
 import type { GuestRecord, Room } from "@/lib/types";
 
 const RESORT = ["Fortune Beach Resort, ECR Chennai", "Fortune Beach Resort"];
@@ -171,7 +171,58 @@ describe("directory: events, transport and not staying at a hotel", () => {
       ],
       eventsNotAnswered: 1,
       transport: { yes: 1, no: 1, notAnswered: 1 },
+      returnTransport: { yes: 0, no: 0, notAnswered: 3 },
+      departures: { leaveBy: 0, flights: 0 },
     });
     expect(filterDirectory(rows, "reception").map((r) => r.name)).toEqual(["Ann Bose"]);
+  });
+});
+
+describe("directory: departures and transport each way", () => {
+  const departure = (leaveAt: string | null, flightNumber: string | null = null, departureAt: string | null = null) => ({ leaveAt, flightNumber, departureAt, updatedAt: null });
+  // Ram's family: coming directly (no ride there), a ride back. 01:30Z = 7:00 AM IST; 04:45Z = 10:15 AM IST.
+  const ram = guest("Ram", "Iyer", { needsTransport: false, needsReturnTransport: true, departure: departure("2026-12-11T01:30:00Z", "EK 545", "2026-12-11T04:45:00Z") });
+  const sita = guest("Sita", "Iyer", { needsTransport: false, needsReturnTransport: true, departure: departure("2026-12-11T01:45:00Z") });
+  const both = guest("Bo", "Th", { needsTransport: true, needsReturnTransport: true, departure: departure(null, "AI 101", "2026-12-12T10:00:00Z") });
+  const there = guest("Thea", "Re", { needsTransport: true, needsReturnTransport: false });
+  const blank = guest("Nob", "Ody");
+  const rows = buildDirectory({ guests: [ram, sita, both, there, blank], rooms: [], resortNames: RESORT, resortLabel: "Fortune Beach Resort", timeZone: "Asia/Kolkata" });
+  const byName = (name: string) => rows.find((r) => r.name === name)!;
+
+  it("departure text: leave-by time, then the return flight (time only on the same day)", () => {
+    expect(byName("Ram Iyer")).toMatchObject({ leaveAt: "2026-12-11T01:30:00Z", departureFlight: "EK 545", departureText: "Leave by Fri, Dec 11, 7:00 AM IST · EK 545 departs 10:15 AM" });
+    expect(byName("Bo Th").departureText).toBe("AI 101 departs Sat, Dec 12, 3:30 PM IST");
+    expect(byName("Nob Ody")).toMatchObject({ departureText: "Not entered yet", departureHour: null });
+  });
+
+  it("By departure: leave-by hour buckets (else the flight's), earliest first, then not entered", () => {
+    const groups = groupDirectory(rows, "departure");
+    expect(groups.map((g) => [g.title, g.rows.map((r) => r.name)])).toEqual([
+      ["Fri, Dec 11 · 7 AM – 8 AM IST", ["Ram Iyer", "Sita Iyer"]],
+      ["Sat, Dec 12 · 3 PM – 4 PM IST", ["Bo Th"]],
+      ["Departure not entered yet", ["Nob Ody", "Thea Re"]],
+    ]);
+    expect(groups[0].rows[0].departureShort).toBe("Leave by 7:00 AM · EK 545 departs 10:15 AM");
+  });
+
+  it("By transport: both ways, there only, back only, none, not answered", () => {
+    expect(groupDirectory(rows, "transport").map((g) => [g.title, g.rows.map((r) => r.name)])).toEqual([
+      ["Getting there and heading back", ["Bo Th"]],
+      ["Getting there only", ["Thea Re"]],
+      ["Heading back only", ["Ram Iyer", "Sita Iyer"]],
+      ["Not answered", ["Nob Ody"]],
+    ]);
+    expect(transportText(byName("Ram Iyer"))).toBe("There: no · Back: yes");
+    expect(transportText(byName("Nob Ody"))).toBe("Not answered");
+  });
+
+  it("'Needs transport back' narrows the rows (and combines with search); totals count each way", () => {
+    expect(filterDirectory(rows, "", { returnTransportOnly: true }).map((r) => r.name)).toEqual(["Ram Iyer", "Sita Iyer", "Bo Th"]);
+    expect(filterDirectory(rows, "ek 545", { returnTransportOnly: true }).map((r) => r.name)).toEqual(["Ram Iyer"]);
+    expect(directoryTotals(rows, [])).toMatchObject({
+      transport: { yes: 2, no: 2, notAnswered: 1 },
+      returnTransport: { yes: 3, no: 1, notAnswered: 1 },
+      departures: { leaveBy: 2, flights: 2 },
+    });
   });
 });

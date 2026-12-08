@@ -335,7 +335,7 @@ export function guestToForm(g: GuestRecord): GuestFormValues {
 }
 
 /** The nested single-guest payload → the flat parameters of the upsert procedure (every field present). */
-export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInput, "id" | "tags" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged" | "arrivalAlsoFor">> {
+export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInput, "id" | "tags" | "arrivalFlight" | "arrivalAt" | "arrivalSelfArranged" | "arrivalAlsoFor" | "leaveAt" | "departureFlight" | "departureAt">> {
   const a = p.accommodation ?? {};
   return {
     firstName: p.firstName,
@@ -359,6 +359,7 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     noHotel: p.noHotel ?? false,
     attending: p.attending ?? null,
     needsTransport: p.needsTransport ?? null,
+    needsReturnTransport: p.needsReturnTransport ?? null,
   };
 }
 

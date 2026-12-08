@@ -160,7 +160,7 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
       : step === "party"
         ? copy.partyTitle
         : copy.notifyTitle;
-  const help = step === "needsTransport" ? copy.transportHelp : null;
+  const help = step === "needsTransport" ? copy.transportHelp : step === "needsReturnTransport" ? copy.returnTransportHelp : null;
 
   return (
     <div className="grid gap-6" data-testid="welcome" data-step={step} data-hydrated={hydrated ? "true" : undefined}>
