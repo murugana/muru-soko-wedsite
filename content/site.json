@@ -24,8 +24,8 @@
     "phone": "",
     "whatsapp": "",
     "hours": "",
-    "pendingNote": "Transport has now been arranged. Any questions? Reach out to us on the Help page.",
-    "pendingContactNote": "Any questions? Reach out to us on the Help page.",
+    "pendingNote": "Transport has been arranged for those who asked for it. If you need any assistance, reach out through support.",
+    "pendingContactNote": "If you need any assistance, reach out through support.",
     "returnNote": "Heading home? Cabs and Uber are available to book for the trip back to your destination."
   },
   "donation": {

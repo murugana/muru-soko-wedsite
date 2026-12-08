@@ -33,11 +33,11 @@ describe("transportNoteFor (per-event transport note)", () => {
 });
 
 describe("coordinator details pending (content/site.json)", () => {
-  it("the live content has no phone or WhatsApp number: transport is arranged, questions go to the Help page", () => {
+  it("the live content has no phone or WhatsApp number: transport is arranged, assistance via support", () => {
     expect(pending.phone).toBe("");
     expect(pending.whatsapp).toBe("");
     expect(pending.pendingNote).toMatch(/arranged/i);
-    expect(pending.pendingNote).toMatch(/Help page/);
+    expect(pending.pendingNote).toMatch(/reach out through support/);
     expect(pending.returnNote).toMatch(/Cabs and Uber/);
   });
 

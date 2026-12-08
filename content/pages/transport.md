@@ -8,9 +8,11 @@ menu: false
 
 ## Getting to the celebrations
 
-All the celebrations are at **Fortune Beach Resort, ECR Chennai**. Transport has now been arranged: shuttles run
-from the partner hotels (below), and if you need to get there at other times, ride-hailing apps like **Uber** and
-**Ola** work well. Any questions? Reach out to us on the [Help page](/support).
+Transport has been arranged for those who asked for it. If you need any assistance, reach out through
+[support](/support).
+
+All the celebrations are at **Fortune Beach Resort, ECR Chennai**. Shuttles run from the partner hotels (below),
+and if you need to get there at other times, ride-hailing apps like **Uber** and **Ola** work well.
 
 ## Shuttles
 

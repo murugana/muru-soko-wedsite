@@ -10,7 +10,7 @@ export function hasCoordinatorContact(c: Coordinator): boolean {
   return Boolean(c.phone?.trim() || c.whatsapp?.trim());
 }
 
-/** The coordinator note (content/site.json `pendingNote`: transport arranged, questions via the Help page) shown instead of a phone number and buttons. */
+/** The coordinator note (content/site.json `pendingNote`: transport arranged, assistance via support) shown instead of a phone number and buttons. */
 function CoordinatorPending({ coordinator, className = "", plain = false }: { coordinator: Coordinator; className?: string; plain?: boolean }) {
   return (
     <p data-testid="coordinator-pending" className={`text-ink-soft italic ${className}`}>

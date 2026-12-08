@@ -158,7 +158,7 @@ test.describe("home", () => {
     await expect(withTransport).toHaveAttribute("data-event-slug", "reception");
     const info = page.locator("#event-reception").getByTestId("transport-info");
     await expect(info.getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/travel#transport");
-    await expect(info.getByTestId("coordinator-pending")).toContainText("Help page");
+    await expect(info.getByTestId("coordinator-pending")).toContainText("reach out through support");
     await expect(info.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
   });
 

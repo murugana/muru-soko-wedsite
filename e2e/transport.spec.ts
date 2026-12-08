@@ -31,7 +31,7 @@ async function expectResortTransport(page: Page) {
   await expect(page.getByTestId("transport-airport")).toHaveCount(0);
   const coordinator = page.getByTestId("transport-info");
   await expect(coordinator).toBeVisible();
-  await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
+  await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has been arranged for those who asked for it");
   await expect(coordinator.getByTestId("coordinator-return")).toContainText("Cabs and Uber");
   await expect(coordinator.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
 }
@@ -67,7 +67,7 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(page.getByTestId("transport-airport")).toHaveCount(0);
     const coordinator = page.getByTestId("transport-info");
     await expect(coordinator).toContainText("Transport coordinator");
-    await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
+    await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has been arranged for those who asked for it");
     await expect(page.getByTestId("transport-shuttles")).toContainText("Heading home");
     await expect(coordinator.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
     await expect(note(page, "all")).toBeHidden();
@@ -169,7 +169,7 @@ test.describe("transport section of Getting There: staying at the resort or not"
     const reception = page.locator("#event-reception").getByTestId("transport-info");
     await expect(reception).toHaveAttribute("data-variant", "coordinator");
     await expect(reception).toContainText(ui.transportNote);
-    await expect(reception.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
+    await expect(reception.getByTestId("coordinator-pending")).toContainText("Transport has been arranged for those who asked for it");
     await expect(reception.getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/travel#transport");
   });
 });
