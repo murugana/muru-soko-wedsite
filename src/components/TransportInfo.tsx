@@ -10,7 +10,7 @@ export function hasCoordinatorContact(c: Coordinator): boolean {
   return Boolean(c.phone?.trim() || c.whatsapp?.trim());
 }
 
-/** "Details will be filled in later" line shown instead of a phone number and buttons. */
+/** The coordinator note (content/site.json `pendingNote`: transport arranged, assistance via support) shown instead of a phone number and buttons. */
 function CoordinatorPending({ coordinator, className = "", plain = false }: { coordinator: Coordinator; className?: string; plain?: boolean }) {
   return (
     <p data-testid="coordinator-pending" className={`text-ink-soft italic ${className}`}>
@@ -92,7 +92,7 @@ export function TransportInline({
               <CoordinatorActions coordinator={coordinator} />
             </div>
           ) : contactLabel ? null : (
-            // The plain "Questions? Contact us" variant (e.g. the Mehendi) shows no "details will be filled in later" line.
+            // The plain "Questions? Contact us" variant (e.g. the Mehendi) shows no coordinator note.
             <CoordinatorPending coordinator={coordinator} className="mt-1 text-sm" />
           )}
         </div>
@@ -127,6 +127,11 @@ export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
       ) : (
         <CoordinatorPending coordinator={coordinator} className="mt-3" />
       )}
+      {coordinator.returnNote?.trim() ? (
+        <p className="mt-3 text-ink-soft" data-testid="coordinator-return">
+          {coordinator.returnNote}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -173,15 +178,3 @@ export function ResortStayNotes({ copy }: { copy: UiCopy["transportStay"] }) {
   );
 }
 
-/** "Back to the airport" in the transport section of /travel (every guest): departures are arranged through the coordinator. */
-export function AirportCard({ copy }: { copy: UiCopy["transportAirport"] }) {
-  return (
-    <section aria-labelledby="airport-title" className="card px-6 py-8 sm:px-10 sm:py-10" data-testid="transport-airport">
-      <h2 id="airport-title" className="flex items-center gap-3 text-2xl">
-        <BusIcon className="h-6 w-6 shrink-0 text-ocean-deep" />
-        {copy.title}
-      </h2>
-      <p className="mt-3 text-[1.05rem] leading-relaxed text-ink-soft">{copy.body}</p>
-    </section>
-  );
-}

@@ -1,10 +1,11 @@
 import { E2E_GUEST_INVITATIONS, expect, loginViaApi, test, uid } from "./support/fixtures";
 
 /**
- * "Your party" (/party): a guest answers for another member (staying at / events / transport), adds a child without a
- * phone, corrects their name and removes them. The answers show in Admin → Directory (columns + totals).
+ * "Your profile" (/profile: the guest and their party): a guest answers for another member (staying at / events /
+ * transport), adds a child without a phone, corrects their name and removes them. The answers show in Admin → Directory
+ * (columns, totals).
  */
-test.describe("your party", () => {
+test.describe("your profile (and party)", () => {
   test("answer for a member, add / rename / remove a child; Directory shows the answers", async ({ page, makeGuest }) => {
     test.slow();
     const id = uid();
@@ -15,10 +16,10 @@ test.describe("your party", () => {
     await loginViaApi(page, asha.lastName, asha.last4);
     await page.goto("/");
     await page.getByTestId("menu-button").click();
-    await page.getByTestId("menu-panel").getByRole("link", { name: /^Your party/ }).click();
-    await expect(page).toHaveURL(/\/party$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Your party" })).toBeVisible();
-    const manager = page.getByTestId("party-manager");
+    await page.getByTestId("menu-panel").getByRole("link", { name: /^Your profile/ }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Your profile" })).toBeVisible();
+    const manager = page.getByTestId("profile");
     await expect(manager).toHaveAttribute("data-hydrated", "true");
 
     const members = manager.getByTestId("party-member");
@@ -86,6 +87,11 @@ test.describe("your party", () => {
     await expect(again.getByTestId("party-stay")).toHaveValue("none");
     await expect(again.getByTestId("party-events").getByRole("checkbox").first()).toBeChecked();
     await expect(again.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
+
+    // The arrival form is on the same page.
+    const profile = page.getByTestId("profile");
+    await expect(profile).toHaveAttribute("data-hydrated", "true");
+    await expect(profile.getByTestId("arrival-details")).toBeVisible();
 
     // Admin → Directory: Ravi's answers in the new columns.
     await loginViaApi(page, "Admin");

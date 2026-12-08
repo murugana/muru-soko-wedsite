@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GUEST_KIND_LABEL, mergeNotifications, notificationQueryString } from "@/lib/notification-feed";
 import { formatDateTimeShort, tzAbbreviation } from "@/lib/time";
 import type { BroadcastNotification, NotificationPage } from "@/lib/types";
+import { LinkifiedText } from "./LinkifiedText";
 
 /** One inbox entry (the /notifications look). */
 function InboxItem({ n, timeZone }: { n: BroadcastNotification; timeZone: string }) {
@@ -16,7 +17,9 @@ function InboxItem({ n, timeZone }: { n: BroadcastNotification; timeZone: string
         </time>
       </div>
       <h2 className="mt-2 text-xl">{n.title}</h2>
-      <p className="mt-1 text-ink-soft">{n.body}</p>
+      <p className="mt-1 text-ink-soft">
+        <LinkifiedText text={n.body} />
+      </p>
       {n.url ? (
         <a href={n.url} className="link mt-2 inline-block text-sm">
           View details

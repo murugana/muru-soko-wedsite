@@ -26,14 +26,10 @@
   "transportStay": {
     "eyebrow": "Staying at the resort",
     "all": "You're staying at the resort — all the events are right here, so there's no travel to arrange between them.",
-    "allMore": "Need a ride anywhere else? The transport coordinator below is happy to help.",
+    "allMore": "Need a ride anywhere else? If you need any assistance, reach out through support.",
     "away": "You're staying at the resort — all the celebrations are right here, except the Mehendi.",
     "awayTitle": "The Mehendi",
     "awayBody": "The Mehendi is away from the resort, at Muru's family home — it's on your schedule. Reach out if you need any help getting there."
-  },
-  "transportAirport": {
-    "title": "Back to the airport",
-    "body": "Rides back to Chennai airport (MAA) are arranged by the transport coordinator. Message them with your flight time home — or your next plans, if you're travelling on — and they'll schedule your pickup."
   },
   "notificationsIntro": "Schedule changes, reminders and little notes from us.",
   "emptySchedule": "The schedule will appear here soon.",
@@ -160,10 +156,6 @@
     "viewingAs": "Viewing as {name}"
   },
   "party": {
-    "menuLabel": "Your party",
-    "menuSummary": "Who's with you, where you're staying, which events",
-    "title": "Your party",
-    "intro": "Tell us where everyone in your party is staying, which events they're coming to and whether you need transport. Anyone in your party can update these.",
     "you": "You",
     "kid": "Kid",
     "noLogin": "No login",
@@ -181,8 +173,6 @@
     "saving": "Saving…",
     "saved": "Saved.",
     "savedFor": "Saved. We've let {name} know.",
-    "arrivalNote": "Flights and arrival times are on the {page}.",
-    "arrivalPage": "Getting There page",
     "addTitle": "Add someone to your party",
     "addIntro": "Add everyone travelling with you, including children. Without a phone number they can't log in, but anyone in your party can answer for them here.",
     "firstName": "First name",
@@ -210,6 +200,15 @@
     "transportNoticeTitle": "Transport needed: {name}",
     "transportNoticeSelf": "{name} ({party}) said they will need transport.",
     "transportNoticeOther": "{actor} said {name} ({party}) will need transport."
+  },
+  "profile": {
+    "menuLabel": "Your profile",
+    "menuSummary": "You and your party: where you're staying, events, arrival",
+    "title": "Your profile",
+    "intro": "Tell us where you and everyone in your party are staying, which events you're coming to, whether you need transport, and when you land. Anyone in your party can update these.",
+    "partyTitle": "Your party",
+    "stayNote": "Your room and check-in dates are on the {page}.",
+    "stayPage": "Accommodation page"
   },
   "join": {
     "title": "Join us",
@@ -244,7 +243,7 @@
     "transportHelp": "Between the airport, your hotel and the events.",
     "arrivalTitle": "When do you land?",
     "partyTitle": "Add your party?",
-    "partyIntro": "Add everyone travelling with you, including children. You can also do this later on the Your party page.",
+    "partyIntro": "Add everyone travelling with you, including children. You can also do this later on the Your profile page.",
     "next": "Next",
     "back": "Back",
     "skip": "Skip for now",

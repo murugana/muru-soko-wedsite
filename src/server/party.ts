@@ -1,5 +1,5 @@
 /**
- * /party ("Your party"): the logged-in guest and everyone in their party, with their profile answers — where they're
+ * "Your profile" (/profile; /party redirects there): the logged-in guest and everyone in their party, with their profile answers — where they're
  * staying, which events they're coming to, whether they need transport — which anyone in the party can change, and
  * adding / correcting / removing members who can't log in. Every write goes through the guest upsert procedure
  * (./guest-upsert.ts) with the guest as the actor, so its checks apply and admins + managers are told

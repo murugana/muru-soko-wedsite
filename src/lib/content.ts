@@ -32,6 +32,8 @@ export interface SiteConfig {
     pendingNote: string;
     /** Same, without naming the coordinator (event cards with their own note, e.g. the Mehendi). */
     pendingContactNote: string;
+    /** On the /travel#transport coordinator card: getting home (cabs / Uber). Empty = not shown. */
+    returnNote?: string;
   };
   /** `url` empty → `pendingNote` is shown instead of the button. */
   donation: { label: string; url: string; blurb: string; pendingNote?: string };
@@ -79,8 +81,6 @@ export interface UiCopy {
    * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
   transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
-  /** "Back to the airport" section on /travel#transport (everyone). */
-  transportAirport: { title: string; body: string };
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
@@ -157,12 +157,8 @@ export interface UiCopy {
    * Help page (/support) and the support-request notifications (src/server/support.ts). Notification titles fill
    * {name} (who wrote / resolved / asked) and {subject}.
    */
-  /** /party ("Your party"): members, their answers, adding members; notifications to affected members. */
+  /** Member cards and "Add someone to your party" on /profile; notifications to affected members. */
   party: {
-    menuLabel: string;
-    menuSummary: string;
-    title: string;
-    intro: string;
     you: string;
     kid: string;
     noLogin: string;
@@ -181,9 +177,6 @@ export interface UiCopy {
     saving: string;
     saved: string;
     savedFor: string;
-    /** `{page}` → a link to /travel#arrival with `arrivalPage` as its text. */
-    arrivalNote: string;
-    arrivalPage: string;
     addTitle: string;
     addIntro: string;
     firstName: string;
@@ -214,6 +207,16 @@ export interface UiCopy {
     transportNoticeTitle: string;
     transportNoticeSelf: string;
     transportNoticeOther: string;
+  };
+  /** /profile ("Your profile"). stayNote: {page}. */
+  profile: {
+    menuLabel: string;
+    menuSummary: string;
+    title: string;
+    intro: string;
+    partyTitle: string;
+    stayNote: string;
+    stayPage: string;
   };
   join: {
     title: string;

@@ -105,7 +105,7 @@ describe("/api/me/party", () => {
     const party = (await kinds("party-update")).at(-1)!;
     expect(party.recipientGuestIds).toEqual([id.Raj]);
     expect(party.body).toMatch(/^Priya Sharma updated your details: /);
-    expect(party.url).toBe("/party");
+    expect(party.url).toBe("/profile");
     const staff = (await kinds("guest-change")).at(-1)!;
     expect(staff.recipientGuestIds).toContain(id.Mani);
     expect(staff.recipientGuestIds).not.toContain(id.Priya);

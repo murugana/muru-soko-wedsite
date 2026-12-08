@@ -36,13 +36,13 @@ test.describe("menu", () => {
     await expect(panel).toHaveCount(0);
   });
 
-  test("lists the content pages in order, then Your party and Help; no Admin link for guests", async ({ page }) => {
+  test("lists the content pages in order, then Your profile and Help; no Admin link for guests", async ({ page }) => {
     await loginViaApi(page, "Guest");
     await page.goto("/");
     await page.getByTestId("menu-button").click();
     const links = page.getByTestId("menu-panel").getByRole("navigation").getByRole("link");
     const labels = (await links.allInnerTexts()).map((t) => t.split("\n")[0].trim());
-    expect(labels).toEqual(["Schedule", ...PAGES.map((p) => p.title), "Your party", "Help", "Notifications"]);
+    expect(labels).toEqual(["Schedule", ...PAGES.map((p) => p.title), "Your profile", "Help", "Notifications"]);
     await expect(page.getByTestId("menu-panel").getByRole("link", { name: "Admin" })).toHaveCount(0);
     // Guests never get the admin "View as guest" panel, and its API refuses them.
     await expect(page.getByTestId("admin-view-as")).toHaveCount(0);

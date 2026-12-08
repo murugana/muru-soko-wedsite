@@ -539,22 +539,22 @@ reminders addressed to them). The guest inbox cache is therefore keyed per guest
   `join.notice*`): each `/join` sends one push (`tag: guest-signup-<guestId>`, url `/admin#guests`) and inbox entry
   `kind: "guest-signup"` — "New sign-up": "Kavya Joiner joined the guest list with code FAMILY26 – Family (The Joiner
   family)." — to every admin and manager (the upsert's generic "guest-change" is skipped for joins, `notifyStaff: false`).
-  People a joined guest then adds from /party are announced as usual ("guest-change") and recorded under the same code.
+  People a joined guest then adds from /profile are announced as usual ("guest-change") and recorded under the same code.
 - **Adding a guest field (profile question)**: guest answers are one list, `PROFILE_QUESTIONS` in
-  `src/components/profile-questions.tsx` (label, welcome question, form, "Same as" summary, PATCH body). /party's
+  `src/components/profile-questions.tsx` (label, welcome question, form, "Same as" summary, PATCH body). /profile's
   member cards, the welcome steps (`WELCOME_STEPS` = the questions, then flight, then party) and the add form's "Same
   as {name}" checkboxes are all generated from it. The chain is enforced by the type checker: a new column in
   `GuestAnswers` must be mapped in `ANSWER_PATCH_KEYS` (`src/server/party.ts`) to a parameter in `profileAnswersShape`
   (`src/server/validation.ts`), and that parameter must have an entry in `PROFILE_QUESTIONS` (`QUESTIONS_MATCH_API`),
   or `npm run typecheck` / the build fails; `party.test.ts` checks the mapping covers every question.
 - **Party updates** (`src/server/party-notify.ts`, copy `content/ui.json` `party.notice*`, field names from
-  `guestChanges.fields`): a /party save that changed **another** member's details sends them a push
-  (`tag: party-update-<guestId>`, url `/party`) and an inbox entry `kind: "party-update"` addressed only to them —
-  "Your details": "Priya Sharma updated your details: hotel, events, transport." — and a member added from /party gets
+  `guestChanges.fields`): a /profile save that changed **another** member's details sends them a push
+  (`tag: party-update-<guestId>`, url `/profile`) and an inbox entry `kind: "party-update"` addressed only to them —
+  "Your details": "Priya Sharma updated your details: hotel, events, transport." — and a member added from /profile gets
   "Priya Sharma added you to The Sharma family." Your own answers and members who weren't changed send nothing. Staff
   are told separately ("guest-change", the save goes through the upsert procedure with the guest as the actor).
 - **Transport requests** (`src/server/transport-notify.ts`, copy `content/ui.json` `party.transportNotice*`): when a
-  guest answers "We need transport: Yes" for themselves or a party member (PATCH from /party or the welcome questions,
+  guest answers "We need transport: Yes" for themselves or a party member (PATCH from /profile or the welcome questions,
   or POST adding someone with Yes), every admin and manager except the guest gets a separate push
   (`tag: transport-request-<guestId>`, url `/admin#guests`) and inbox entry `kind: "transport-request"` — "Transport
   needed: Raj Sharma" / "Priya Sharma said Raj Sharma (The Sharma family) will need transport." Only a change to Yes
@@ -609,7 +609,7 @@ sending becomes a logged no-op without VAPID keys). Tests use in-memory PGlite (
   `resort-away` (on property, but some event isn't, e.g. the Reception), absent otherwise. Set (or cleared) at login,
   re-synced by the home page (`SyncStay`), cleared at logout and by the proxy without a valid session. An inline script
   sets `data-stay` on `StayScope` before first paint; CSS picks the variant (resort guests never see the partner-hotel
-  shuttles; everyone sees "Back to the airport" and the coordinator). Display only, never authorization.
+  shuttles; everyone sees the coordinator). Display only, never authorization.
 - Content pages (travel with its transport section from `content/pages/transport.md` (`menu: false`), packing, activities, gifts) are pre-built at deploy time. Home, accommodation,
   notifications, admin and login render per request. `src/route-policy.json` declares which is which, and
   `scripts/check-route-policy.mjs` enforces it after every build (also in `vercel-build`, CI and e2e).

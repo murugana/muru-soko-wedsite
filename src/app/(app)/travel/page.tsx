@@ -3,7 +3,7 @@ import { loadPage, pageMetadata } from "@/components/ContentPage";
 import { Markdown } from "@/components/Markdown";
 import { PageBody, PageHeader } from "@/components/SiteChrome";
 import { StayScope } from "@/components/StayScope";
-import { AirportCard, CoordinatorCard, ResortStayNotes } from "@/components/TransportInfo";
+import { CoordinatorCard, ResortStayNotes } from "@/components/TransportInfo";
 import { getSite, getUi } from "@/lib/content";
 
 export const generateMetadata = () => pageMetadata("travel");
@@ -38,7 +38,6 @@ export default async function Page() {
                 <Markdown>{transport.body}</Markdown>
               </section>
             ) : null}
-            <AirportCard copy={ui.transportAirport} />
             <CoordinatorCard coordinator={site.transportCoordinator} />
           </StayScope>
         </div>

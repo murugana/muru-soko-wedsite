@@ -1,5 +1,5 @@
 {
   "$comment": "Which pages must be pre-built (static, served from the CDN) and which must render per request (dynamic). Checked after every build by scripts/check-route-policy.mjs; the build fails on any mismatch or on a page missing from this file. A page that shows personal data calls requireGuest() and MUST be dynamic. Changing a page's class here is a deliberate, reviewed decision.",
   "static": ["/activities", "/gifts", "/join", "/packing", "/travel", "/offline", "/_not-found", "/manifest.webmanifest"],
-  "dynamic": ["/", "/accommodation", "/admin", "/notifications", "/party", "/support", "/welcome", "/login"]
+  "dynamic": ["/", "/accommodation", "/admin", "/notifications", "/profile", "/support", "/welcome", "/login"]
 }
