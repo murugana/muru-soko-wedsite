@@ -33,10 +33,12 @@ describe("transportNoteFor (per-event transport note)", () => {
 });
 
 describe("coordinator details pending (content/site.json)", () => {
-  it("the live content has no phone or WhatsApp number, only the 'filled in later' note", () => {
+  it("the live content has no phone or WhatsApp number: transport is arranged, questions go to the Help page", () => {
     expect(pending.phone).toBe("");
     expect(pending.whatsapp).toBe("");
-    expect(pending.pendingNote).toMatch(/filled in later/i);
+    expect(pending.pendingNote).toMatch(/arranged/i);
+    expect(pending.pendingNote).toMatch(/Help page/);
+    expect(pending.returnNote).toMatch(/Cabs and Uber/);
   });
 
   it("event cards show the note instead of a number and call / WhatsApp buttons", () => {
@@ -62,6 +64,7 @@ describe("coordinator details pending (content/site.json)", () => {
     render(<CoordinatorCard coordinator={pending} />);
     const card = screen.getByTestId("transport-info");
     expect(within(card).getByTestId("coordinator-pending")).toHaveTextContent(pending.pendingNote);
+    expect(within(card).getByTestId("coordinator-return")).toHaveTextContent(pending.returnNote!);
     expect(card.querySelector('a[href^="tel:"], a[href*="wa.me"]')).toBeNull();
   });
 });

@@ -109,6 +109,7 @@ your flight". Confirmations go to an always-present `role="status"` live region 
 | `event-map-link` | An event card's "Open in Google Maps" link, on its own line under the venue name / address | — |
 | `site-dates` | Header date range (hidden below `sm`, still has text) | |
 | `transport-info` | Inline block in an event card when `needsTransport()`; also the coordinator card on `/travel#transport` | event cards: `data-variant`: `coordinator` (default `ui.json` `transportNote` + "Shuttle details" + coordinator line) / `contact` (event listed in `ui.json` `transportNoteByEvent`, e.g. the Mehendi: its own note + `transportQuestions` "Questions? Contact us" + call / WhatsApp, no shuttle link or ride promise; `transportNoteFor()` in `src/lib/transport-note.ts`) |
+| `coordinator-return` | /travel#transport coordinator card: "Heading home? Cabs and Uber…" (`content/site.json` `transportCoordinator.returnNote`; hidden when empty) | |
 | `stay-scope` | /travel#transport wrapper | `data-stay`: `resort` / `resort-away` (absent = default page) |
 | `stay-note` | /travel#transport resort line (both in the HTML, CSS shows one) | `data-variant`: `all` / `away` |
 | `transport-shuttles` | /travel#transport markdown card (partner-hotel shuttles; hidden for `resort` and `resort-away`) | |

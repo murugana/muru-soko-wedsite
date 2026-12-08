@@ -31,7 +31,8 @@ async function expectResortTransport(page: Page) {
   await expect(page.getByTestId("transport-airport")).toHaveCount(0);
   const coordinator = page.getByTestId("transport-info");
   await expect(coordinator).toBeVisible();
-  await expect(coordinator.getByTestId("coordinator-pending")).toContainText("filled in later");
+  await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
+  await expect(coordinator.getByTestId("coordinator-return")).toContainText("Cabs and Uber");
   await expect(coordinator.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
 }
 
@@ -66,7 +67,8 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(page.getByTestId("transport-airport")).toHaveCount(0);
     const coordinator = page.getByTestId("transport-info");
     await expect(coordinator).toContainText("Transport coordinator");
-    await expect(coordinator.getByTestId("coordinator-pending")).toContainText("filled in later");
+    await expect(coordinator.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
+    await expect(page.getByTestId("transport-shuttles")).toContainText("Heading home");
     await expect(coordinator.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
     await expect(note(page, "all")).toBeHidden();
     await expect(note(page, "away")).toBeHidden();
@@ -161,13 +163,13 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(mehendi).not.toContainText(ui.transportNote);
     await expect(mehendi).not.toContainText(/coordinator/i);
     await expect(mehendi.getByRole("link", { name: "Shuttle details" })).toHaveCount(0);
-    await expect(mehendi.getByTestId("coordinator-pending")).toHaveCount(0); // no "details will be filled in later"
+    await expect(mehendi.getByTestId("coordinator-pending")).toHaveCount(0); // no "reach out on the Help page" line
     await expect(mehendi.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
 
     const reception = page.locator("#event-reception").getByTestId("transport-info");
     await expect(reception).toHaveAttribute("data-variant", "coordinator");
     await expect(reception).toContainText(ui.transportNote);
-    await expect(reception.getByTestId("coordinator-pending")).toContainText("coordinator's contact details will be filled in later");
+    await expect(reception.getByTestId("coordinator-pending")).toContainText("Transport has now been arranged");
     await expect(reception.getByRole("link", { name: "Shuttle details" })).toHaveAttribute("href", "/travel#transport");
   });
 });

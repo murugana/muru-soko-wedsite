@@ -32,6 +32,8 @@ export interface SiteConfig {
     pendingNote: string;
     /** Same, without naming the coordinator (event cards with their own note, e.g. the Mehendi). */
     pendingContactNote: string;
+    /** On the /travel#transport coordinator card: getting home (cabs / Uber). Empty = not shown. */
+    returnNote?: string;
   };
   /** `url` empty → `pendingNote` is shown instead of the button. */
   donation: { label: string; url: string; blurb: string; pendingNote?: string };

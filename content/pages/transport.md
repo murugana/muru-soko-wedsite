@@ -8,13 +8,13 @@ menu: false
 
 ## Getting to the celebrations
 
-All the celebrations are at **Fortune Beach Resort, ECR Chennai**. Shuttles run from the partner hotels (below),
-and if you need to get there at other times, ride-hailing apps like **Uber** and **Ola** work well.
+All the celebrations are at **Fortune Beach Resort, ECR Chennai**. Transport has now been arranged: shuttles run
+from the partner hotels (below), and if you need to get there at other times, ride-hailing apps like **Uber** and
+**Ola** work well. Any questions? Reach out to us on the [Help page](/support).
 
 ## Shuttles
 
 Complimentary shuttles run between partner hotels and the wedding venue before and after each event.
-*(Placeholder schedule – the coordinator will confirm pickup times.)*
 
 | Route | Departs |
 | --- | --- |
@@ -22,6 +22,6 @@ Complimentary shuttles run between partner hotels and the wedding venue before a
 | Fortune Beach Resort, ECR Chennai → Partner hotel | 30 minutes after each event |
 | Fortune Beach Resort, ECR Chennai → Reception venue | 6:15 PM, Dec 10 |
 
-## Need a ride?
+## Heading home
 
-Contact the transport coordinator directly. Their contact details will be filled in here later.
+Cabs and Uber are available to book for the trip back to your destination.

@@ -10,7 +10,7 @@ export function hasCoordinatorContact(c: Coordinator): boolean {
   return Boolean(c.phone?.trim() || c.whatsapp?.trim());
 }
 
-/** "Details will be filled in later" line shown instead of a phone number and buttons. */
+/** The coordinator note (content/site.json `pendingNote`: transport arranged, questions via the Help page) shown instead of a phone number and buttons. */
 function CoordinatorPending({ coordinator, className = "", plain = false }: { coordinator: Coordinator; className?: string; plain?: boolean }) {
   return (
     <p data-testid="coordinator-pending" className={`text-ink-soft italic ${className}`}>
@@ -92,7 +92,7 @@ export function TransportInline({
               <CoordinatorActions coordinator={coordinator} />
             </div>
           ) : contactLabel ? null : (
-            // The plain "Questions? Contact us" variant (e.g. the Mehendi) shows no "details will be filled in later" line.
+            // The plain "Questions? Contact us" variant (e.g. the Mehendi) shows no coordinator note.
             <CoordinatorPending coordinator={coordinator} className="mt-1 text-sm" />
           )}
         </div>
@@ -127,6 +127,11 @@ export function CoordinatorCard({ coordinator }: { coordinator: Coordinator }) {
       ) : (
         <CoordinatorPending coordinator={coordinator} className="mt-3" />
       )}
+      {coordinator.returnNote?.trim() ? (
+        <p className="mt-3 text-ink-soft" data-testid="coordinator-return">
+          {coordinator.returnNote}
+        </p>
+      ) : null}
     </section>
   );
 }
