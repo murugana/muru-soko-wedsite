@@ -510,12 +510,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "needs_return_transport": {
-          "name": "needs_return_transport",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
         "leave_at": {
           "name": "leave_at",
           "type": "timestamp with time zone",

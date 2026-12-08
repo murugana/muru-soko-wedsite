@@ -30,39 +30,6 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
   }
 }
 
-/**
- * /party: one card per member (the guest first) with where they're staying, which of their events they're coming to
- * and "we need transport", saved per member (PATCH /api/me/party/:id; anyone in the party can answer for anyone).
- * Members who can't log in can have their name / "kid" corrected and be removed. Below: add someone to the party
- * (POST /api/me/party; no phone = no login). Flights stay on Getting There.
- */
-export function PartyManager({ initial, copy }: { initial: PartyView; copy: Copy }) {
-  const [party, setParty] = useState(initial);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
-  const [arrivalBefore, arrivalAfter] = copy.arrivalNote.split("{page}");
-
-  return (
-    <div className="grid gap-8" data-testid="party-manager" data-hydrated={hydrated ? "true" : undefined}>
-      {party.members.map((m) => (
-        <MemberCard key={m.guestId} member={m} party={party} copy={copy} hydrated={hydrated} onSaved={setParty} />
-      ))}
-      <p className="text-center text-sm text-ink-soft">
-        {arrivalBefore}
-        {arrivalAfter !== undefined ? (
-          <>
-            <a href="/travel#arrival" className="link">
-              {copy.arrivalPage}
-            </a>
-            {arrivalAfter}
-          </>
-        ) : null}
-      </p>
-      <AddMember party={party} copy={copy} hydrated={hydrated} onAdded={setParty} />
-    </div>
-  );
-}
-
 export function MemberCard({
   member: m,
   party,

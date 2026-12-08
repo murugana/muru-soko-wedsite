@@ -13,9 +13,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [site, ui, pages] = await Promise.all([getSite(), getUi(), listPages()]);
   const links = [
     ...pages.filter((p) => p.menu).map((p) => ({ href: `/${p.slug}`, label: p.title, summary: p.summary })),
-    // Your profile (the guest's own answers and flights in and out), Your party (members and their answers), then Help (support requests): after the content pages, before Notifications.
+    // Your profile (the guest and their party: answers, flights in and out), then Help (support requests): after the content pages, before Notifications.
     { href: "/profile", label: ui.profile.menuLabel, summary: ui.profile.menuSummary },
-    { href: "/party", label: ui.party.menuLabel, summary: ui.party.menuSummary },
     { href: "/support", label: ui.support.menuLabel, summary: ui.support.menuSummary },
   ];
   return (

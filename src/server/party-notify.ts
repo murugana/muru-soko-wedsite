@@ -11,7 +11,7 @@ import { recordNotification } from "./notifications";
 import { sendToGuests } from "./push";
 
 /** Where the notification links to. */
-export const PARTY_URL = "/party";
+export const PARTY_URL = "/profile";
 
 const nameOf = (g: { firstName: string; lastName: string }) => `${g.firstName} ${g.lastName}`.trim();
 

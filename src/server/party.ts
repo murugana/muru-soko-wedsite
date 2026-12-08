@@ -1,5 +1,5 @@
 /**
- * /party ("Your party"): the logged-in guest and everyone in their party, with their profile answers — where they're
+ * "Your profile" (/profile; /party redirects there): the logged-in guest and everyone in their party, with their profile answers — where they're
  * staying, which events they're coming to, whether they need transport — which anyone in the party can change, and
  * adding / correcting / removing members who can't log in. Every write goes through the guest upsert procedure
  * (./guest-upsert.ts) with the guest as the actor, so its checks apply and admins + managers are told
@@ -18,7 +18,7 @@ import { upsertGuests } from "./guest-upsert";
 import { listHotelsDb } from "./hotels";
 import { HttpError } from "./http";
 import { notifyMemberAdded, notifyMemberUpdated } from "./party-notify";
-import { notifyTransportRequested, transportYes } from "./transport-notify";
+import { notifyTransportRequested } from "./transport-notify";
 import { toDeparture } from "./mappers";
 import type { DepartureBody, PartyMemberAdd, PartyMemberPatch, ProfileAnswerKey, ProfileAnswers } from "./validation";
 
@@ -73,7 +73,6 @@ export async function getPartyView(guestId: string): Promise<PartyView | null> {
         ...stayOf(g, resort),
         attending: g.attendingEventIds == null ? null : g.attendingEventIds.filter((id) => visible.has(id)),
         needsTransport: g.needsTransport ?? null,
-        needsReturnTransport: g.needsReturnTransport ?? null,
         departure: toDeparture(g),
         events,
         editable: g.id !== guestId && !g.phone,
@@ -92,7 +91,6 @@ export async function getPartyView(guestId: string): Promise<PartyView | null> {
 export const ANSWER_PATCH_KEYS: Record<keyof GuestAnswers, ProfileAnswerKey> = {
   noHotel: "stay",
   needsTransport: "needsTransport",
-  needsReturnTransport: "needsReturnTransport",
   attendingEventIds: "attending",
 };
 
@@ -118,7 +116,6 @@ async function answersToUpsert(body: ProfileAnswers, who: { role: GuestRow["role
     item.attending = body.attending === null ? null : body.attending.map((id) => id.toLowerCase());
   }
   if (body.needsTransport !== undefined) item.needsTransport = body.needsTransport;
-  if (body.needsReturnTransport !== undefined) item.needsReturnTransport = body.needsReturnTransport;
   return item;
 }
 
@@ -147,8 +144,8 @@ export async function updatePartyMember(actor: GuestProfile, memberId: string, b
   const r = response.results[0];
   if (r.action === "error") upsertError(r.errors, false);
   if (r.action === "update" && member.id !== actor.id) await notifyMemberUpdated(actor, member.id, Object.keys(r.changes ?? {}));
-  // "Yes, we need transport" (either way) → admins + managers get their own notice.
-  if (r.action === "update") await notifyTransportRequested(actor, member, member.partyName, transportYes(r.changes));
+  // "Yes, we need transport" → admins + managers get their own notice.
+  if (r.action === "update" && r.changes?.needsTransport?.to === true) await notifyTransportRequested(actor, member, member.partyName);
   return (await getPartyView(actor.id))!;
 }
 
@@ -211,10 +208,7 @@ export async function addPartyMember(actor: GuestProfile, body: PartyMemberAdd):
     if (saved.response.results[0].action === "error") upsertError(saved.response.results[0].errors, false);
   }
   await notifyMemberAdded(actor, addedId, partyName);
-  await notifyTransportRequested(actor, { id: addedId, firstName: body.firstName, lastName: body.lastName }, partyName, {
-    there: body.needsTransport === true,
-    back: body.needsReturnTransport === true,
-  });
+  if (body.needsTransport === true) await notifyTransportRequested(actor, { id: addedId, firstName: body.firstName, lastName: body.lastName }, partyName);
   return { party: (await getPartyView(actor.id))!, addedId };
 }
 

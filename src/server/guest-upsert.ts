@@ -98,7 +98,6 @@ const COLUMN: Record<GuestUpsertField, keyof GuestRow> = {
   noHotel: "noHotel",
   attending: "attendingEventIds",
   needsTransport: "needsTransport",
-  needsReturnTransport: "needsReturnTransport",
   leaveAt: "leaveAt",
   departureFlight: "departureFlight",
   departureAt: "departureAt",

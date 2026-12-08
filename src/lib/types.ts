@@ -227,10 +227,8 @@ export interface GuestRoomNeeds {
  * Every field: null / absent = not answered yet.
  */
 export interface GuestAnswers {
-  /** "We need transport getting there" (airport → hotel / events): yes / no. */
+  /** "We need transport": yes / no. */
   needsTransport?: boolean | null;
-  /** "We need transport heading back" (to the airport): yes / no. */
-  needsReturnTransport?: boolean | null;
   /** The events (ids) they're coming to, out of the ones they're invited to. */
   attendingEventIds?: string[] | null;
   /** They told us they're not staying at a hotel. */
@@ -256,7 +254,6 @@ export interface PartyMemberView {
   /** Event ids they're coming to (only events they can see); null = not answered. */
   attending: string[] | null;
   needsTransport: boolean | null;
-  needsReturnTransport: boolean | null;
   /** When they leave / their return flight (Your Profile); null = not given. */
   departure: Departure | null;
   /** The events they're invited to (published, in schedule order): the choices for "Coming to". */
@@ -309,7 +306,6 @@ export type GuestInput = {
   /** Event slugs (null = not answered). */
   attending?: string[] | null;
   needsTransport?: boolean | null;
-  needsReturnTransport?: boolean | null;
   /** Departure: leave-by and flight home (wedding-zone wall clock "2026-12-11 10:00" or ISO; null clears). */
   leaveAt?: string | null;
   departureFlight?: string | null;
@@ -346,7 +342,6 @@ export const GUEST_UPSERT_FIELDS = [
   "noHotel",
   "attending",
   "needsTransport",
-  "needsReturnTransport",
   "leaveAt",
   "departureFlight",
   "departureAt",
@@ -418,10 +413,8 @@ export interface GuestUpsertInput {
   /** The events they're coming to: event slugs (or ids), out of the events they're invited to; a comma-separated
    *  string is accepted too. [] = none of them; null = not answered. Reported back as slugs. */
   attending?: string[] | string | null;
-  /** "We need transport getting there" (airport → hotel, between events): true / false; null = not answered. */
+  /** "We need transport": true / false; null = not answered. */
   needsTransport?: boolean | null;
-  /** "We need transport heading back" (hotel → airport): true / false; null = not answered. */
-  needsReturnTransport?: boolean | null;
   /** When they need to leave (for the ride back), read like arrivalAt (IST without a zone); null = clear. */
   leaveAt?: string | null;
   /** Return flight number; needs departureAt (and the other way round). null = clear both. */

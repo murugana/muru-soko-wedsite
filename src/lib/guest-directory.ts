@@ -1,7 +1,7 @@
 /**
  * Admin → Directory: every guest in one place — party, name, room (shared or not), extra bed, first floor, hotel,
- * arrival, departure, events, transport — with pivots by party / room / hotel / arrival / departure / transport and a
- * search over every field. Pure: built from data /admin already loads
+ * arrival, departure, events, transport — with pivots by party / room / hotel / arrival / departure and a search over
+ * every field. Pure: built from data /admin already loads
  * (cached guest list and room list). No DB access. A guest's room is their room-list room; "shared" = other guests are
  * in it, or (not roomed yet) they room with someone ("rooms with").
  */
@@ -61,12 +61,8 @@ export interface DirectoryRow {
   events: string[] | null;
   /** "Wedding, Reception" / "None" / "Not answered". */
   eventsText: string;
-  /** "We need transport getting there": yes / no; null = not answered (blank = coming directly). */
+  /** "We need transport": yes / no; null = not answered. */
   transport: boolean | null;
-  /** "We need transport heading back": yes / no; null = not answered. */
-  returnTransport: boolean | null;
-  /** "By transport" bucket. */
-  transportGroup: TransportGroup;
   /** When they need to leave, UTC ISO; null = not given. */
   leaveAt: string | null;
   /** Return flight (number + departure time, UTC ISO); null = none. */
@@ -85,30 +81,9 @@ export interface DirectoryRow {
   noHotel: boolean;
 }
 
-/** One transport answer: "Needs transport" / "No" / "Not answered". */
+/** The directory's "Transport" cell: "Needs transport" / "No" / "Not answered". */
 export function transportLabel(v: boolean | null): string {
   return v == null ? "Not answered" : v ? "Needs transport" : "No";
-}
-
-export type TransportGroup = "both" | "there" | "back" | "neither" | "unanswered";
-export const TRANSPORT_GROUP_TITLES: Record<TransportGroup, string> = {
-  both: "Getting there and heading back",
-  there: "Getting there only",
-  back: "Heading back only",
-  neither: "No transport needed",
-  unanswered: "Not answered",
-};
-export function transportGroupOf(there: boolean | null, back: boolean | null): TransportGroup {
-  if (there && back) return "both";
-  if (there) return "there";
-  if (back) return "back";
-  return there === false || back === false ? "neither" : "unanswered";
-}
-
-/** The directory's "Transport" cell: "There: Needs transport · Back: No". */
-export function transportText(r: Pick<DirectoryRow, "transport" | "returnTransport">): string {
-  if (r.transport == null && r.returnTransport == null) return "Not answered";
-  return `There: ${r.transport == null ? "not answered" : r.transport ? "yes" : "no"} · Back: ${r.returnTransport == null ? "not answered" : r.returnTransport ? "yes" : "no"}`;
 }
 
 /** Totals over a set of rows: how many are coming to each event, need transport, and haven't answered. */
@@ -117,8 +92,6 @@ export interface DirectoryTotals {
   events: { title: string; coming: number }[];
   eventsNotAnswered: number;
   transport: { yes: number; no: number; notAnswered: number };
-  /** Heading back. */
-  returnTransport: { yes: number; no: number; notAnswered: number };
   /** How many gave a leave-by time / a return flight. */
   departures: { leaveBy: number; flights: number };
 }
@@ -132,16 +105,11 @@ export function directoryTotals(rows: readonly DirectoryRow[], eventTitles: read
       no: rows.filter((r) => r.transport === false).length,
       notAnswered: rows.filter((r) => r.transport == null).length,
     },
-    returnTransport: {
-      yes: rows.filter((r) => r.returnTransport === true).length,
-      no: rows.filter((r) => r.returnTransport === false).length,
-      notAnswered: rows.filter((r) => r.returnTransport == null).length,
-    },
     departures: { leaveBy: rows.filter((r) => r.leaveAt).length, flights: rows.filter((r) => r.departureFlight).length },
   };
 }
 
-export type DirectoryView = "party" | "room" | "hotel" | "arrival" | "departure" | "transport";
+export type DirectoryView = "party" | "room" | "hotel" | "arrival" | "departure";
 
 export interface DirectoryGroup {
   key: string;
@@ -218,8 +186,6 @@ export function buildDirectory(input: {
       events: coming,
       eventsText: coming == null ? "Not answered" : coming.length ? coming.join(", ") : "None",
       transport: g.needsTransport ?? null,
-      returnTransport: g.needsReturnTransport ?? null,
-      transportGroup: transportGroupOf(g.needsTransport ?? null, g.needsReturnTransport ?? null),
       shared: !!sharedWith,
       sharedWith,
       extraBed: room ? extraBedStatus(room, guests) : null,
@@ -341,7 +307,6 @@ export function rowSearchText(r: DirectoryRow): string {
     r.arrivalBy,
     r.events ? `coming ${r.eventsText}` : "events not answered",
     r.transport === true ? "needs transport" : r.transport === false ? "no transport" : "transport not answered",
-    r.returnTransport === true ? "transport back" : r.returnTransport === false ? "no transport back" : "transport back not answered",
     r.departureSort ? `departure ${r.departureText}` : "no departure yet",
   ]
     .filter(Boolean)
@@ -349,13 +314,11 @@ export function rowSearchText(r: DirectoryRow): string {
     .toLowerCase();
 }
 
-/** Rows matching every word of the query (any field); blank query = all. `returnTransportOnly`: just those who need
- *  transport heading back. */
-export function filterDirectory(rows: readonly DirectoryRow[], query: string, opts: { returnTransportOnly?: boolean } = {}): DirectoryRow[] {
+/** Rows matching every word of the query (any field); blank query = all. */
+export function filterDirectory(rows: readonly DirectoryRow[], query: string): DirectoryRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const base = opts.returnTransportOnly ? rows.filter((r) => r.returnTransport === true) : rows;
-  if (!words.length) return [...base];
-  return base.filter((r) => {
+  if (!words.length) return [...rows];
+  return rows.filter((r) => {
     const text = rowSearchText(r);
     return words.every((w) => text.includes(w));
   });
@@ -367,8 +330,7 @@ const byName = (a: DirectoryRow, b: DirectoryRow) => collator.compare(a.name, b.
  * Group rows for a view. Party: by party name (guests without one last, one group "No party name"); room: resort rooms
  * first, then other hotels, rooms in natural order, "No room yet" last; hotel: the resort first, then by name;
  * arrival: by landing day + hour (earliest first), then "Making their own way", then "Arrival not entered yet";
- * departure: by leave-by day + hour (else the return flight's), then "Departure not entered yet"; transport: both ways,
- * getting there only, heading back only, none, not answered.
+ * departure: by leave-by day + hour (else the return flight's), then "Departure not entered yet".
  */
 export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryView): DirectoryGroup[] {
   const groups = new Map<string, DirectoryGroup & { sort: string }>();
@@ -395,9 +357,6 @@ export function groupDirectory(rows: readonly DirectoryRow[], view: DirectoryVie
     } else if (view === "departure") {
       if (r.departureHour) add(`d:${r.departureHour}`, r.departureHourTitle ?? r.departureHour, `a${r.departureHour}`, r);
       else add("d:", "Departure not entered yet", LAST, r);
-    } else if (view === "transport") {
-      const order: TransportGroup[] = ["both", "there", "back", "neither", "unanswered"];
-      add(`t:${r.transportGroup}`, TRANSPORT_GROUP_TITLES[r.transportGroup], String(order.indexOf(r.transportGroup)), r);
     } else {
       add(`h:${r.hotelGroup}`, r.hotel, r.hotelGroup ? `1${r.hotelGroup}` : "0", r);
     }

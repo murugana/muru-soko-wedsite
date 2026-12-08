@@ -72,7 +72,6 @@ export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRo
     noHotel: !!g.noHotel,
     attendingEventIds: g.attendingEventIds ?? null,
     needsTransport: g.needsTransport ?? null,
-    needsReturnTransport: g.needsReturnTransport ?? null,
     createdAt: g.createdAt.toISOString(),
     lastLoginAt: iso(g.lastLoginAt),
     pushSubscriptions,

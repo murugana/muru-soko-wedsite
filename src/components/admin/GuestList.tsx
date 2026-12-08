@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { apiErrorMessage } from "@/lib/admin-forms";
 import { formatDateTimeShort, tzAbbreviation } from "@/lib/time";
 import { arrivalLine, missingArrivalParties, partyLabel } from "@/lib/arrival";
-import { departureInfo, transportText } from "@/lib/guest-directory";
+import { departureInfo, transportLabel } from "@/lib/guest-directory";
 import { deviceSummary, filterGroups, filterGuests, type GuestFilters, type PartyGroup } from "@/lib/guest-groups";
 import { hasNoInvitation, INVITATIONS, invitationLabel, knownInvitations, NO_INVITATION, NO_INVITATION_LABEL, NO_INVITATION_NOTE, unknownInvitations, type Invitation } from "@/lib/invitations";
 import type { GuestRecord, Room } from "@/lib/types";
@@ -176,7 +176,7 @@ export function GuestList({
                     {arrival.text}
                   </p>
                   <p className="text-sm text-ink-soft" data-testid="guest-transport">
-                    Transport: {transportText({ transport: g.needsTransport ?? null, returnTransport: g.needsReturnTransport ?? null })}
+                    Transport: {transportLabel(g.needsTransport ?? null)}
                     {" · "}
                     Departure: {departureInfo(g, timeZone).departureText}
                   </p>

@@ -25,10 +25,7 @@ export interface ProfileValues {
   stay: string;
   /** Event ids; null = not answered. */
   attending: string[] | null;
-  /** Transport getting there (airport → hotel, and between the events). */
   needsTransport: boolean | null;
-  /** Transport heading back (hotel → airport). */
-  needsReturnTransport: boolean | null;
 }
 export type ProfileKey = keyof ProfileValues;
 
@@ -70,9 +67,9 @@ export interface ProfileQuestion<K extends ProfileKey> {
   Editor: (p: EditorProps<K>) => React.ReactElement;
 }
 
-type YesNoKey = "needsTransport" | "needsReturnTransport";
+type YesNoKey = "needsTransport";
 
-/** A Yes / No radio question (the two transport questions). */
+/** A Yes / No radio question ("We need transport"). */
 function yesNoQuestion<K extends YesNoKey>(key: K, label: (c: PartyCopy) => string, welcomeTitle: (c: WelcomeCopy) => string, testId: string): ProfileQuestion<K> {
   return {
     key,
@@ -162,7 +159,6 @@ export const PROFILE_QUESTIONS: { [K in ProfileKey]: ProfileQuestion<K> } = {
     ),
   },
   needsTransport: yesNoQuestion("needsTransport", (c) => c.transportLabel, (c) => c.transportTitle, "party-transport"),
-  needsReturnTransport: yesNoQuestion("needsReturnTransport", (c) => c.returnTransportLabel, (c) => c.returnTransportTitle, "party-return-transport"),
 };
 
 /** The questions in the order they're asked. */

@@ -56,13 +56,6 @@ describe("upsert: attending / needsTransport / noHotel", () => {
     expect((await call([{ lastName: "Answers", phone: "+91 90000 50000", noHotel: true, hotelName: "Seaside Inn" }])).status).toBe(400);
   });
 
-  it("needsReturnTransport is its own answer (set, cleared, reported as a change)", async () => {
-    expect((await call([{ lastName: "Answers", phone: "+91 90000 50000", needsTransport: false, needsReturnTransport: true }])).status).toBe(200);
-    expect(await row("Answers")).toMatchObject({ needsTransport: false, needsReturnTransport: true });
-    const u = await call([{ lastName: "Answers", phone: "+91 90000 50000", needsReturnTransport: null }]);
-    expect(u.body.results[0].changes?.needsReturnTransport).toEqual({ from: true, to: null });
-  });
-
   it("leaveAt / return flight: IST wall clock → UTC, flight number + time go together, clearing one clears both", async () => {
     const r = await call([{ lastName: "Answers", phone: "+91 90000 50000", leaveAt: "2026-12-11 07:00", departureFlight: " ek  545 ", departureAt: "2026-12-11T10:15" }]);
     expect(r.status, JSON.stringify(r.body)).toBe(200);

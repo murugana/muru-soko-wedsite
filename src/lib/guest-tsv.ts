@@ -22,7 +22,7 @@ export const CLEAR_MARK = "-";
 /** The header row to paste into a spreadsheet (TAB-separated). */
 export const GUEST_TSV_HEADER = GUEST_UPSERT_FIELDS.join("\t");
 
-const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "arrivalSelfArranged", "kid", "separateBeds", "noHotel", "needsTransport", "needsReturnTransport"]);
+const BOOL_FIELDS = new Set<GuestUpsertField>(["stayingOnProperty", "arrivalSelfArranged", "kid", "separateBeds", "noHotel", "needsTransport"]);
 const TRUE = new Set(["yes", "y", "true", "1"]);
 const FALSE = new Set(["no", "n", "false", "0"]);
 

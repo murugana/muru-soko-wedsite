@@ -98,11 +98,8 @@ export const guests = pgTable(
     separateBeds: boolean("separate_beds").notNull().default(false),
     roomsWith: uuid("rooms_with").array().notNull().default(sql`'{}'::uuid[]`),
     /** Profile answers (drizzle/0023), given on /party by the guest or anyone in their party, or by an admin.
-     *  `needsTransport`: "we need transport getting there" (airport → hotel / events) yes / no; null = not answered.
-     *  `needsReturnTransport` (drizzle/0027): the same for heading back (to the airport); answers given before it
-     *  existed meant both ways, so 0027 copied them across. */
+     *  `needsTransport`: "we need transport" yes / no; null = not answered. */
     needsTransport: boolean("needs_transport"),
-    needsReturnTransport: boolean("needs_return_transport"),
     /** Departure (drizzle/0027), per guest: when they need to leave the resort, and optionally their flight home
      *  (flight number + departure time, both or neither). Entered on /profile (for themselves and party members) or
      *  by an admin. */

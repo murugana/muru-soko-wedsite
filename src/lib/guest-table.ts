@@ -141,7 +141,6 @@ export function guestToRow(
     noHotel: yesNo(!!g.noHotel),
     attending: g.attendingEventIds == null ? "" : g.attendingEventIds.length ? g.attendingEventIds.map((id) => eventSlug(id) ?? id).join(", ") : "none",
     needsTransport: g.needsTransport == null ? "" : yesNo(g.needsTransport),
-    needsReturnTransport: g.needsReturnTransport == null ? "" : yesNo(g.needsReturnTransport),
     leaveAt: g.departure?.leaveAt ? utcIsoToZonedLocal(g.departure.leaveAt, timeZone) : "",
     departureFlight: g.departure?.flightNumber ?? "",
     departureAt: g.departure?.departureAt ? utcIsoToZonedLocal(g.departure.departureAt, timeZone) : "",

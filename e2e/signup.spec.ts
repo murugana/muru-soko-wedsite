@@ -47,16 +47,13 @@ test.describe("sign-up codes", () => {
 
     const welcome = page.getByTestId("welcome");
     await expect(welcome).toHaveAttribute("data-hydrated", "true");
-    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 7");
+    await expect(welcome.getByTestId("welcome-progress")).toHaveText("Step 1 of 6");
     await welcome.getByTestId("party-stay").selectOption("none");
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "attending");
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "needsTransport");
     await welcome.getByLabel("Yes").check();
-    await welcome.getByRole("button", { name: "Next" }).click();
-    await expect(welcome).toHaveAttribute("data-step", "needsReturnTransport");
-    await welcome.getByLabel("No").check();
     await welcome.getByRole("button", { name: "Next" }).click();
     await expect(welcome).toHaveAttribute("data-step", "arrival");
     await welcome.getByRole("button", { name: "Next" }).click();
@@ -90,11 +87,12 @@ test.describe("sign-up codes", () => {
     // Answers are saved; the home page doesn't send them back to /welcome.
     await page.goto("/");
     await expect(page).toHaveURL(/\/$/);
+    // Old /party links land on Your profile.
     await page.goto("/party");
+    await expect(page).toHaveURL(/\/profile$/);
     const me = page.getByTestId("party-member").first();
     await expect(me.getByTestId("party-stay")).toHaveValue("none");
     await expect(me.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
-    await expect(me.getByTestId("party-return-transport").getByLabel("No")).toBeChecked();
 
     // Admin sees them under the code.
     await admin.reload();

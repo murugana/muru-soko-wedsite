@@ -359,7 +359,6 @@ export function flattenGuestPayload(p: GuestInput): Required<Omit<GuestUpsertInp
     noHotel: p.noHotel ?? false,
     attending: p.attending ?? null,
     needsTransport: p.needsTransport ?? null,
-    needsReturnTransport: p.needsReturnTransport ?? null,
   };
 }
 

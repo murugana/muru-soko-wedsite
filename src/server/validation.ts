@@ -488,7 +488,6 @@ export const guestUpsertItemSchema = z
       })
       .optional(),
     needsTransport: clearableBool("needsTransport"),
-    needsReturnTransport: clearableBool("needsReturnTransport"),
     leaveAt: dateTimeParam("leaveAt", "leaving"),
     departureFlight: flightParam("departureFlight"),
     departureAt: dateTimeParam("departureAt", "departure"),
@@ -556,7 +555,6 @@ const profileAnswersShape = {
     .nullable()
     .optional(),
   needsTransport: z.boolean().nullable().optional(),
-  needsReturnTransport: z.boolean().nullable().optional(),
 };
 /** The answer parameters, one per profile question ("hotelName" is part of "stay"). */
 export type ProfileAnswerKey = Exclude<keyof typeof profileAnswersShape, "hotelName">;

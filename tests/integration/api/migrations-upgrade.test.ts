@@ -433,7 +433,7 @@ describe("0026_support_assignee_history on existing data", () => {
 });
 
 describe("0027_profile_departures on existing data", () => {
-  it("copies each guest's transport answer to 'heading back' (unanswered stays unanswered) and adds empty departure fields", async () => {
+  it("adds empty departure fields and leaves existing answers alone", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");
     const { migrate } = await import("drizzle-orm/pglite/migrator");
     const os = await import("node:os");
@@ -451,10 +451,10 @@ describe("0027_profile_departures on existing data", () => {
     await db.exec(`insert into guests (first_name,last_name,last_name_normalized,needs_transport) values
       ('y','Yes','yes',true), ('n','No','no',false), ('u','Unanswered','unanswered',null)`);
     await migrate(drizzle(db), { migrationsFolder: upTo("0027_") });
-    expect(await rows(db, "select last_name, needs_transport, needs_return_transport, leave_at, departure_flight, departure_at, departure_updated_at from guests order by last_name")).toEqual([
-      { last_name: "No", needs_transport: false, needs_return_transport: false, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
-      { last_name: "Unanswered", needs_transport: null, needs_return_transport: null, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
-      { last_name: "Yes", needs_transport: true, needs_return_transport: true, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+    expect(await rows(db, "select last_name, needs_transport, leave_at, departure_flight, departure_at, departure_updated_at from guests order by last_name")).toEqual([
+      { last_name: "No", needs_transport: false, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+      { last_name: "Unanswered", needs_transport: null, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
+      { last_name: "Yes", needs_transport: true, leave_at: null, departure_flight: null, departure_at: null, departure_updated_at: null },
     ]);
   });
 });

@@ -106,13 +106,13 @@ describe("/api/me/party", () => {
     const party = (await kinds("party-update")).at(-1)!;
     expect(party.recipientGuestIds).toEqual([id.Raj]);
     expect(party.body).toMatch(/^Priya Sharma updated your details: /);
-    expect(party.url).toBe("/party");
+    expect(party.url).toBe("/profile");
     const staff = (await kinds("guest-change")).at(-1)!;
     expect(staff.recipientGuestIds).toContain(id.Mani);
     expect(staff.recipientGuestIds).not.toContain(id.Priya);
     // "Needs transport: Yes" also sends the staff a separate transport notice (so they're pushed twice).
     const transport = (await kinds("transport-request")).at(-1)!;
-    expect(transport).toMatchObject({ title: "Transport needed: Raj Sharma", body: "Priya Sharma said Raj Sharma (The Sharma family) will need transport getting there.", url: "/admin#guests" });
+    expect(transport).toMatchObject({ title: "Transport needed: Raj Sharma", body: "Priya Sharma said Raj Sharma (The Sharma family) will need transport.", url: "/admin#guests" });
     expect([...transport.recipientGuestIds].sort()).toEqual([id.Admin, id.Mani].sort());
     expect(pushedTo()).toEqual(["admin", "admin", "manager", "manager", "raj"]);
   });
@@ -128,21 +128,14 @@ describe("/api/me/party", () => {
     // Her own answer.
     expect((await patch(priya, id.Priya, { needsTransport: true })).status).toBe(200);
     expect(await count()).toBe(before + 1);
-    expect((await kinds("transport-request")).at(-1)).toMatchObject({ title: "Transport needed: Priya Sharma", body: "Priya Sharma (The Sharma family) said they will need transport getting there." });
-    // Heading back only, then both at once (one notice each).
-    expect((await patch(priya, id.Priya, { needsReturnTransport: true })).status).toBe(200);
-    expect((await kinds("transport-request")).at(-1)!.body).toBe("Priya Sharma (The Sharma family) said they will need transport heading back.");
-    expect((await patch(priya, id.Raj, { needsTransport: true, needsReturnTransport: true })).status).toBe(200);
-    expect((await kinds("transport-request")).at(-1)!.body).toBe("Priya Sharma said Raj Sharma (The Sharma family) will need transport getting there and heading back.");
-    expect(await count()).toBe(before + 3);
+    expect((await kinds("transport-request")).at(-1)).toMatchObject({ title: "Transport needed: Priya Sharma", body: "Priya Sharma (The Sharma family) said they will need transport." });
     // Someone added with Yes.
     const add = await addMember(req("POST", "/x", { cookie: priya, body: { firstName: "Kavi", lastName: "Sharma", needsTransport: true } }));
     expect(add.status, await add.clone().text()).toBe(201);
-    expect(await count()).toBe(before + 4);
-    expect((await kinds("transport-request")).at(-1)!.body).toBe("Priya Sharma said Kavi Sharma (The Sharma family) will need transport getting there.");
+    expect(await count()).toBe(before + 2);
+    expect((await kinds("transport-request")).at(-1)!.body).toBe("Priya Sharma said Kavi Sharma (The Sharma family) will need transport.");
     // Put the answers back for the tests below.
-    expect((await patch(priya, id.Priya, { needsTransport: null, needsReturnTransport: null })).status).toBe(200);
-    expect((await patch(priya, id.Raj, { needsReturnTransport: null })).status).toBe(200);
+    expect((await patch(priya, id.Priya, { needsTransport: null })).status).toBe(200);
     expect((await removeMember(req("DELETE", "/x", { cookie: priya }), ctx((await add.json()).addedId))).status).toBe(200);
   });
 

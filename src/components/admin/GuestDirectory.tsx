@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { directoryTotals, extraBedLabel, filterDirectory, floorText, groupDirectory, transportText, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
+import { directoryTotals, extraBedLabel, filterDirectory, floorText, groupDirectory, transportLabel, type DirectoryRow, type DirectoryView } from "@/lib/guest-directory";
 
 const VIEWS: [DirectoryView, string][] = [
   ["party", "By party"],
@@ -9,7 +9,6 @@ const VIEWS: [DirectoryView, string][] = [
   ["hotel", "By hotel"],
   ["arrival", "By arrival"],
   ["departure", "By departure"],
-  ["transport", "By transport"],
 ];
 
 /** Leave-by time and return flight. */
@@ -33,17 +32,15 @@ function ArrivalCell({ row: r, text }: { row: DirectoryRow; text: string }) {
 
 /**
  * Admin → Directory: every guest in one place (read-only). Group by party / room / hotel / arrival (landing day +
- * hour) / departure (leave-by day + hour) / transport (both ways, there only, back only, none), search on any field,
- * "Needs transport back" narrows to those who need a ride heading back. Totals (of the guests shown): how many are
- * coming to each event, need transport each way, and gave a leave-by time / return flight.
+ * hour) / departure (leave-by day + hour), search on any field. Totals (of the guests shown): how many are coming to
+ * each event, need transport, and gave a leave-by time / return flight.
  * Rows are built on the server (`buildDirectory`) from the cached guest list and rooms.
  */
 export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[]; eventTitles?: string[] }) {
   const [view, setView] = useState<DirectoryView>("party");
   const [query, setQuery] = useState("");
-  const [backOnly, setBackOnly] = useState(false);
-  const shown = useMemo(() => filterDirectory(rows, query, { returnTransportOnly: backOnly }), [rows, query, backOnly]);
-  const narrowed = !!query.trim() || backOnly;
+  const shown = useMemo(() => filterDirectory(rows, query), [rows, query]);
+  const narrowed = !!query.trim();
   const totals = useMemo(() => directoryTotals(shown, eventTitles), [shown, eventTitles]);
   const groups = useMemo(() => groupDirectory(shown, view), [shown, view]);
 
@@ -72,10 +69,6 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
             </button>
           ))}
         </div>
-        <label className="check">
-          <input type="checkbox" checked={backOnly} onChange={(e) => setBackOnly(e.target.checked)} data-testid="directory-back-only" />
-          <span>Needs transport back</span>
-        </label>
         <p className="text-ink-soft" data-testid="directory-count" data-count={shown.length}>
           {narrowed ? `${shown.length} of ${rows.length} guests match` : `${rows.length} guests`}
         </p>
@@ -92,12 +85,8 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
         <div>
           <dt className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">Transport</dt>
           <dd data-testid="directory-totals-transport">
-            Getting there {totals.transport.yes} · no {totals.transport.no}
+            Need transport {totals.transport.yes} · no {totals.transport.no}
             {totals.transport.notAnswered ? <span className="text-ink-soft"> · not answered {totals.transport.notAnswered}</span> : null}
-          </dd>
-          <dd data-testid="directory-totals-return-transport">
-            Heading back {totals.returnTransport.yes} · no {totals.returnTransport.no}
-            {totals.returnTransport.notAnswered ? <span className="text-ink-soft"> · not answered {totals.returnTransport.notAnswered}</span> : null}
           </dd>
         </div>
         <div>
@@ -173,8 +162,8 @@ export function GuestDirectory({ rows, eventTitles = [] }: { rows: DirectoryRow[
                     <td className="py-2 pr-3" data-testid="directory-events">
                       {r.events == null ? <span className="text-ink-soft italic">{r.eventsText}</span> : r.eventsText}
                     </td>
-                    <td className="py-2 whitespace-nowrap" data-testid="directory-transport" data-there={String(r.transport)} data-back={String(r.returnTransport)}>
-                      {r.transport == null && r.returnTransport == null ? <span className="text-ink-soft italic">{transportText(r)}</span> : transportText(r)}
+                    <td className="py-2 whitespace-nowrap" data-testid="directory-transport">
+                      {r.transport == null ? <span className="text-ink-soft italic">{transportLabel(r.transport)}</span> : transportLabel(r.transport)}
                     </td>
                   </tr>
                 ))}

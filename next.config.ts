@@ -8,7 +8,11 @@ const nextConfig: NextConfig = {
   images: { formats: ["image/avif", "image/webp"] },
   // Transport is part of the Getting There page now; old links (notifications, bookmarks) land on its section.
   async redirects() {
-    return [{ source: "/transport", destination: "/travel#transport", permanent: false }];
+    return [
+      { source: "/transport", destination: "/travel#transport", permanent: false },
+      // "Your party" is part of "Your profile" now; old links (notifications, bookmarks) land there.
+      { source: "/party", destination: "/profile", permanent: false },
+    ];
   },
 };
 

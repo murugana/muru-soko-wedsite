@@ -157,12 +157,8 @@ export interface UiCopy {
    * Help page (/support) and the support-request notifications (src/server/support.ts). Notification titles fill
    * {name} (who wrote / resolved / asked) and {subject}.
    */
-  /** /party ("Your party"): members, their answers, adding members; notifications to affected members. */
+  /** Member cards and "Add someone to your party" on /profile; notifications to affected members. */
   party: {
-    menuLabel: string;
-    menuSummary: string;
-    title: string;
-    intro: string;
     you: string;
     kid: string;
     noLogin: string;
@@ -175,16 +171,12 @@ export interface UiCopy {
     eventsNone: string;
     eventsNoneChosen: string;
     transportLabel: string;
-    returnTransportLabel: string;
     transportYes: string;
     transportNo: string;
     save: string;
     saving: string;
     saved: string;
     savedFor: string;
-    /** `{page}` → a link to /travel#arrival with `arrivalPage` as its text. */
-    arrivalNote: string;
-    arrivalPage: string;
     addTitle: string;
     addIntro: string;
     firstName: string;
@@ -211,13 +203,10 @@ export interface UiCopy {
     /** `{name}` = who did it, `{fields}` = what changed ("events, transport"). */
     noticeUpdated: string;
     noticeAdded: string;
-    /** Admins' + managers' "transport-request" notice: {actor}, {name}, {party}, {way} (one of transportWay*). */
+    /** Admins' + managers' "transport-request" notice: {actor}, {name}, {party}. */
     transportNoticeTitle: string;
     transportNoticeSelf: string;
     transportNoticeOther: string;
-    transportWayThere: string;
-    transportWayBack: string;
-    transportWayBoth: string;
   };
   /** /profile ("Your profile"). summaryLeave / summaryFlight: {when}, {flight}; stayNote: {page}. */
   profile: {
@@ -225,7 +214,7 @@ export interface UiCopy {
     menuSummary: string;
     title: string;
     intro: string;
-    answersTitle: string;
+    partyTitle: string;
     stayNote: string;
     stayPage: string;
     departureTitle: string;
@@ -283,8 +272,6 @@ export interface UiCopy {
     eventsTitle: string;
     transportTitle: string;
     transportHelp: string;
-    returnTransportTitle: string;
-    returnTransportHelp: string;
     arrivalTitle: string;
     partyTitle: string;
     partyIntro: string;
