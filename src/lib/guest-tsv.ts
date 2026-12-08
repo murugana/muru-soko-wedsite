@@ -11,8 +11,7 @@
  * - invitations (old header name: tags): keys from content/invitations.json separated by ";" or ",". Booleans: yes / no / true / false (also y / n / 1 / 0).
  *   partyAdults, partyKids: whole numbers (the party's size is adults + kids). A value that can't be converted is sent
  *   as typed, so the server reports it. room: a label from the room list.
- * - arrivalAt, leaveAt, departureAt: "2026-12-08 03:05" is read as IST (the wedding time zone); ISO times with a zone
- *   are exact. departureFlight and departureAt go together (like arrivalFlight and arrivalAt).
+ * - arrivalAt: "2026-12-08 03:05" is read as IST (the wedding time zone); ISO times with a zone are exact.
  */
 import { GUEST_UPSERT_FIELDS, type GuestUpsertField, type GuestUpsertInput } from "./types";
 

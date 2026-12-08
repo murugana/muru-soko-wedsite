@@ -1,5 +1,5 @@
 /** Row → API type mappers. */
-import type { Arrival, BroadcastNotification, Departure, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
+import type { Arrival, BroadcastNotification, GuestProfile, GuestRecord, Hotel, WeddingEvent } from "@/lib/types";
 import type { EventRow, GuestRow, HotelRow, NotificationRow } from "./db/schema";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -41,7 +41,6 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
     // The guest's answer, whoever gave it (arrival_by). A flight wins if both are ever set.
     arrival: toArrival(g),
     arrivalSelfArranged: !toArrival(g) && !!g.arrivalSelfArranged,
-    departure: toDeparture(g),
     kid: !!g.kid,
     welcomePending: !!g.welcomePending,
   };
@@ -51,13 +50,6 @@ export function toGuestProfile(g: GuestRow, hotel: HotelRow | null = null): Gues
 export function toArrival(g: Pick<GuestRow, "arrivalFlight" | "arrivalAt" | "arrivalUpdatedAt">): Arrival | null {
   if (!g.arrivalFlight || !g.arrivalAt) return null;
   return { flightNumber: g.arrivalFlight, arrivalAt: g.arrivalAt.toISOString(), updatedAt: iso(g.arrivalUpdatedAt) };
-}
-
-/** The stored departure, or null when nothing is entered. A flight counts only with both its number and time. */
-export function toDeparture(g: Pick<GuestRow, "leaveAt" | "departureFlight" | "departureAt" | "departureUpdatedAt">): Departure | null {
-  const flight = g.departureFlight && g.departureAt ? { flightNumber: g.departureFlight, departureAt: g.departureAt.toISOString() } : { flightNumber: null, departureAt: null };
-  if (!g.leaveAt && !flight.flightNumber) return null;
-  return { leaveAt: iso(g.leaveAt), ...flight, updatedAt: iso(g.departureUpdatedAt) };
 }
 
 export function toGuestRecord(g: GuestRow, pushSubscriptions = 0, hotel: HotelRow | null = null): GuestRecord {

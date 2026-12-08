@@ -355,36 +355,6 @@ const clearableDate = (label: string) =>
     .refine((v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), `${label} must be a date like 2026-12-08`)
     .optional();
 
-/** A flight number parameter (normalised: "ek544" → "EK 544"); null clears it. */
-const flightParam = (label: string) =>
-  z
-    .string({ message: `${label} must be a flight number like EK 544, or null` })
-    .max(40, `${label} is too long`)
-    .nullable()
-    .transform((v) => (v && v.trim() ? normalizeFlightNumber(v) : null))
-    .refine((v) => v === null || isValidFlightNumber(v), `${label} must be a flight number like EK 544`)
-    .optional();
-/** A date + time parameter: wedding-zone wall clock ("2026-12-11 10:00") or an ISO instant → UTC ISO; null clears. */
-const dateTimeParam = (label: string, what: string) =>
-  z
-    .string({ message: `${label} must be a date and time like 2026-12-11 10:00 (IST), or null` })
-    .max(60, `${label} is too long`)
-    .nullable()
-    .transform((v, ctx) => {
-      if (v === null || !v.trim()) return null;
-      const iso = parseArrivalAt(v, WEDDING_TIME_ZONE);
-      if (!iso) {
-        ctx.addIssue({ code: "custom", message: `${label} must be a date and time like 2026-12-11 10:00 (IST) or an ISO date-time` });
-        return z.NEVER;
-      }
-      if (!inArrivalWindow(Date.parse(iso))) {
-        ctx.addIssue({ code: "custom", message: `${label}: please check the ${what} date` });
-        return z.NEVER;
-      }
-      return iso;
-    })
-    .optional();
-
 export const MAX_UPSERT_GUESTS = 500;
 
 export const guestUpsertItemSchema = z
@@ -488,9 +458,6 @@ export const guestUpsertItemSchema = z
       })
       .optional(),
     needsTransport: clearableBool("needsTransport"),
-    leaveAt: dateTimeParam("leaveAt", "leaving"),
-    departureFlight: flightParam("departureFlight"),
-    departureAt: dateTimeParam("departureAt", "departure"),
   })
   .strict()
   .superRefine((g, ctx) => {
@@ -594,25 +561,6 @@ export const partyMemberAddSchema = z
   .strict()
   .superRefine(hotelNeedsName);
 export type PartyMemberAdd = z.infer<typeof partyMemberAddSchema>;
-
-/**
- * PUT /api/me/departure — when they need to leave (leaveAt) and, optionally, their return flight (departureFlight +
- * departureAt, both or neither). Times are IST wall clock ("2026-12-11T10:00") or ISO; null clears. `applyTo`: guest
- * ids in the saver's party (themself or not); omitted = just the saver.
- */
-export const departureSchema = z
-  .object({
-    leaveAt: dateTimeParam("leaveAt", "leaving"),
-    departureFlight: flightParam("departureFlight"),
-    departureAt: dateTimeParam("departureAt", "departure"),
-    applyTo: z.array(z.string().uuid("applyTo must list guest ids")).min(1, "Pick at least one person").max(100).optional(),
-  })
-  .strict()
-  .superRefine((b, ctx) => {
-    if (b.departureFlight && !b.departureAt) ctx.addIssue({ code: "custom", path: ["departureAt"], message: "Please enter when your flight leaves" });
-    if (b.departureAt && !b.departureFlight) ctx.addIssue({ code: "custom", path: ["departureFlight"], message: "Please enter your flight number" });
-  });
-export type DepartureBody = z.infer<typeof departureSchema>;
 
 /** A sign-up code: 4–20 letters / digits (stored upper case; matched ignoring case, spaces and dashes). */
 export const signupCodeText = z

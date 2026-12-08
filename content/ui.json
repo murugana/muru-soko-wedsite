@@ -69,10 +69,7 @@
       "roomsWith": "rooms with",
       "noHotel": "hotel",
       "attending": "events",
-      "needsTransport": "transport",
-      "leaveAt": "departure",
-      "departureFlight": "departure",
-      "departureAt": "departure"
+      "needsTransport": "transport"
     }
   },
   "arrival": {
@@ -210,35 +207,12 @@
   },
   "profile": {
     "menuLabel": "Your profile",
-    "menuSummary": "You and your party: where you're staying, events, flights",
+    "menuSummary": "You and your party: where you're staying, events, arrival",
     "title": "Your profile",
-    "intro": "Tell us where you and everyone in your party are staying, which events you're coming to, whether you need transport, and your flights in and out. Anyone in your party can update these.",
+    "intro": "Tell us where you and everyone in your party are staying, which events you're coming to, whether you need transport, and when you land. Anyone in your party can update these.",
     "partyTitle": "Your party",
     "stayNote": "Your room and check-in dates are on the {page}.",
-    "stayPage": "Accommodation page",
-    "departureTitle": "Heading back",
-    "departureIntro": "When do you need to leave? Add your return flight if you have one, so we can plan rides to the airport.",
-    "leaveDate": "Leaving on",
-    "leaveTime": "Leave by (IST)",
-    "flightNumber": "Return flight (optional)",
-    "flightDate": "Flight date",
-    "flightTime": "Departs (IST)",
-    "summaryLeave": "Leaving {when}",
-    "summaryFlight": "Flight {flight}, departs {when}",
-    "summaryNone": "Not given yet",
-    "edit": "Edit",
-    "cancel": "Cancel",
-    "clear": "Clear",
-    "save": "Save",
-    "saving": "Saving\u2026",
-    "saved": "Saved.",
-    "whoFor": "Who is this for?",
-    "whoForYou": "You",
-    "whoForPickOne": "Pick at least one person.",
-    "leaveNeeded": "Please enter the date and time you need to leave.",
-    "flightNeedsNumber": "Please enter your flight number.",
-    "flightNeedsTime": "Please enter the date and time your flight leaves.",
-    "error": "We couldn't save that. Please check your details and try again."
+    "stayPage": "Accommodation page"
   },
   "join": {
     "title": "Join us",

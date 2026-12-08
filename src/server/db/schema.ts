@@ -100,13 +100,6 @@ export const guests = pgTable(
     /** Profile answers (drizzle/0023), given on /party by the guest or anyone in their party, or by an admin.
      *  `needsTransport`: "we need transport" yes / no; null = not answered. */
     needsTransport: boolean("needs_transport"),
-    /** Departure (drizzle/0027), per guest: when they need to leave the resort, and optionally their flight home
-     *  (flight number + departure time, both or neither). Entered on /profile (for themselves and party members) or
-     *  by an admin. */
-    leaveAt: ts("leave_at"),
-    departureFlight: text("departure_flight"),
-    departureAt: ts("departure_at"),
-    departureUpdatedAt: ts("departure_updated_at"),
     /** The events (ids) the guest is coming to, out of the ones they are invited to; null = not answered. Ids of
      *  deleted or no-longer-visible events are ignored when read. */
     attendingEventIds: uuid("attending_event_ids").array(),

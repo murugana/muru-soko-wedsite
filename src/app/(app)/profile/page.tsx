@@ -8,7 +8,7 @@ import { getPartyView } from "@/server/party";
 
 export const metadata: Metadata = { title: "Your profile" };
 
-/** "Your profile": the guest and their party — answers, arrival, departure, adding members (personal data → dynamic). */
+/** "Your profile": the guest and their party — answers, arrival, adding members (personal data → dynamic). */
 export default async function ProfilePage() {
   const guest = await requireGuest();
   const [ui, site, party] = await Promise.all([getUi(), getSite(), getPartyView(guest.id)]);

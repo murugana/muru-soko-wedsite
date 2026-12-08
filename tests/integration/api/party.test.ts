@@ -12,7 +12,6 @@ import { seedEventsIfEmpty } from "@/server/db/seed-data";
 import { setPushSender } from "@/server/push";
 import { GET as getParty, POST as addMember } from "@/app/api/me/party/route";
 import { DELETE as removeMember, PATCH as patchMember } from "@/app/api/me/party/[id]/route";
-import { PUT as putDeparture } from "@/app/api/me/departure/route";
 import { POST as createHotel } from "@/app/api/admin/hotels/route";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
@@ -242,30 +241,5 @@ describe("/api/me/party", () => {
     const { PROFILE_ORDER } = await import("@/components/profile-questions");
     expect(Object.values(ANSWER_PATCH_KEYS).every((k) => (PROFILE_ORDER as string[]).includes(k))).toBe(true);
     expect([...new Set(Object.values(ANSWER_PATCH_KEYS))].sort()).toEqual([...PROFILE_ORDER].sort());
-  });
-
-  it("PUT /api/me/departure: leave-by time + return flight (IST) for the guest and anyone ticked in their party", async () => {
-    const put = (cookie: string, body: unknown) => putDeparture(req("PUT", "/x", { cookie, body }));
-    const before = (await kinds("party-update")).length;
-    const res = await put(priya, { leaveAt: "2026-12-11T07:00", departureFlight: "EK 545", departureAt: "2026-12-11T10:15", applyTo: [id.Priya, id.Raj] });
-    expect(res.status, await res.clone().text()).toBe(200);
-    const party = (await res.json()) as PartyView;
-    const dep = { leaveAt: "2026-12-11T01:30:00.000Z", flightNumber: "EK 545", departureAt: "2026-12-11T04:45:00.000Z" };
-    expect(party.members.find((m) => m.guestId === id.Priya)!.departure).toMatchObject(dep);
-    expect(party.members.find((m) => m.guestId === id.Raj)!.departure).toMatchObject(dep);
-    expect(party.members.filter((m) => m.departure).length).toBe(2);
-    // Raj (answered for) is told.
-    const told = (await kinds("party-update")).slice(before);
-    expect(told.map((n) => n.recipientGuestIds)).toEqual([[id.Raj]]);
-    expect(told[0].body).toMatch(/departure/);
-    // Leave-by only (no flight) for just the guest; clearing.
-    expect((await put(priya, { leaveAt: "2026-12-11T09:00", departureFlight: null, departureAt: null })).status).toBe(200);
-    expect(await row(id.Priya)).toMatchObject({ departureFlight: null, departureAt: null });
-    expect((await put(priya, { leaveAt: null })).status).toBe(200);
-    expect((await row(id.Priya)).leaveAt).toBeNull();
-    // A flight needs its time; someone outside the party is refused; view-as is read-only.
-    expect((await put(priya, { departureFlight: "EK 545" })).status).toBe(400);
-    expect((await put(priya, { leaveAt: "2026-12-11T07:00", applyTo: [id.Sol] })).status).toBe(404);
-    expect((await put(`${admin}; ${VIEW_AS_COOKIE}=${id.Priya}`, { leaveAt: "2026-12-11T07:00" })).status).toBe(403);
   });
 });

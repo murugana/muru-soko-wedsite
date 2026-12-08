@@ -185,25 +185,10 @@ export interface GuestProfile {
   arrival: Arrival | null;
   /** The guest said they'll make their own way to the venue ("We'll get there ourselves"); no flight needed. */
   arrivalSelfArranged: boolean;
-  /** When they're leaving and their flight home (drizzle/0027); null = nothing entered. */
-  departure?: Departure | null;
   /** A child: rooms and parties show adults and kids ("2 adults, 2 kids") instead of just a number of people. */
   kid?: boolean;
   /** Joined on /join and hasn't finished the welcome questions (/welcome) yet. */
   welcomePending?: boolean;
-}
-
-/**
- * A guest's departure: when they need to leave the resort, and optionally their flight home (flight number +
- * departure time, both or neither). Times are UTC ISO; shown in the wedding zone.
- */
-export interface Departure {
-  /** When they need to leave the resort. */
-  leaveAt: string | null;
-  flightNumber: string | null;
-  /** When the flight departs (with flightNumber). */
-  departureAt: string | null;
-  updatedAt: string | null;
 }
 
 /** Floor a guest needs: "ground" = ground floor (no stairs), "first" = first floor (one flight up). */
@@ -254,8 +239,6 @@ export interface PartyMemberView {
   /** Event ids they're coming to (only events they can see); null = not answered. */
   attending: string[] | null;
   needsTransport: boolean | null;
-  /** When they leave / their return flight (Your Profile); null = not given. */
-  departure: Departure | null;
   /** The events they're invited to (published, in schedule order): the choices for "Coming to". */
   events: { id: string; title: string; startsAt: string }[];
   /** Name and "kid" can be corrected, and the member removed, from /party (members who can't log in, not the guest). */
@@ -306,10 +289,6 @@ export type GuestInput = {
   /** Event slugs (null = not answered). */
   attending?: string[] | null;
   needsTransport?: boolean | null;
-  /** Departure: leave-by and flight home (wedding-zone wall clock "2026-12-11 10:00" or ISO; null clears). */
-  leaveAt?: string | null;
-  departureFlight?: string | null;
-  departureAt?: string | null;
   accommodation?: Partial<Omit<Accommodation, "hotel">>;
 };
 
@@ -342,9 +321,6 @@ export const GUEST_UPSERT_FIELDS = [
   "noHotel",
   "attending",
   "needsTransport",
-  "leaveAt",
-  "departureFlight",
-  "departureAt",
 ] as const;
 export type GuestUpsertField = (typeof GUEST_UPSERT_FIELDS)[number];
 
@@ -415,12 +391,6 @@ export interface GuestUpsertInput {
   attending?: string[] | string | null;
   /** "We need transport": true / false; null = not answered. */
   needsTransport?: boolean | null;
-  /** When they need to leave (for the ride back), read like arrivalAt (IST without a zone); null = clear. */
-  leaveAt?: string | null;
-  /** Return flight number; needs departureAt (and the other way round). null = clear both. */
-  departureFlight?: string | null;
-  /** Return flight's departure time, read like arrivalAt. */
-  departureAt?: string | null;
 }
 
 export type GuestUpsertAction = "create" | "update" | "unchanged" | "error";

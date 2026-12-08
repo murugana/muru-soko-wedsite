@@ -40,9 +40,6 @@ const COLUMNS: Record<GuestUpsertField, { label: string; help: string; kind: Kin
   noHotel: { label: "No hotel", help: "Not staying at a hotel", kind: "check", width: 6 },
   attending: { label: "Coming to", help: "Event slugs, comma separated; none = none; empty = not answered", kind: "text", width: 12 },
   needsTransport: { label: "Needs transport", help: "Empty = not answered", kind: "check", width: 7 },
-  leaveAt: { label: "Leaves by (IST)", help: "When they need to leave", kind: "datetime", width: 14 },
-  departureFlight: { label: "Return flight", help: "e.g. EK 545 (needs departure time)", kind: "text", width: 8.5 },
-  departureAt: { label: "Departs (IST)", help: "Chennai time", kind: "datetime", width: 14 },
 };
 
 const ACTION_LABEL: Record<GuestUpsertResult["action"], string> = { create: "New", update: "Update", unchanged: "No change", error: "Error" };

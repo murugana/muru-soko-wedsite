@@ -208,7 +208,7 @@ export interface UiCopy {
     transportNoticeSelf: string;
     transportNoticeOther: string;
   };
-  /** /profile ("Your profile"). summaryLeave / summaryFlight: {when}, {flight}; stayNote: {page}. */
+  /** /profile ("Your profile"). stayNote: {page}. */
   profile: {
     menuLabel: string;
     menuSummary: string;
@@ -217,29 +217,6 @@ export interface UiCopy {
     partyTitle: string;
     stayNote: string;
     stayPage: string;
-    departureTitle: string;
-    departureIntro: string;
-    leaveDate: string;
-    leaveTime: string;
-    flightNumber: string;
-    flightDate: string;
-    flightTime: string;
-    summaryLeave: string;
-    summaryFlight: string;
-    summaryNone: string;
-    edit: string;
-    cancel: string;
-    clear: string;
-    save: string;
-    saving: string;
-    saved: string;
-    whoFor: string;
-    whoForYou: string;
-    whoForPickOne: string;
-    leaveNeeded: string;
-    flightNeedsNumber: string;
-    flightNeedsTime: string;
-    error: string;
   };
   join: {
     title: string;

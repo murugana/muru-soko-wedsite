@@ -56,7 +56,7 @@ export function normalizeCell(field: GuestUpsertField, raw: string): string {
   }
   if (field === "role" || field === "floorNeed") return v.toLowerCase();
   if ((field === "invitations" || field === "attending") && v !== "-") return v.split(/[;,]/).map((t) => t.trim().toLowerCase()).filter(Boolean).join(", ");
-  if (field === "arrivalAt" || field === "leaveAt" || field === "departureAt") {
+  if (field === "arrivalAt") {
     // "2026-12-08 03:35" (the spreadsheet / API form) → the datetime-local form; seconds dropped.
     const m = v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/);
     if (m) return `${m[1]}T${m[2]}`;
@@ -141,9 +141,6 @@ export function guestToRow(
     noHotel: yesNo(!!g.noHotel),
     attending: g.attendingEventIds == null ? "" : g.attendingEventIds.length ? g.attendingEventIds.map((id) => eventSlug(id) ?? id).join(", ") : "none",
     needsTransport: g.needsTransport == null ? "" : yesNo(g.needsTransport),
-    leaveAt: g.departure?.leaveAt ? utcIsoToZonedLocal(g.departure.leaveAt, timeZone) : "",
-    departureFlight: g.departure?.flightNumber ?? "",
-    departureAt: g.departure?.departureAt ? utcIsoToZonedLocal(g.departure.departureAt, timeZone) : "",
   };
   return { key: nextKey++, id: g.id, original: { ...cells }, cells };
 }

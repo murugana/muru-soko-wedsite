@@ -2,8 +2,8 @@ import { E2E_GUEST_INVITATIONS, expect, loginViaApi, test, uid } from "./support
 
 /**
  * "Your profile" (/profile: the guest and their party): a guest answers for another member (staying at / events /
- * transport), adds a child without a phone, corrects their name and removes them, and gives a leave-by time and return
- * flight for themself and Ravi. The answers show in Admin → Directory (columns, totals, By departure).
+ * transport), adds a child without a phone, corrects their name and removes them. The answers show in Admin → Directory
+ * (columns, totals).
  */
 test.describe("your profile (and party)", () => {
   test("answer for a member, add / rename / remove a child; Directory shows the answers", async ({ page, makeGuest }) => {
@@ -88,23 +88,10 @@ test.describe("your profile (and party)", () => {
     await expect(again.getByTestId("party-events").getByRole("checkbox").first()).toBeChecked();
     await expect(again.getByTestId("party-transport").getByLabel("Yes")).toBeChecked();
 
-    // Heading back: leave by 7:00 AM and a return flight, for Asha and Ravi.
+    // The arrival form is on the same page.
     const profile = page.getByTestId("profile");
     await expect(profile).toHaveAttribute("data-hydrated", "true");
     await expect(profile.getByTestId("arrival-details")).toBeVisible();
-    const dep = profile.getByTestId("departure-details");
-    await dep.getByLabel("Leaving on").fill("2026-12-11");
-    await dep.getByLabel("Leave by (IST)").fill("07:00");
-    await dep.getByLabel("Return flight (optional)").fill("EK 545");
-    await dep.getByLabel("Flight date").fill("2026-12-11");
-    await dep.getByLabel("Departs (IST)").fill("10:15");
-    const whoFor = dep.getByTestId("departure-who-for");
-    await expect(whoFor.getByRole("checkbox")).toHaveCount(2);
-    for (const box of await whoFor.getByRole("checkbox").all()) await expect(box).toBeChecked();
-    await dep.getByRole("button", { name: "Save" }).click();
-    await expect(dep.getByTestId("departure-status")).toHaveText("Saved.");
-    await expect(dep.getByTestId("departure-summary")).toContainText("Flight EK 545");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
     // Admin → Directory: Ravi's answers in the new columns.
     await loginViaApi(page, "Admin");
@@ -114,12 +101,7 @@ test.describe("your profile (and party)", () => {
     const row = dir.locator(`[data-testid="directory-row"][data-guest-id="${raviId}"]`);
     await expect(row.getByTestId("directory-events")).toHaveText(eventTitle);
     await expect(row.getByTestId("directory-transport")).toHaveText("Needs transport");
-    await expect(row.getByTestId("directory-departure")).toHaveText("Leave by Fri, Dec 11, 7:00 AM IST · EK 545 departs 10:15 AM");
     await expect(row).toContainText("Not staying at a hotel");
     await expect(dir.getByTestId("directory-totals-transport")).toContainText("Need transport 1");
-    // By departure: Asha and Ravi under the 7 AM hour.
-    await dir.getByRole("button", { name: "By departure" }).click();
-    const morning = dir.locator('[data-testid="directory-group"][data-group="Fri, Dec 11 · 7 AM – 8 AM IST"]');
-    await expect(morning.getByTestId("directory-row")).toHaveCount(2);
   });
 });

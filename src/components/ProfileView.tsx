@@ -4,13 +4,11 @@ import { useEffect, useState } from "react";
 import type { UiCopy } from "@/lib/content";
 import type { PartyView } from "@/lib/types";
 import { ArrivalForm } from "./ArrivalForm";
-import { DepartureForm } from "./DepartureForm";
 import { AddMember, MemberCard } from "./PartyManager";
 
 /**
  * /profile ("Your profile"): the guest's own trip and their party's, all editable —
- * their own card (staying at, events, transport), arrival (the Getting There form), heading back (leave-by time and
- * return flight), then everyone else in the party (anyone in the party can answer for anyone), "Add someone to your
+ * their own card (staying at, events, transport), arrival (the Getting There form), then everyone else in the party (anyone in the party can answer for anyone), "Add someone to your
  * party", and a pointer to their room on the Accommodation page.
  */
 export function ProfileView({ initial, ui, timeZone }: { initial: PartyView; ui: Pick<UiCopy, "party" | "profile" | "arrival">; timeZone: string }) {
@@ -25,7 +23,6 @@ export function ProfileView({ initial, ui, timeZone }: { initial: PartyView; ui:
     <div className="grid gap-8" data-testid="profile" data-hydrated={hydrated ? "true" : undefined}>
       {card(me)}
       <ArrivalForm copy={ui.arrival} timeZone={timeZone} />
-      <DepartureForm party={party} copy={ui.profile} timeZone={timeZone} onSaved={setParty} />
       {others.length ? (
         <section className="grid gap-8" aria-labelledby="profile-party-title" data-testid="profile-party">
           <h2 id="profile-party-title" className="text-center text-3xl font-normal">
