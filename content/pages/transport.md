@@ -1,6 +1,6 @@
 ---
 title: Transport
-summary: Shuttles, rides to the events and back to the airport.
+summary: Shuttles and rides to the events.
 order: 6
 # Shown inside the Getting There page (/travel#transport); /transport sends guests there.
 menu: false

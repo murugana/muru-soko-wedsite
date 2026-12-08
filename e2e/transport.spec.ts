@@ -9,7 +9,7 @@ const ui = JSON.parse(fs.readFileSync(path.join(process.cwd(), "content/ui.json"
  * Transport is the `#transport` section of the Getting There page (/travel; /transport redirects there), which stays
  * pre-built; guests staying at the resort are recognised by the UI-only `ms_stay` cookie (set at
  * login, re-synced by the home page; src/lib/stay.ts). Resort guests never see anything about partner hotels; they get
- * the resort line, (resort-away) how to reach events elsewhere, "Back to the airport" and the coordinator. Off-property
+ * the resort line, (resort-away) how to reach events elsewhere, the coordinator. Off-property
  * guests see the partner-hotel shuttles, plus the airport section and the coordinator. Seeded schedule: the Reception
  * is off-property and open to everyone, so a seeded on-property guest is "resort-away"; "resort" is set via the cookie.
  */
@@ -23,14 +23,12 @@ async function noOverflow(page: Page) {
   expect(scrollWidth, `overflows (${scrollWidth} > ${clientWidth})`).toBeLessThanOrEqual(clientWidth);
 }
 
-/** Resort guest: no partner-hotel text anywhere visible; airport section + coordinator shown. */
+/** Resort guest: no partner-hotel text anywhere visible; coordinator shown, no "Back to the airport". */
 async function expectResortTransport(page: Page) {
   await expect(page.getByTestId("transport-shuttles")).toBeHidden();
   expect(await page.locator("body").innerText()).not.toMatch(/partner hotel/i);
   await expect(page.getByText(/partner hotel/i).filter({ visible: true })).toHaveCount(0);
-  const airport = page.getByTestId("transport-airport");
-  await expect(airport.getByRole("heading", { name: ui.transportAirport.title })).toBeVisible();
-  await expect(airport).toContainText(ui.transportAirport.body);
+  await expect(page.getByTestId("transport-airport")).toHaveCount(0);
   const coordinator = page.getByTestId("transport-info");
   await expect(coordinator).toBeVisible();
   await expect(coordinator.getByTestId("coordinator-pending")).toContainText("filled in later");
@@ -55,7 +53,7 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(page.getByTestId("menu-panel").getByRole("link", { name: /^Transport/ })).toHaveCount(0);
   });
 
-  test("off-property guest: partner-hotel shuttles, Back to the airport and the coordinator; no resort line", async ({ page, makeGuest }) => {
+  test("off-property guest: partner-hotel shuttles and the coordinator; no resort line or Back to the airport", async ({ page, makeGuest }) => {
     const errors = trackErrors(page);
     const g = await makeGuest({ stayingOnProperty: false, hotelName: "Placeholder Nearby Hotel" });
     await loginViaApi(page, g.lastName, g.last4);
@@ -65,8 +63,7 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(page.getByRole("heading", { name: "Shuttles" })).toBeVisible();
     await expect(page.getByTestId("transport-shuttles")).toBeVisible();
     await expect(page.getByTestId("transport-shuttles")).toContainText(/Partner hotel/);
-    const airport = page.getByTestId("transport-airport");
-    await expect(airport.getByRole("heading", { name: ui.transportAirport.title })).toBeVisible();
+    await expect(page.getByTestId("transport-airport")).toHaveCount(0);
     const coordinator = page.getByTestId("transport-info");
     await expect(coordinator).toContainText("Transport coordinator");
     await expect(coordinator.getByTestId("coordinator-pending")).toContainText("filled in later");
@@ -78,7 +75,7 @@ test.describe("transport section of Getting There: staying at the resort or not"
     expect(errors).toEqual([]);
   });
 
-  test("on-property guest with an off-property event (seeded Reception): resort line, events away, airport, coordinator; no partner hotels", async ({ page }) => {
+  test("on-property guest with an off-property event (seeded Reception): resort line, events away, coordinator; no partner hotels", async ({ page }) => {
     const errors = trackErrors(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await loginViaApi(page, "Guest");
@@ -93,9 +90,9 @@ test.describe("transport section of Getting There: staying at the resort or not"
     await expect(events.getByRole("heading", { name: ui.transportStay.awayTitle })).toBeVisible();
     await expect(events).toContainText(ui.transportStay.awayBody);
     await expectResortTransport(page);
-    // Order: resort line, events away, airport, coordinator.
+    // Order: resort line, events away, coordinator.
     const tops = await Promise.all(
-      [away, events, page.getByTestId("transport-airport"), page.getByTestId("transport-info")].map((l) => l.evaluate((el) => el.getBoundingClientRect().top)),
+      [away, events, page.getByTestId("transport-info")].map((l) => l.evaluate((el) => el.getBoundingClientRect().top)),
     );
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
     await noOverflow(page);

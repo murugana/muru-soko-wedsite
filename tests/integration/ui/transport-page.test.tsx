@@ -1,7 +1,7 @@
 /**
  * The real Getting There page (/travel, server component, content/ files): the arrival card first, then travel info,
  * then the transport section (#transport; /transport redirects there), rendered with the `ms_stay` CSS rules from
- * globals.css: resort guests never see the partner-hotel shuttles, everyone gets "Back to the airport" + coordinator.
+ * globals.css: resort guests never see the partner-hotel shuttles, everyone gets the coordinator (no "Back to the airport").
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -61,24 +61,23 @@ describe("Getting There page (/travel)", () => {
 });
 
 describe("transport section variants", () => {
-  it("off-property guest: partner-hotel shuttles, airport section and coordinator; no resort line", async () => {
+  it("off-property guest: partner-hotel shuttles and coordinator; no resort line, no airport section", async () => {
     await renderAs(null);
     expect(screen.getByTestId("stay-scope")).not.toHaveAttribute("data-stay");
     expect(screen.getByTestId("transport-shuttles")).toBeVisible();
     expect(screen.getByTestId("transport-shuttles")).toHaveTextContent(/Partner hotel/);
-    expect(screen.getByTestId("transport-airport")).toBeVisible();
+    expect(screen.queryByTestId("transport-airport")).toBeNull();
     expect(screen.getByTestId("transport-info")).toBeVisible();
     for (const n of screen.getAllByTestId("stay-note")) expect(n).not.toBeVisible();
     expect(screen.getByTestId("stay-away-events")).not.toBeVisible();
   });
 
-  it.each(["resort", "resort-away"] as const)("%s guest: no partner-hotel text visible; airport + coordinator shown", async (hint) => {
+  it.each(["resort", "resort-away"] as const)("%s guest: no partner-hotel text visible; coordinator shown, no airport section", async (hint) => {
     await renderAs(hint);
     expect(screen.getByTestId("stay-scope")).toHaveAttribute("data-stay", hint);
     expect(screen.getByTestId("transport-shuttles")).not.toBeVisible();
     expect(visibleText()).not.toMatch(/partner hotel/i);
-    expect(screen.getByTestId("transport-airport")).toBeVisible();
-    expect(screen.getByRole("heading", { name: uiJson.transportAirport.title })).toBeVisible();
+    expect(screen.queryByTestId("transport-airport")).toBeNull();
     expect(screen.getByTestId("transport-info")).toBeVisible();
 
     const all = document.querySelector('[data-testid="stay-note"][data-variant="all"]')!;

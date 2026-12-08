@@ -173,15 +173,3 @@ export function ResortStayNotes({ copy }: { copy: UiCopy["transportStay"] }) {
   );
 }
 
-/** "Back to the airport" in the transport section of /travel (every guest): departures are arranged through the coordinator. */
-export function AirportCard({ copy }: { copy: UiCopy["transportAirport"] }) {
-  return (
-    <section aria-labelledby="airport-title" className="card px-6 py-8 sm:px-10 sm:py-10" data-testid="transport-airport">
-      <h2 id="airport-title" className="flex items-center gap-3 text-2xl">
-        <BusIcon className="h-6 w-6 shrink-0 text-ocean-deep" />
-        {copy.title}
-      </h2>
-      <p className="mt-3 text-[1.05rem] leading-relaxed text-ink-soft">{copy.body}</p>
-    </section>
-  );
-}

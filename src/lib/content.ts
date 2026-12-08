@@ -79,8 +79,6 @@ export interface UiCopy {
    * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
   transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
-  /** "Back to the airport" section on /travel#transport (everyone). */
-  transportAirport: { title: string; body: string };
   notificationsIntro: string;
   emptySchedule: string;
   footerNote: string;
