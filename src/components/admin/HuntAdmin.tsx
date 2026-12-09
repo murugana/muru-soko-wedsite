@@ -105,19 +105,31 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
   const readOnly = useReadOnly();
   const [count, setCount] = useState(5);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Where the last failure happened, so it shows next to the control that failed.
+  const [error, setError] = useState<{ at: "settings" | "codes" | "players"; message: string } | null>(null);
   const total = hunt.steps.length;
   const finished = hunt.players.filter((p) => p.status === "finished").length;
 
-  async function act(run: () => Promise<string | null>) {
-    setBusy(true);
-    setError(null);
-    const err = await run();
-    setBusy(false);
-    if (err) setError(err);
-    else router.refresh();
-    return !err;
+  function actIn(at: "settings" | "codes" | "players") {
+    return async (run: () => Promise<string | null>) => {
+      setBusy(true);
+      setError(null);
+      const err = await run();
+      setBusy(false);
+      if (err) setError({ at, message: err });
+      else router.refresh();
+      return !err;
+    };
   }
+  const settingsAct = actIn("settings");
+  const codesAct = actIn("codes");
+  const playersAct = actIn("players");
+  const errorIn = (at: "settings" | "codes" | "players") =>
+    error?.at === at ? (
+      <p className="error-text mt-3" role="alert" data-testid="hunt-error">
+        {error.message}
+      </p>
+    ) : null;
 
   return (
     <div className="grid gap-10" data-testid="hunt-admin">
@@ -134,7 +146,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
               type="checkbox"
               checked={hunt.open}
               disabled={readOnly || busy}
-              onChange={(e) => act(() => send("/api/admin/hunt", "PATCH", { open: e.target.checked }))}
+              onChange={(e) => settingsAct(() => send("/api/admin/hunt", "PATCH", { open: e.target.checked }))}
               data-testid="hunt-open"
             />
             <span>{hunt.open ? "Open: guests can play" : "Closed: guests see “starts soon”"}</span>
@@ -148,7 +160,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
               className="input"
               value={hunt.signupCode?.id ?? ""}
               disabled={readOnly || busy}
-              onChange={(e) => act(() => send("/api/admin/hunt", "PATCH", { signupCodeId: e.target.value || null }))}
+              onChange={(e) => settingsAct(() => send("/api/admin/hunt", "PATCH", { signupCodeId: e.target.value || null }))}
               data-testid="hunt-signup-code"
             >
               <option value="">None: sign in only</option>
@@ -163,6 +175,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
             {hunt.signupCode && !hunt.signupCode.active ? <p className="error-text">This code is switched off, so the sign-in page won&apos;t offer it.</p> : null}
           </div>
         </div>
+        {errorIn("settings")}
       </section>
 
       <section className="card p-5 sm:p-8" aria-labelledby="hunt-codes-title">
@@ -182,7 +195,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
             className="mt-5 flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
               e.preventDefault();
-              void act(() => send("/api/admin/hunt/steps", "POST", { count }));
+              void codesAct(() => send("/api/admin/hunt/steps", "POST", { count }));
             }}
           >
             <div className="field">
@@ -196,15 +209,11 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
             </button>
           </form>
         ) : null}
-        {error ? (
-          <p className="error-text mt-3" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {errorIn("codes")}
         {total > 0 ? (
           <ol className="mt-5" data-testid="hunt-steps">
             {hunt.steps.map((s) => (
-              <StepRow key={`${s.id}:${s.question ?? ""}`} step={s} isLast={s.position === total} total={total} busy={busy} act={act} />
+              <StepRow key={`${s.id}:${s.question ?? ""}`} step={s} isLast={s.position === total} total={total} busy={busy} act={codesAct} />
             ))}
           </ol>
         ) : null}
@@ -232,7 +241,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
                     className="btn btn-ghost btn-sm"
                     disabled={busy}
                     onClick={() => {
-                      if (window.confirm(`Reset ${p.name}'s hunt? They'll start again from the starting code.`)) void act(() => send(`/api/admin/hunt/players/${p.guestId}`, "DELETE"));
+                      if (window.confirm(`Reset ${p.name}'s hunt? They'll start again from the starting code.`)) void playersAct(() => send(`/api/admin/hunt/players/${p.guestId}`, "DELETE"));
                     }}
                     data-testid="hunt-player-reset"
                   >
@@ -243,6 +252,7 @@ export function HuntAdmin({ hunt, codes }: { hunt: HuntAdminView; codes: Pick<Si
             ))}
           </ol>
         )}
+        {errorIn("players")}
       </section>
     </div>
   );

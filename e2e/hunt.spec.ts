@@ -1,10 +1,12 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
 /**
  * Treasure hunt. The hunt (its codes and open switch) is shared by every test and device project running at once, so
  * each test only makes sure there are at least 3 codes and the hunt is open, plays with its own new guest, and never
- * assumes the total. Closed / finished / races / notifications: tests/integration/api/hunt.test.ts.
+ * assumes the total. One test (desktop only) clicks the Open switch off and on, so a scan landing in that moment can
+ * read "closed": `outcome()` then scans the code again (scanning is idempotent). Finished / races / notifications:
+ * tests/integration/api/hunt.test.ts.
  */
 const CLUE = "Where the waves meet the sand";
 
@@ -20,6 +22,25 @@ async function setUpHunt(admin: APIRequestContext) {
   expect((await admin.patch("/api/admin/hunt", { data: { open: true } })).status()).toBe(200);
   expect((await admin.patch(`/api/admin/hunt/steps/${hunt.steps[0].id}`, { data: { question: CLUE } })).status()).toBe(200);
   return hunt.steps.map((s) => `/hunt/${s.token}`);
+}
+
+/** The scan's outcome on `path`'s page, scanning again if it landed while another test had the hunt closed. */
+async function outcome(page: Page, path: string): Promise<string> {
+  const banner = page.getByTestId("hunt-outcome");
+  for (let i = 0; ; i++) {
+    await expect(page.getByTestId("hunt-board")).toHaveAttribute("aria-busy", "false");
+    const closed = (await page.getByTestId("hunt-closed").count()) > 0;
+    if (!closed || i === 5) return (await banner.count()) ? ((await banner.getAttribute("data-outcome")) ?? "") : "";
+    await page.waitForTimeout(1000);
+    await page.goto(path);
+  }
+}
+
+async function ensureSignupCode(admin: APIRequestContext): Promise<string> {
+  type Codes = { codes: { id: string; code: string }[] };
+  const find = async () => ((await (await admin.get("/api/admin/signup-codes")).json()) as Codes).codes.find((c) => c.code === "E2EHUNT");
+  if (!(await find())) await admin.post("/api/admin/signup-codes", { data: { label: "Treasure hunt", invitations: ["reception"], code: "E2EHUNT" } });
+  return (await find())!.id;
 }
 
 test.describe("treasure hunt", () => {
@@ -38,7 +59,7 @@ test.describe("treasure hunt", () => {
 
     // Back on the code: started; the address becomes /hunt so a reload doesn't scan again.
     const board = page.getByTestId("hunt-board");
-    await expect(page.getByTestId("hunt-outcome")).toHaveAttribute("data-outcome", "started");
+    expect(await outcome(page, codes[0])).toBe("started");
     await expect(page).toHaveURL(/\/hunt$/);
     await expect(board.getByTestId("hunt-progress")).toContainText(/1 of \d+ found/);
     await expect(board.getByTestId("hunt-clue")).toContainText(CLUE);
@@ -47,12 +68,13 @@ test.describe("treasure hunt", () => {
 
     // Out of order: keep looking, nothing changes.
     await page.goto(codes[2]);
-    await expect(page.getByTestId("hunt-outcome")).toHaveAttribute("data-outcome", "out-of-order");
+    expect(await outcome(page, codes[2])).toBe("out-of-order");
     await expect(page.getByTestId("hunt-outcome")).toHaveText("This is not the right answer. Keep looking!");
     await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
 
     // The next code moves them on.
     await page.goto(codes[1]);
+    expect(await outcome(page, codes[1])).toBe("advanced");
     await expect(page.getByTestId("hunt-outcome")).toHaveText("You found code 2! On to the next one.");
     await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
     await expect(board.getByTestId("hunt-progress")).toContainText(/2 of \d+ found/);
@@ -70,13 +92,7 @@ test.describe("treasure hunt", () => {
     test.slow();
     const codes = await setUpHunt(admin);
     // The hunt's sign-up code (shared; every run points the hunt at the same one).
-    const list = (await (await admin.get("/api/admin/signup-codes")).json()) as { codes: { id: string; code: string }[] };
-    let code = list.codes.find((c) => c.code === "E2EHUNT");
-    if (!code) {
-      const made = await admin.post("/api/admin/signup-codes", { data: { label: "Treasure hunt", invitations: ["reception"], code: "E2EHUNT" } });
-      code = made.ok() ? (await made.json()).code : ((await (await admin.get("/api/admin/signup-codes")).json()) as typeof list).codes.find((c) => c.code === "E2EHUNT");
-    }
-    expect((await admin.patch("/api/admin/hunt", { data: { signupCodeId: code!.id } })).status()).toBe(200);
+    expect((await admin.patch("/api/admin/hunt", { data: { signupCodeId: await ensureSignupCode(admin) } })).status()).toBe(200);
 
     await page.goto(codes[0]);
     const signup = page.getByTestId("login-hunt-signup");
@@ -106,7 +122,7 @@ test.describe("treasure hunt", () => {
     if (testInfo.project.name === "iphone") await notify.getByRole("button", { name: "I'll do it later" }).click();
     else await notify.getByRole("button", { name: "No thanks" }).click();
 
-    await expect(page.getByTestId("hunt-outcome")).toHaveAttribute("data-outcome", "started");
+    expect(await outcome(page, codes[0])).toBe("started");
     await expect(page).toHaveURL(/\/hunt$/);
   });
 
@@ -142,5 +158,74 @@ test.describe("treasure hunt", () => {
     await expect(sheets.first().getByRole("heading", { name: "Treasure hunt" })).toBeVisible();
     await expect(sheets.first().getByTestId("hunt-print-number")).toHaveText("1");
     await expect(sheets.first().getByTestId("hunt-qr").locator("svg")).toBeVisible();
+  });
+
+  test("Admin → Hunt controls work by clicking: Open switch, sign-up code, Make codes, Save clue (each saved)", async ({ page, admin }, testInfo) => {
+    // The Open switch is shared by every running test: flip it on one device only (the others' scans retry if closed).
+    test.skip(testInfo.project.name !== "desktop", "toggles the shared hunt; runs on one project");
+    await setUpHunt(admin);
+    await ensureSignupCode(admin);
+    expect((await page.request.post("/api/auth/login", { data: { lastName: "Admin", phoneLast4: "0000" } })).status()).toBe(200);
+    await page.goto("/admin#hunt");
+    const tab = page.getByTestId("hunt-admin");
+    const open = tab.getByTestId("hunt-open");
+    await expect(open).toBeChecked();
+
+    // Open switch: off, saved (survives a reload), back on.
+    await open.click();
+    await expect(open).not.toBeChecked();
+    await expect(tab).toContainText("Closed: guests see");
+    await expect(tab.getByTestId("hunt-error")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("hunt-open")).not.toBeChecked();
+    await page.getByTestId("hunt-open").click();
+    await expect(page.getByTestId("hunt-open")).toBeChecked();
+    await page.reload();
+    await expect(page.getByTestId("hunt-open")).toBeChecked();
+
+    // Sign-up code dropdown: pick one, saved; back to none.
+    const select = page.getByTestId("hunt-signup-code");
+    await select.selectOption({ label: "E2EHUNT · Treasure hunt" });
+    await expect(page.getByTestId("hunt-error")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("hunt-signup-code").locator("option:checked")).toHaveText("E2EHUNT · Treasure hunt");
+    await page.getByTestId("hunt-signup-code").selectOption("");
+    await page.reload();
+    await expect(page.getByTestId("hunt-signup-code")).toHaveValue("");
+
+    // Make codes: one more code at the end, with a QR.
+    const before = await page.getByTestId("hunt-step").count();
+    await page.getByTestId("hunt-add-count").fill("1");
+    await page.getByTestId("hunt-add").click();
+    await expect(page.getByTestId("hunt-step")).toHaveCount(before + 1);
+    await expect(page.getByTestId("hunt-error")).toHaveCount(0);
+    const last = page.locator(`[data-testid="hunt-step"][data-position="${before + 1}"]`);
+    await expect(last.getByTestId("hunt-qr").locator("svg")).toBeVisible();
+
+    // Save clue on it, saved.
+    await last.getByTestId("hunt-question").fill("Under the banyan tree");
+    await last.getByTestId("hunt-question-save").click();
+    await expect(last.getByTestId("hunt-question-save")).toBeDisabled();
+    await page.reload();
+    await expect(page.locator(`[data-testid="hunt-step"][data-position="${before + 1}"]`).getByTestId("hunt-question")).toHaveValue("Under the banyan tree");
+
+    // Delete it again (last code, nobody has found it).
+    page.once("dialog", (d) => d.accept());
+    await page.locator(`[data-testid="hunt-step"][data-position="${before + 1}"]`).getByTestId("hunt-step-delete").click();
+    await expect(page.getByTestId("hunt-step")).toHaveCount(before);
+  });
+
+  test("Admin → Hunt shows the server's error next to the control that failed", async ({ page }) => {
+    expect((await page.request.post("/api/auth/login", { data: { lastName: "Admin", phoneLast4: "0000" } })).status()).toBe(200);
+    await page.goto("/admin#hunt");
+    await page.route("**/api/admin/hunt", (route) =>
+      route.request().method() === "PATCH" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Something went wrong" }) }) : route.continue(),
+    );
+    const was = await page.getByTestId("hunt-open").isChecked();
+    await page.getByTestId("hunt-open").click();
+    const err = page.locator('section[aria-labelledby="hunt-settings-title"]').getByTestId("hunt-error");
+    await expect(err).toHaveText("Something went wrong");
+    // The switch goes back to what's saved.
+    await expect(page.getByTestId("hunt-open")).toBeChecked({ checked: was });
   });
 });
