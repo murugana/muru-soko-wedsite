@@ -25,6 +25,16 @@ describe("proxy (login gate)", () => {
     for (const t of [forged, "not-a-jwt", good + "x"]) expect((await request("/travel", { ms_session: t })).status).toBe(307);
   });
 
+  it("sends a signed-out treasure hunt scan to /login with the code to come back to", async () => {
+    const res = await request("/hunt/abcDEF12_-xyz0123");
+    expect(res.status).toBe(307);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.pathname).toBe("/login");
+    expect(to.searchParams.get("next")).toBe("/hunt/abcDEF12_-xyz0123");
+    // Anything else under /hunt (or a malformed code) gets the plain sign-in page.
+    for (const p of ["/hunt", "/hunt/x"]) expect(new URL((await request(p)).headers.get("location")!).search).toBe("");
+  });
+
   it("lets /login and /offline through without a session", async () => {
     expect((await request("/login")).headers.get("x-middleware-next")).toBe("1");
     expect((await request("/offline")).headers.get("x-middleware-next")).toBe("1");

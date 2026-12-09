@@ -190,6 +190,13 @@
       "when": 1797772800000,
       "tag": "0026_support_assignee_history",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797859200000,
+      "tag": "0027_treasure_hunt",
+      "breakpoints": true
     }
   ]
 }

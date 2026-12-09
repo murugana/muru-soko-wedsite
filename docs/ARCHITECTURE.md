@@ -368,6 +368,35 @@ assigns each to its resolver, else the last helper who replied). Logic in `src/s
   resolution or reopen → the creator, the assignee and everyone who has acted on the request (authored a message or resolved it),
   minus whoever did it (`support-update`; the creator's link is `/support#request-<id>`, helpers' the admin link).
 
+### Treasure hunt
+
+Guests find printed QR codes in order; the clue on each code leads to the next one. Scanning the right next code is the
+proof (nothing is typed). Tables (migration 0027): `hunt_steps` (position 1…n, unique; `token` — the unguessable part of
+the code's link `/hunt/<token>`, 16 base64url characters; `question` — the clue shown once the code is found, editable
+any time, so codes can be printed first), `hunt_progress` (one row per player: `found` = how many codes they've found,
+in order; started / finished times; cascades with the guest) and `hunt_settings` (one row: `open`, `signup_code_id`).
+Logic in `src/server/hunt.ts`, the state machine in `src/lib/hunt.ts` (`scanOutcome`); read fresh (not data-cached).
+
+- **State**: one number per player. Scanning code `p` with `found = f`: `p = f + 1` → move on (`started` for code 1,
+  `finished` for the last code, else `advanced`); `p ≤ f` → `already-found`; `p > f + 1` → `out-of-order` ("This is
+  not the right answer. Keep looking!"). Nothing but the next code changes anything. The move is a conditional update
+  (`where found = p − 1`; code 1 is an insert … on conflict do nothing), so two scans at once count once.
+- **Scanning**: `/hunt/<token>` renders the player's page and POSTs `/api/hunt/scan` from the browser (never a side
+  effect of loading the page, so link previews can't play), then replaces the address with `/hunt`. Signed out, the
+  proxy sends `/hunt/<token>` to `/login?next=/hunt/<token>`: "Sign in to play", and, when the hunt has an active sign-up
+  code, "Sign up to play" → `/join?code=…&next=…` → `/welcome?next=…` → back to the code. `next` must match
+  `safeHuntPath` (only `/hunt/<token>`; no open redirects).
+- **Open / closed**: while closed, guests' scans return `closed` ("starts soon"); admins and managers can still play to
+  test (`preview`).
+- **Codes** (Admin → Hunt, admins only): "Make / Add codes" appends at the end (a locked transaction, so positions never
+  collide); only the last code can be deleted, and only while nobody has found it — printed codes never change. QR codes
+  are drawn in the browser (`qrcode`, `HuntQr`) from the page's own origin; `/hunt-codes` prints one per page titled
+  "<couple> · Treasure hunt" with the step number small in a corner (for whoever hides them, not in the title).
+- **Players**: the leaderboard (finished first by time, then codes found) and Reset (starts a player over).
+- **Finishing** notifies every admin and manager except the player (`hunt-finished`, push + inbox, links `/admin#hunt`).
+- **Menu**: "Treasure hunt" appears once a player has found the starting code — UI-only `ms_hunt=1` cookie set by the
+  scan and on login (cleared on logout / no session), so the layout stays static.
+
 ### View as guest
 
 **View as guest** (`AdminViewAs` → `ViewAsGuest`) sits below everything (after the footer) on every page, for admins

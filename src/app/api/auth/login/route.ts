@@ -1,6 +1,7 @@
 import { clientIp, login, roleCookieHeader, secureCookieFor, sessionCookieHeader, viewAsCookieHeader } from "@/server/auth";
 import { datesCookieHeader, datesDisplayFor, stayCookieHeader, stayHintForEvents } from "@/server/guest-dates";
 import { errorResponse, handle, json, parseBody } from "@/server/http";
+import { hasHuntProgress, huntCookieHeader } from "@/server/hunt";
 import { listEventsForGuest } from "@/server/services";
 import { loginSchema } from "@/server/validation";
 
@@ -25,6 +26,12 @@ export const POST = handle(async (req: Request) => {
     headers.push(["set-cookie", stayCookieHeader(stayHintForEvents(result.guest, events), { secure })]);
   } catch (err) {
     console.error("[login] could not work out the guest's dates / stay; pages show the defaults", err);
+  }
+  // "Treasure hunt" in the menu once they've started it.
+  try {
+    headers.push(["set-cookie", huntCookieHeader(await hasHuntProgress(result.guest.id), { secure })]);
+  } catch (err) {
+    console.error("[login] could not check the treasure hunt", err);
   }
   return json({ guest: result.guest }, { status: 200, headers });
 });

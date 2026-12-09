@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHuntPath } from "@/lib/hunt";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { UiCopy } from "@/lib/content";
@@ -136,7 +137,8 @@ export function WelcomeSteps({ initial, copy, party: partyCopy, arrival, timeZon
     } catch {
       // Not fatal: they'll see the questions again next time.
     }
-    router.replace("/");
+    // Signed up from a treasure hunt code: back to it.
+    router.replace(safeHuntPath(new URLSearchParams(window.location.search).get("next")) ?? "/");
     router.refresh();
   }
 

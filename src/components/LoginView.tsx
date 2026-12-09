@@ -5,7 +5,7 @@ import { LoginForm } from "./LoginForm";
 import { CityPair, OrnamentRule } from "./ornaments";
 
 /** Login screen: the save-the-date sketch with an invitation-style card. */
-export function LoginView({ site, ui }: { site: SiteConfig; ui: UiCopy }) {
+export function LoginView({ site, ui, hunt }: { site: SiteConfig; ui: UiCopy; hunt?: { next: string; signupHref: string | null } }) {
   return (
     <main
       id="main"
@@ -37,13 +37,24 @@ export function LoginView({ site, ui }: { site: SiteConfig; ui: UiCopy }) {
           <p className="script mt-3 text-[3.2rem] leading-none text-gold">{site.couple.displayNames}</p>
           <OrnamentRule motif="rings" className="mt-4" width="max-w-[14rem]" />
           <h1 id="login-title" className="mt-5 text-3xl font-normal">
-            {ui.login.title}
+            {hunt ? ui.hunt.signInTitle : ui.login.title}
           </h1>
-          <p className="mx-auto mt-2 max-w-xs text-ink-soft italic">{ui.login.intro}</p>
+          <p className="mx-auto mt-2 max-w-xs text-ink-soft italic" data-testid={hunt ? "login-hunt" : undefined}>
+            {hunt ? ui.hunt.signInBody : ui.login.intro}
+          </p>
         </div>
         <div className="mt-7">
-          <LoginForm />
+          <LoginForm next={hunt?.next} />
         </div>
+        {hunt?.signupHref ? (
+          <div className="mt-6 border-t border-[var(--line-soft)] pt-5 text-center" data-testid="login-hunt-signup">
+            <p className="text-ink-soft">{ui.hunt.signUpPrompt}</p>
+            <a className="btn btn-outline mt-3" href={hunt.signupHref}>
+              {ui.hunt.signUpLink}
+            </a>
+            <p className="mt-2 text-sm text-ink-soft italic">{ui.hunt.signUpAfter}</p>
+          </div>
+        ) : null}
         <p className="mt-6 text-center text-sm text-ink-soft italic">
           {ui.login.help}{" "}
           <a className="link not-italic" href={`mailto:${site.contact.email}`}>

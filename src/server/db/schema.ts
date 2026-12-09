@@ -213,7 +213,7 @@ export const notifications = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     url: text("url"),
-    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "guest-signup", "party-update", "support-request", "support-update", "transport-request"] }).notNull(),
+    kind: text("kind", { enum: ["broadcast", "reminder", "event-update", "arrival-reminder", "arrival-update", "arrival-member", "guest-change", "guest-signup", "party-update", "support-request", "support-update", "transport-request", "hunt-finished"] }).notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
     /** Who it is for. Admin broadcasts: the chosen invitation keys, exact match (`none` = guests with no invitation).
      *  Event updates / reminders: the event's audience (whoever can see the event). Empty = everyone (old rows). */
@@ -382,3 +382,44 @@ export const signupCodes = pgTable("signup_codes", {
 });
 
 export type SignupCodeRow = typeof signupCodes.$inferSelect;
+
+/**
+ * Treasure hunt (drizzle/0027). One hunt: printed QR codes in a fixed order, each opening /hunt/<token>.
+ * `position` is 1-based and never changes once printed; `token` is the unguessable part of the QR link.
+ * `question` is the clue shown after finding this code (it leads to the next one); null = not written yet.
+ */
+export const huntSteps = pgTable("hunt_steps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  position: integer("position").notNull().unique(),
+  token: text("token").notNull().unique(),
+  question: text("question"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+export type HuntStepRow = typeof huntSteps.$inferSelect;
+
+/**
+ * Each player's place in the hunt: `found` = how many codes they've found, in order (code `found` was the last;
+ * code `found + 1` is the one they're looking for). A row exists once they've scanned the starting code.
+ */
+export const huntProgress = pgTable("hunt_progress", {
+  guestId: uuid("guest_id")
+    .primaryKey()
+    .references(() => guests.id, { onDelete: "cascade" }),
+  found: integer("found").notNull().default(0),
+  startedAt: ts("started_at").notNull().defaultNow(),
+  /** When they found the last code (reset if codes are added after that). */
+  finishedAt: ts("finished_at"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+export type HuntProgressRow = typeof huntProgress.$inferSelect;
+
+/** Hunt settings: a single row (id = 1). Closed until an admin opens it; admins can always play (to test). */
+export const huntSettings = pgTable("hunt_settings", {
+  id: integer("id").primaryKey().default(1),
+  open: boolean("open").notNull().default(false),
+  /** Sign-up code offered to people who scan a code but aren't on the guest list. */
+  signupCodeId: uuid("signup_code_id").references(() => signupCodes.id, { onDelete: "set null" }),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+export type HuntSettingsRow = typeof huntSettings.$inferSelect;

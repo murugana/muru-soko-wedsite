@@ -9,6 +9,7 @@ import { GuestDirectory } from "@/components/admin/GuestDirectory";
 import { GuestManager } from "@/components/admin/GuestAdmin";
 import { GuestTable } from "@/components/admin/GuestTable";
 import { HotelManager } from "@/components/admin/HotelAdmin";
+import { HuntAdmin } from "@/components/admin/HuntAdmin";
 import { NotificationBrowser } from "@/components/admin/NotificationBrowser";
 import { NotifyForm } from "@/components/admin/NotifyForm";
 import { RoomsAdmin } from "@/components/admin/RoomsAdmin";
@@ -25,6 +26,7 @@ import { summarizeSignupCodes } from "@/lib/signup-codes";
 import { requireStaff } from "@/lib/session";
 import { countAllDevices, countDevices, reminderSchedule } from "@/server/admin-tools";
 import { listApiTokens } from "@/server/api-tokens";
+import { getHuntAdminView } from "@/server/hunt";
 import { listRooms } from "@/server/rooms";
 import { listSupportForStaff, listSupportStaff } from "@/server/support";
 import { listSignupCodes } from "@/server/signup-codes";
@@ -76,7 +78,7 @@ export default async function AdminPage() {
   const [site, ui, invitations] = await Promise.all([getSite(), getUi(), getInvitations()]);
   // Each database-backed section loads on its own: if one fails, the rest of the page still renders (that section
   // shows empty) and the failure is logged with its name and stack, instead of the whole page erroring.
-  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, roomList, support, codes, supportStaff] = await Promise.all([
+  const [events, guests, hotels, allNotifications, myNotifications, example, myDevices, totalDevices, tokens, roomList, support, codes, supportStaff, hunt] = await Promise.all([
     section("events", listAllEvents(), []),
     section("guests", listGuests(), []),
     section("hotels", listHotels(), []),
@@ -90,6 +92,7 @@ export default async function AdminPage() {
     section("support", listSupportForStaff(admin.id), []),
     section("signupCodes", listSignupCodes(), []),
     section("supportStaff", listSupportStaff(), []),
+    section("hunt", getHuntAdminView(), { open: false, signupCode: null, steps: [], players: [] }),
   ]);
   // Guests → Sign-up codes: who joined with each code (from the cached guest list).
   const signupCodes = computed("signupCodes", () => summarizeSignupCodes(codes, guests), []);
@@ -195,6 +198,7 @@ export default async function AdminPage() {
             { id: "directory", label: "Directory", content: <GuestDirectory rows={directory} eventTitles={[...events].sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((e) => e.title)} /> },
             { id: "rooms", label: "Rooms", content: <RoomsAdmin rooms={rooms} unroomed={unroomed} hotels={hotelChoices(hotels.map((h) => h.name), [site.venue.name, site.venue.shortName])} /> },
             { id: "hotels", label: "Hotels", content: <HotelManager hotels={hotels} /> },
+            { id: "hunt", label: "Hunt", content: <HuntAdmin hunt={hunt} codes={codes} /> },
             ...(readOnly
               ? []
               : [
