@@ -95,7 +95,7 @@ Event reminders are triggered by an external cron-job.org job; `.github/workflow
   two scans at once, delete-last rules, finish notice to staff only, leaderboard, view-as 403, sign-up code, login cookie, reset.
 - `e2e/hunt.spec.ts`: signed-out scan → sign in → back to the code; out of order; menu link; sign up from a code →
   welcome → back to the code; Admin → Hunt QR + clue; print sheet; the admin controls clicked for real (Open switch,
-  sign-up code, Make codes, Save clue, Delete — each checked after a reload; desktop only, since the switch is shared) and a
+  sign-up code, Make codes, Save clue, Delete — each checked after a reload; iPhone only — real Safari on CI — since the switch is shared) and a
   failed save showing its error next to the control. The hunt is shared by every running test and device
   project, so the spec only ensures ≥ 3 codes and the hunt open, plays with its own guests, and never assumes the total.
 

@@ -4,7 +4,7 @@ import { expect, test } from "./support/fixtures";
 /**
  * Treasure hunt. The hunt (its codes and open switch) is shared by every test and device project running at once, so
  * each test only makes sure there are at least 3 codes and the hunt is open, plays with its own new guest, and never
- * assumes the total. One test (desktop only) clicks the Open switch off and on, so a scan landing in that moment can
+ * assumes the total. One test (iPhone only) clicks the Open switch off and on, so a scan landing in that moment can
  * read "closed": `outcome()` then scans the code again (scanning is idempotent). Finished / races / notifications:
  * tests/integration/api/hunt.test.ts.
  */
@@ -162,7 +162,8 @@ test.describe("treasure hunt", () => {
 
   test("Admin → Hunt controls work by clicking: Open switch, sign-up code, Make codes, Save clue (each saved)", async ({ page, admin }, testInfo) => {
     // The Open switch is shared by every running test: flip it on one device only (the others' scans retry if closed).
-    test.skip(testInfo.project.name !== "desktop", "toggles the shared hunt; runs on one project");
+    // iPhone: on CI that project is real WebKit (Safari), where most guests and admins will use it.
+    test.skip(testInfo.project.name !== "iphone", "toggles the shared hunt; runs on one project");
     await setUpHunt(admin);
     await ensureSignupCode(admin);
     expect((await page.request.post("/api/auth/login", { data: { lastName: "Admin", phoneLast4: "0000" } })).status()).toBe(200);
@@ -215,17 +216,21 @@ test.describe("treasure hunt", () => {
     await expect(page.getByTestId("hunt-step")).toHaveCount(before);
   });
 
-  test("Admin → Hunt shows the server's error next to the control that failed", async ({ page }) => {
-    expect((await page.request.post("/api/auth/login", { data: { lastName: "Admin", phoneLast4: "0000" } })).status()).toBe(200);
-    await page.goto("/admin#hunt");
-    await page.route("**/api/admin/hunt", (route) =>
-      route.request().method() === "PATCH" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Something went wrong" }) }) : route.continue(),
-    );
-    const was = await page.getByTestId("hunt-open").isChecked();
-    await page.getByTestId("hunt-open").click();
-    const err = page.locator('section[aria-labelledby="hunt-settings-title"]').getByTestId("hunt-error");
-    await expect(err).toHaveText("Something went wrong");
-    // The switch goes back to what's saved.
-    await expect(page.getByTestId("hunt-open")).toBeChecked({ checked: was });
+  test.describe("a failed save", () => {
+    // page.route can't see requests that go through the service worker on WebKit (see menu.spec.ts).
+    test.use({ serviceWorkers: "block" });
+    test("Admin → Hunt shows the server's error next to the control that failed", async ({ page }) => {
+      expect((await page.request.post("/api/auth/login", { data: { lastName: "Admin", phoneLast4: "0000" } })).status()).toBe(200);
+      await page.goto("/admin#hunt");
+      await page.route("**/api/admin/hunt", (route) =>
+        route.request().method() === "PATCH" ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Something went wrong" }) }) : route.continue(),
+      );
+      const was = await page.getByTestId("hunt-open").isChecked();
+      await page.getByTestId("hunt-open").click();
+      const err = page.locator('section[aria-labelledby="hunt-settings-title"]').getByTestId("hunt-error");
+      await expect(err).toHaveText("Something went wrong");
+      // The switch goes back to what's saved.
+      await expect(page.getByTestId("hunt-open")).toBeChecked({ checked: was });
+    });
   });
 });
