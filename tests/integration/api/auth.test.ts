@@ -34,7 +34,7 @@ describe("auth API", () => {
     for (const [name, role] of [["Admin", "admin"], ["Guest", "guest"]] as const) {
       const res = await login(req("POST", "/api/auth/login", { body: { lastName: name, phoneLast4: "0000" } }));
       const cookies = res.headers.getSetCookie();
-      expect(cookies).toHaveLength(6); // session, role, view-as cleared, dates and stay hints (see invite-only-events.test.ts), hunt menu hint
+      expect(cookies).toHaveLength(5); // session, role, view-as cleared, dates and stay hints (see invite-only-events.test.ts)
       const roleCookie = cookies.find((c) => c.startsWith("ms_role="))!;
       expect(roleCookie).toMatch(new RegExp(`^ms_role=${role};`));
       expect(roleCookie).not.toContain("HttpOnly");

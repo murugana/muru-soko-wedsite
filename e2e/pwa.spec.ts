@@ -103,6 +103,15 @@ test.describe("accessibility (axe)", () => {
     expect(summary(r.violations)).toEqual([]);
   });
 
+  test("treasure hunt page (with the leaderboard)", async ({ page }) => {
+    await loginViaApi(page, "Guest");
+    await page.goto("/hunt");
+    await expect(page.getByTestId("hunt-leaderboard")).toBeVisible();
+    await settle(page);
+    const r = await scan(page).analyze();
+    expect(summary(r.violations)).toEqual([]);
+  });
+
   test("admin page (all tabs)", async ({ page }) => {
     await loginViaApi(page, "Admin");
     for (const tab of ["events", "notify", "guests"]) {

@@ -83,7 +83,8 @@ export interface UiCopy {
    * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
   /** /hunt (treasure hunt). progress: {found}, {total}; remaining: {left}; complete: {percent}; outcomeAdvanced: {found};
-   *  finishedBody: {duration}; finishedNotice*: {name}, {total}, {duration} (admins + managers). */
+   *  finishedBody: {duration}; finishedNotice*: {name}, {total}, {duration} (admins + managers);
+   *  leaderboardFinished: {duration}; leaderboardPlaying: {found}, {total}. */
   hunt: {
     menuLabel: string;
     menuSummary: string;
@@ -113,6 +114,11 @@ export interface UiCopy {
     finishedNoticeTitle: string;
     finishedNoticeBody: string;
     printTitle: string;
+    leaderboardTitle: string;
+    leaderboardEmpty: string;
+    leaderboardFinished: string;
+    leaderboardPlaying: string;
+    leaderboardYou: string;
   };
   transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
   notificationsIntro: string;

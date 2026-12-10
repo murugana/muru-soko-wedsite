@@ -90,10 +90,11 @@ Event reminders are triggered by an external cron-job.org job; `.github/workflow
 
 ## Treasure hunt
 
-- `tests/unit/frontend/hunt.test.ts`: the state machine (`scanOutcome`), progress, play time, `safeHuntPath`.
+- `tests/unit/frontend/hunt.test.ts`: the state machine (`scanOutcome`), progress, play time, `safeHuntPath`,
+  `leaderboardName` (first name + initials).
 - `tests/integration/api/hunt.test.ts`: codes in order, clues, closed / staff preview, out of order, already found,
-  two scans at once, delete-last rules, finish notice to staff only, leaderboard, view-as 403, sign-up code, login cookie, reset.
-- `e2e/hunt.spec.ts`: signed-out scan → sign in → back to the code; out of order; menu link; sign up from a code →
+  two scans at once, delete-last rules, finish notice to staff only, leaderboard (admin: full names; guests: short names, own row marked, nothing else exposed), view-as 403, sign-up code, reset.
+- `e2e/hunt.spec.ts`: signed-out scan → sign in → back to the code; out of order; own leaderboard row; menu link (also for a guest who hasn't played, with the leaderboard); sign up from a code →
   welcome → back to the code; Admin → Hunt QR + clue; print sheet; the admin controls clicked for real (Open switch,
   sign-up code, Make codes, Save clue, Delete — each checked after a reload; iPhone only — real Safari on CI — since the switch is shared) and a
   failed save showing its error next to the control. The hunt is shared by every running test and device

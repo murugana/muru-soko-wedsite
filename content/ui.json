@@ -29,7 +29,7 @@
   "transportQuestions": "Questions? Contact us",
   "hunt": {
     "menuLabel": "Treasure hunt",
-    "menuSummary": "Your clue and how far you've got",
+    "menuSummary": "Clues, your progress and the leaderboard",
     "title": "Treasure hunt",
     "intro": "Find the codes in order. Each clue leads you to the next one.",
     "notStarted": "Find the starting code to begin.",
@@ -55,7 +55,12 @@
     "signUpAfter": "After you sign up, we'll bring you back to this code.",
     "finishedNoticeTitle": "{name} finished the treasure hunt",
     "finishedNoticeBody": "{name} found all {total} codes in {duration}.",
-    "printTitle": "Treasure hunt"
+    "printTitle": "Treasure hunt",
+    "leaderboardTitle": "Leaderboard",
+    "leaderboardEmpty": "Nobody has found the starting code yet. Could it be you?",
+    "leaderboardFinished": "Finished in {duration}",
+    "leaderboardPlaying": "{found} of {total} found",
+    "leaderboardYou": "you"
   },
   "transportStay": {
     "eyebrow": "Staying at the resort",

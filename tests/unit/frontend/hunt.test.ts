@@ -1,4 +1,4 @@
-import { formatDuration, huntProgress, huntStatus, safeHuntPath, scanOutcome } from "@/lib/hunt";
+import { formatDuration, huntProgress, huntStatus, leaderboardName, safeHuntPath, scanOutcome } from "@/lib/hunt";
 
 describe("treasure hunt state machine (src/lib/hunt.ts)", () => {
   it("only the next code in order moves a player on", () => {
@@ -39,5 +39,15 @@ describe("treasure hunt state machine (src/lib/hunt.ts)", () => {
     expect(safeHuntPath("/hunt/abcDEF12_-xy")).toBe("/hunt/abcDEF12_-xy");
     for (const bad of [null, undefined, "", "/", "/admin", "https://evil.example/hunt/abcdefgh", "//evil.example", "/hunt/short", "/hunt/abcdefgh/../admin", "/hunt/abcdefgh?x=1"])
       expect(safeHuntPath(bad), String(bad)).toBeNull();
+  });
+});
+
+describe("leaderboardName: first name, then the initial of every other name", () => {
+  it("shortens names for the guests' leaderboard", () => {
+    expect(leaderboardName("Vaisagh", "Vasudevan Thampi")).toBe("Vaisagh V T");
+    expect(leaderboardName("Vaisagh Vasudevan", "thampi")).toBe("Vaisagh V T");
+    expect(leaderboardName("Priya", "Sharma")).toBe("Priya S");
+    expect(leaderboardName("  Priya ", "")).toBe("Priya");
+    expect(leaderboardName("", "Sharma")).toBe("Sharma");
   });
 });

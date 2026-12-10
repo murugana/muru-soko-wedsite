@@ -41,10 +41,13 @@ export function formatDuration(ms: number): string {
 }
 
 /**
- * UI-only cookie: "1" once this guest has started the hunt, so the (static) menu can show "Treasure hunt" only to
- * players. Set by POST /api/hunt/scan and at login; cleared at logout. Never used for authorization.
+ * A player's name on the guests' leaderboard: the first name in full, then the initial of every other name
+ * ("Vaisagh Vasudevan Thampi" → "Vaisagh V T"). Admins see full names in Admin → Hunt.
  */
-export const HUNT_COOKIE = "ms_hunt";
+export function leaderboardName(firstName: string, lastName: string): string {
+  const [first = "", ...rest] = `${firstName} ${lastName}`.trim().split(/\s+/);
+  return [first, ...rest.map((w) => w.charAt(0).toUpperCase())].filter(Boolean).join(" ");
+}
 
 /** The QR code's link: `${origin}/hunt/${token}`. */
 export const huntPath = (token: string) => `/hunt/${token}`;

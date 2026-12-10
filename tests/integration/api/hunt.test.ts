@@ -18,7 +18,6 @@ import { DELETE as resetPlayer } from "@/app/api/admin/hunt/players/[guestId]/ro
 import { POST as createCode } from "@/app/api/admin/signup-codes/route";
 import { POST as upsert } from "@/app/api/admin/guests/upsert/route";
 import { POST as startViewAs } from "@/app/api/admin/view-as/route";
-import { POST as login } from "@/app/api/auth/login/route";
 import { VIEW_AS_COOKIE } from "@/server/auth";
 import { getHuntSignupCode } from "@/server/hunt";
 import type { HuntAdminView, HuntScanResult, HuntView } from "@/lib/types";
@@ -104,12 +103,10 @@ describe("treasure hunt", () => {
     const closed = await play(priya, 1);
     expect(closed.outcome).toBe("closed");
     expect(closed.view).toMatchObject({ open: false, preview: false, found: 0, status: "not-started" });
-    expect(closed.res.headers.getSetCookie().some((c) => c.startsWith("ms_hunt=1"))).toBe(false);
 
     const test = await play(manager, 1);
     expect(test.outcome).toBe("started");
     expect(test.view).toMatchObject({ open: true, preview: true, found: 1, total: 4, status: "playing", clue: "Where the waves meet the sand" });
-    expect(test.res.headers.getSetCookie().some((c) => c.startsWith("ms_hunt=1;"))).toBe(true);
     // Reset the tester.
     expect((await resetPlayer(req("DELETE", "/x", { cookie: admin }), playerCtx(ids.Kandan))).status).toBe(200);
     expect((await mine(manager)).found).toBe(0);
@@ -191,6 +188,23 @@ describe("treasure hunt", () => {
     expect(v.steps.map((s) => s.foundBy)).toEqual([2, 1, 1, 1]);
   });
 
+  it("every guest sees the leaderboard on /hunt: same order, short names only, their own row marked", async () => {
+    const forOlga = (await mine(olga)).leaderboard;
+    expect(forOlga.map((p) => [p.name, p.status, p.found, p.you])).toEqual([
+      ["Priya S", "finished", 4, false],
+      ["Olga O", "playing", 1, true],
+    ]);
+    expect(forOlga[0].durationMs).toBeGreaterThanOrEqual(0);
+    expect(forOlga[1].durationMs).toBeNull();
+    // Nothing else about the players (no ids, full names or parties).
+    expect(Object.keys(forOlga[0]).sort()).toEqual(["durationMs", "found", "name", "status", "you"]);
+    // Someone who hasn't played sees it too, with no row of their own.
+    expect((await mine(manager)).leaderboard.map((p) => [p.name, p.you])).toEqual([
+      ["Priya S", false],
+      ["Olga O", false],
+    ]);
+  });
+
   it("an admin viewing the site as a guest sees their hunt but can't scan for them", async () => {
     expect((await startViewAs(req("POST", "/x", { cookie: admin, body: { guestId: ids.Other } }))).status).toBe(200);
     const cookie = `${admin}; ${VIEW_AS_COOKIE}=${ids.Other}`;
@@ -209,13 +223,6 @@ describe("treasure hunt", () => {
     expect(await getHuntSignupCode()).toBe("HUNT26");
     await patchHunt(req("PATCH", "/x", { cookie: admin, body: { signupCodeId: null } }));
     expect(await getHuntSignupCode()).toBeNull();
-  });
-
-  it("logging in sets the menu's hunt cookie for players only", async () => {
-    const cookieOf = async (lastName: string, last4: string) =>
-      (await login(req("POST", "/x", { body: { lastName, phoneLast4: last4 } }))).headers.getSetCookie().find((c) => c.startsWith("ms_hunt="));
-    expect(await cookieOf("Sharma", "1111")).toMatch(/^ms_hunt=1;/);
-    expect(await cookieOf("Kandan", "8888")).toMatch(/^ms_hunt=;.*Max-Age=0/);
   });
 
   it("resetting a player starts them over", async () => {
