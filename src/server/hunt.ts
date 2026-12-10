@@ -14,8 +14,8 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { fill, getUi } from "@/lib/content";
-import { formatDuration, HUNT_COOKIE, huntStatus, scanOutcome } from "@/lib/hunt";
-import type { GuestProfile, HuntAdminView, HuntPlayer, HuntScanResult, HuntStep, HuntView } from "@/lib/types";
+import { formatDuration, huntStatus, leaderboardName, scanOutcome } from "@/lib/hunt";
+import type { GuestProfile, HuntAdminView, HuntLeader, HuntPlayer, HuntScanResult, HuntStep, HuntView } from "@/lib/types";
 import { isStaff } from "./auth";
 import { getDb } from "./db";
 import { guests, huntProgress, huntSettings, huntSteps, signupCodes, type HuntProgressRow } from "./db/schema";
@@ -23,7 +23,6 @@ import { staffIds } from "./guest-change-notify";
 import { HttpError } from "./http";
 import { recordNotification } from "./notifications";
 import { sendToGuests } from "./push";
-import { SESSION_MAX_AGE_SECONDS } from "./session-token";
 
 /** Where the "hunt-finished" notice links to. */
 export const HUNT_ADMIN_URL = "/admin#hunt";
@@ -54,10 +53,50 @@ async function progressOf(guestId: string): Promise<HuntProgressRow | null> {
   return row ?? null;
 }
 
-/** The player's view: progress, and the clue on the last code they found. */
+type RankedPlayer = HuntPlayer & { firstName: string; lastName: string };
+
+/** Everyone who has started, ranked: finished first (fastest first), then most codes found, then who started first. */
+async function rankedPlayers(total: number): Promise<RankedPlayer[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ p: huntProgress, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName })
+    .from(huntProgress)
+    .innerJoin(guests, eq(guests.id, huntProgress.guestId));
+  const players: RankedPlayer[] = rows.map((r) => {
+    const status = huntStatus(r.p.found, total);
+    return {
+      guestId: r.p.guestId,
+      name: nameOf(r),
+      firstName: r.firstName,
+      lastName: r.lastName,
+      partyName: r.partyName,
+      found: Math.min(r.p.found, total),
+      status,
+      startedAt: r.p.startedAt.toISOString(),
+      finishedAt: status === "finished" ? iso(r.p.finishedAt) : null,
+    };
+  });
+  const playTime = (p: HuntPlayer) => (p.finishedAt ? Date.parse(p.finishedAt) - Date.parse(p.startedAt) : Infinity);
+  players.sort((a, b) => playTime(a) - playTime(b) || b.found - a.found || a.startedAt.localeCompare(b.startedAt) || a.name.localeCompare(b.name));
+  return players;
+}
+
+/** The guests' leaderboard: short names only (leaderboardName), and which row is the viewer. */
+function leaderboardFor(players: RankedPlayer[], viewerId: string): HuntLeader[] {
+  return players.map((p) => ({
+    name: leaderboardName(p.firstName, p.lastName),
+    found: p.found,
+    status: p.status,
+    durationMs: p.finishedAt ? Date.parse(p.finishedAt) - Date.parse(p.startedAt) : null,
+    you: p.guestId === viewerId,
+  }));
+}
+
+/** The player's view: progress, the clue on the last code they found, and the leaderboard. */
 export async function getHuntView(guest: Pick<GuestProfile, "id" | "role">): Promise<HuntView> {
   const db = await getDb();
   const [settings, total, progress] = await Promise.all([getHuntSettings(), countSteps(), progressOf(guest.id)]);
+  const players = await rankedPlayers(total);
   const found = progress?.found ?? 0;
   let clue: string | null = null;
   if (found > 0) {
@@ -73,6 +112,7 @@ export async function getHuntView(guest: Pick<GuestProfile, "id" | "role">): Pro
     clue,
     startedAt: iso(progress?.startedAt),
     finishedAt: huntStatus(found, total) === "finished" ? iso(progress?.finishedAt) : null,
+    leaderboard: leaderboardFor(players, guest.id),
   };
 }
 
@@ -83,11 +123,6 @@ export async function getHuntSignupCode(): Promise<string | null> {
   const db = await getDb();
   const [c] = await db.select({ code: signupCodes.code, active: signupCodes.active }).from(signupCodes).where(eq(signupCodes.id, signupCodeId)).limit(1);
   return c?.active ? c.code : null;
-}
-
-/** Whether this guest has started the hunt (for the UI-only menu cookie). */
-export async function hasHuntProgress(guestId: string): Promise<boolean> {
-  return (await progressOf(guestId)) !== null;
 }
 
 /**
@@ -161,35 +196,19 @@ async function notifyFinished(guest: Pick<GuestProfile, "id" | "firstName" | "la
 export async function getHuntAdminView(): Promise<HuntAdminView> {
   const db = await getDb();
   const settings = await getHuntSettings();
-  const [steps, rows, code] = await Promise.all([
+  const [steps, code] = await Promise.all([
     db.select().from(huntSteps).orderBy(asc(huntSteps.position)),
-    db
-      .select({ p: huntProgress, firstName: guests.firstName, lastName: guests.lastName, partyName: guests.partyName })
-      .from(huntProgress)
-      .innerJoin(guests, eq(guests.id, huntProgress.guestId)),
     settings.signupCodeId ? db.select().from(signupCodes).where(eq(signupCodes.id, settings.signupCodeId)).limit(1) : Promise.resolve([]),
   ]);
   const total = steps.length;
-  const players: HuntPlayer[] = rows.map((r) => {
-    const status = huntStatus(r.p.found, total);
-    return {
-      guestId: r.p.guestId,
-      name: nameOf(r),
-      partyName: r.partyName,
-      found: Math.min(r.p.found, total),
-      status,
-      startedAt: r.p.startedAt.toISOString(),
-      finishedAt: status === "finished" ? iso(r.p.finishedAt) : null,
-    };
-  });
-  const playTime = (p: HuntPlayer) => (p.finishedAt ? Date.parse(p.finishedAt) - Date.parse(p.startedAt) : Infinity);
-  players.sort((a, b) => playTime(a) - playTime(b) || b.found - a.found || a.startedAt.localeCompare(b.startedAt) || a.name.localeCompare(b.name));
+  const ranked = await rankedPlayers(total);
+  const players: HuntPlayer[] = ranked.map(({ firstName: _f, lastName: _l, ...p }) => p);
   const stepViews: HuntStep[] = steps.map((s) => ({
     id: s.id,
     position: s.position,
     token: s.token,
     question: s.question,
-    foundBy: rows.filter((r) => r.p.found >= s.position).length,
+    foundBy: ranked.filter((p) => p.found >= s.position).length,
   }));
   const c = code[0];
   return { open: settings.open, signupCode: c ? { id: c.id, code: c.code, label: c.label, active: c.active } : null, steps: stepViews, players };
@@ -249,13 +268,4 @@ export async function resetHuntPlayer(guestId: string): Promise<HuntAdminView> {
   const db = await getDb();
   await db.delete(huntProgress).where(eq(huntProgress.guestId, guestId));
   return getHuntAdminView();
-}
-
-/** Set-Cookie for the UI-only HUNT_COOKIE (src/lib/hunt.ts): on when they've started, cleared otherwise. */
-export function huntCookieHeader(playing: boolean, opts: { secure: boolean }): string {
-  const parts = playing
-    ? [`${HUNT_COOKIE}=1`, "Path=/", "SameSite=Lax", `Max-Age=${SESSION_MAX_AGE_SECONDS}`]
-    : [`${HUNT_COOKIE}=`, "Path=/", "SameSite=Lax", "Max-Age=0"];
-  if (opts.secure) parts.push("Secure");
-  return parts.join("; ");
 }

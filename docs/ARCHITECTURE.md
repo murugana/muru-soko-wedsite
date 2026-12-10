@@ -392,10 +392,15 @@ Logic in `src/server/hunt.ts`, the state machine in `src/lib/hunt.ts` (`scanOutc
   collide); only the last code can be deleted, and only while nobody has found it — printed codes never change. QR codes
   are drawn in the browser (`qrcode`, `HuntQr`) from the page's own origin; `/hunt-codes` prints one per page titled
   "<couple> · Treasure hunt" with the step number small in a corner (for whoever hides them, not in the title).
-- **Players**: the leaderboard (finished first by time, then codes found) and Reset (starts a player over).
+- **Players** (Admin → Hunt): the leaderboard (finished first by time, then codes found) with full names and parties,
+  and Reset (starts a player over).
+- **Leaderboard on /hunt** (Dec 2026, owners' request): every signed-in guest sees the same ranking under their own
+  board (`HuntView.leaderboard`), with short names only — first name, then the initial of every other name
+  (`leaderboardName`: "Vaisagh Vasudevan Thampi" → "Vaisagh V T") — "Finished in …" or "n of N found", and their own
+  row marked "(you)". No ids, full names or parties reach guests.
 - **Finishing** notifies every admin and manager except the player (`hunt-finished`, push + inbox, links `/admin#hunt`).
-- **Menu**: "Treasure hunt" appears once a player has found the starting code — UI-only `ms_hunt=1` cookie set by the
-  scan and on login (cleared on logout / no session), so the layout stays static.
+- **Menu**: "Treasure hunt" (after Help) for every signed-in guest, whether or not they've played or the hunt is open
+  (Dec 2026, owners' request). Before that it showed only to players, via a UI-only `ms_hunt` cookie, now removed.
 
 ### View as guest
 

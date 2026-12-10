@@ -1,6 +1,5 @@
 "use client";
 
-import { HUNT_COOKIE } from "@/lib/hunt";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,7 +40,7 @@ export function Menu({
   huntLink,
 }: {
   links: MenuLink[];
-  /** Shown only once this browser has started the treasure hunt (UI-only `ms_hunt` cookie). */
+  /** The treasure hunt (clues, progress and leaderboard), for every signed-in guest. */
   huntLink?: MenuLink;
   /** Omit to derive it in the browser from the UI-only `ms_role` cookie (set by the proxy). */
   isAdmin?: boolean;
@@ -50,10 +49,7 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const [isAdminFromCookie, setIsAdminFromCookie] = useState(false);
-  // "Treasure hunt" only once they've found the starting code (UI-only `ms_hunt` cookie, set by POST /api/hunt/scan).
-  const [playing, setPlaying] = useState(false);
   useEffect(() => {
-    setPlaying(new RegExp(`(?:^|;\\s*)${HUNT_COOKIE}=1(?:;|$)`).test(document.cookie));
     if (isAdminProp !== undefined) return;
     setIsAdminFromCookie(/(?:^|;\s*)ms_role=(?:admin|manager|viewer)(?:;|$)/.test(document.cookie));
   }, [isAdminProp, open]);
@@ -146,7 +142,7 @@ export function Menu({
   const allLinks: MenuLink[] = [
     { href: "/", label: "Schedule" },
     ...links,
-    ...(playing && huntLink ? [huntLink] : []),
+    ...(huntLink ? [huntLink] : []),
     { href: "/notifications", label: "Notifications" },
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];

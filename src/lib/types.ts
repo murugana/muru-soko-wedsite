@@ -718,6 +718,19 @@ export interface HuntView {
   clue: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** Everyone who has started, ranked like Admin → Hunt (finished fastest first, then most codes found). */
+  leaderboard: HuntLeader[];
+}
+
+/** One row of the guests' leaderboard on /hunt: short name only (see leaderboardName in src/lib/hunt.ts). */
+export interface HuntLeader {
+  name: string;
+  found: number;
+  status: HuntStatus;
+  /** Play time in ms, once finished. */
+  durationMs: number | null;
+  /** This row is the guest looking at it. */
+  you: boolean;
 }
 
 /**

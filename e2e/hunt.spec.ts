@@ -80,7 +80,13 @@ test.describe("treasure hunt", () => {
     await expect(board.getByTestId("hunt-progress")).toContainText(/2 of \d+ found/);
     await expect(board.getByTestId("hunt-percent")).toContainText(/\d+% complete/);
 
-    // Now playing: "Treasure hunt" is in the menu.
+    // The leaderboard marks their own row (first name + initials only).
+    const me = board.getByTestId("hunt-leaderboard").locator('[data-testid="hunt-leader"][data-you="true"]');
+    await expect(me).toContainText(`Hunter ${guest.lastName.charAt(0).toUpperCase()}`);
+    await expect(me).toContainText(/2 of \d+ found/);
+    await expect(me).not.toContainText(guest.lastName);
+
+    // "Treasure hunt" in the menu goes back to their board.
     await page.getByTestId("menu-button").click();
     await page.getByTestId("menu-panel").getByRole("link", { name: /Treasure hunt/ }).click();
     await expect(page).toHaveURL(/\/hunt$/);
@@ -126,7 +132,7 @@ test.describe("treasure hunt", () => {
     await expect(page).toHaveURL(/\/hunt$/);
   });
 
-  test("a guest who hasn't started has no hunt in the menu", async ({ page, makeGuest, admin }) => {
+  test("a guest who hasn't started still has the hunt in the menu, with the leaderboard", async ({ page, makeGuest, admin }) => {
     await setUpHunt(admin);
     const guest = await makeGuest();
     const res = await page.request.post("/api/auth/login", { data: { lastName: guest.lastName, phoneLast4: guest.last4 } });
@@ -134,9 +140,11 @@ test.describe("treasure hunt", () => {
     await page.goto("/");
     await page.getByTestId("menu-button").click();
     await expect(page.getByTestId("menu-panel").getByRole("link", { name: /Schedule/ })).toBeVisible();
-    await expect(page.getByTestId("menu-panel").getByRole("link", { name: /Treasure hunt/ })).toHaveCount(0);
-    await page.goto("/hunt");
-    await expect(page.getByTestId("hunt-not-started")).toBeVisible();
+    await page.getByTestId("menu-panel").getByRole("link", { name: /Treasure hunt/ }).click();
+    await expect(page).toHaveURL(/\/hunt$/);
+    await expect(page.getByTestId("hunt-not-started").or(page.getByTestId("hunt-closed"))).toBeVisible();
+    await expect(page.getByTestId("hunt-leaderboard")).toBeVisible();
+    await expect(page.getByTestId("hunt-leaderboard").locator('[data-you="true"]')).toHaveCount(0);
   });
 
   test("Admin → Hunt shows each code's QR and clue; Print codes has one page per code", async ({ page, admin }) => {

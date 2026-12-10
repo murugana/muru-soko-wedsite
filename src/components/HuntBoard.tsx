@@ -132,6 +132,46 @@ export function HuntBoard({ initial, copy, token }: { initial: HuntView; copy: C
           </section>
         </>
       )}
+
+      {scanning ? null : <Leaderboard view={view} copy={copy} />}
     </div>
+  );
+}
+
+/** Everyone's progress, for every guest (short names only; Admin → Hunt has the full list). */
+function Leaderboard({ view, copy }: { view: HuntView; copy: Copy }) {
+  return (
+    <section className="card px-6 py-6" aria-labelledby="hunt-leaderboard-title" data-testid="hunt-leaderboard">
+      <h2 id="hunt-leaderboard-title" className="eyebrow text-center">
+        {copy.leaderboardTitle}
+      </h2>
+      {view.leaderboard.length === 0 ? (
+        <p className="mt-3 text-center text-ink-soft italic" data-testid="hunt-leaderboard-empty">
+          {copy.leaderboardEmpty}
+        </p>
+      ) : (
+        <ol className="mt-3 grid gap-2">
+          {view.leaderboard.map((p, i) => (
+            <li
+              key={i}
+              className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-[var(--line-soft)] pt-2 ${p.you ? "font-semibold" : ""}`}
+              data-testid="hunt-leader"
+              data-you={p.you ? "true" : undefined}
+            >
+              <span className="w-6 text-ink-soft">{i + 1}.</span>
+              <span className="min-w-0 flex-1">
+                {p.name}
+                {p.you ? <span className="text-sm font-normal text-ink-soft italic"> ({copy.leaderboardYou})</span> : null}
+              </span>
+              <span className="text-sm">
+                {p.status === "finished" && p.durationMs !== null
+                  ? fill(copy.leaderboardFinished, { duration: formatDuration(p.durationMs) })
+                  : fill(copy.leaderboardPlaying, { found: p.found, total: view.total })}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
