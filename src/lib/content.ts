@@ -82,6 +82,38 @@ export interface UiCopy {
    * when every one of their events is at the resort, `away` (+ the `awayTitle` / `awayBody` section) when some are
    * elsewhere (e.g. the Reception). Resort guests never see the partner-hotel shuttles (the markdown body).
    */
+  /** /hunt (treasure hunt). progress: {found}, {total}; remaining: {left}; complete: {percent}; outcomeAdvanced: {found};
+   *  finishedBody: {duration}; finishedNotice*: {name}, {total}, {duration} (admins + managers). */
+  hunt: {
+    menuLabel: string;
+    menuSummary: string;
+    title: string;
+    intro: string;
+    notStarted: string;
+    closed: string;
+    staffPreview: string;
+    progress: string;
+    remaining: string;
+    complete: string;
+    clueTitle: string;
+    clueMissing: string;
+    outcomeStarted: string;
+    outcomeAdvanced: string;
+    outcomeAlready: string;
+    outcomeOutOfOrder: string;
+    outcomeUnknown: string;
+    outcomeError: string;
+    finishedTitle: string;
+    finishedBody: string;
+    signInTitle: string;
+    signInBody: string;
+    signUpPrompt: string;
+    signUpLink: string;
+    signUpAfter: string;
+    finishedNoticeTitle: string;
+    finishedNoticeBody: string;
+    printTitle: string;
+  };
   transportStay: { eyebrow: string; all: string; allMore: string; away: string; awayTitle: string; awayBody: string };
   notificationsIntro: string;
   emptySchedule: string;

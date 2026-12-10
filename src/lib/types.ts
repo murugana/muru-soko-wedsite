@@ -532,8 +532,9 @@ export interface BroadcastNotification {
    *  "guest-signup" = someone joined with a sign-up code on /join (admins + managers);
    *  "party-update" = someone in the party changed this guest's details on /party or added them (that guest only);
    *  resolution or reopening on a support request (addressed to its creator + everyone who acted on it);
-   *  "transport-request" = a guest said they or a party member need transport (admins + managers). */
-  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "guest-signup" | "party-update" | "support-request" | "support-update" | "transport-request";
+   *  "transport-request" = a guest said they or a party member need transport (admins + managers);
+   *  "hunt-finished" = a player found the last treasure-hunt code (admins + managers). */
+  kind: "broadcast" | "reminder" | "event-update" | "arrival-reminder" | "arrival-update" | "arrival-member" | "guest-change" | "guest-signup" | "party-update" | "support-request" | "support-update" | "transport-request" | "hunt-finished";
   eventId: string | null;
   /** Who it was addressed to: invitation keys (`none` = guests with no invitation set). Empty = everyone (only
    *  notifications sent before invitations existed, and the arrival reminder, which uses a recipient list). */
@@ -694,4 +695,68 @@ export interface SignupCode {
 export interface SignupCodeSummary extends SignupCode {
   guestCount: number;
   parties: { name: string; members: { id: string; name: string; canLogin: boolean; joinedAt: string }[] }[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Treasure hunt (/hunt; Admin → Hunt). See docs/ARCHITECTURE.md → Treasure hunt.
+
+/** Where a player is: not started (hasn't scanned the starting code), playing, or finished (found every code). */
+export type HuntStatus = "not-started" | "playing" | "finished";
+
+/** A player's own view of the hunt (`GET /api/hunt`). */
+export interface HuntView {
+  /** False while the hunt is closed (staff can still play, to test the codes). */
+  open: boolean;
+  /** Staff playing while the hunt is still closed to guests (to test the codes). */
+  preview: boolean;
+  /** How many codes there are. */
+  total: number;
+  /** How many they've found, in order (the last one found is code `found`). */
+  found: number;
+  status: HuntStatus;
+  /** The clue on the last code they found (it leads to the next one); null = not written yet / not started. */
+  clue: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/**
+ * What a scan did. started / advanced / finished: it was the next code (progress moved on); already-found: a code
+ * they'd found before; out-of-order: a code further along than the next one (nothing changes); closed: the hunt isn't
+ * open yet; unknown: not a hunt code (or it was deleted).
+ */
+export type HuntScanOutcome = "started" | "advanced" | "finished" | "already-found" | "out-of-order" | "closed" | "unknown";
+
+export interface HuntScanResult {
+  outcome: HuntScanOutcome;
+  view: HuntView;
+}
+
+export interface HuntStep {
+  id: string;
+  /** 1 = the starting code. Fixed once printed. */
+  position: number;
+  /** The unguessable part of the code's link: /hunt/<token>. */
+  token: string;
+  question: string | null;
+  /** Players who have found this code. */
+  foundBy: number;
+}
+
+export interface HuntPlayer {
+  guestId: string;
+  name: string;
+  partyName: string | null;
+  found: number;
+  status: HuntStatus;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+/** Admin → Hunt (`GET /api/admin/hunt`). Players: finished first (fastest first), then by codes found. */
+export interface HuntAdminView {
+  open: boolean;
+  signupCode: { id: string; code: string; label: string | null; active: boolean } | null;
+  steps: HuntStep[];
+  players: HuntPlayer[];
 }

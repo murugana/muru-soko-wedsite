@@ -19,7 +19,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   return (
     <>
-      <SiteHeader site={site} links={links} />
+      <SiteHeader
+        site={site}
+        links={links}
+        huntLink={{ href: "/hunt", label: ui.hunt.menuLabel, summary: ui.hunt.menuSummary }}
+      />
       {/* "Turn on notifications" while this device has them off (decided in the browser, so pages stay static). */}
       <NotifyBanner copy={ui.notifyBanner} />
       <main id="main" className="overflow-x-clip">

@@ -6,8 +6,8 @@ import { resetNotifyBanner } from "./NotifyBanner";
 
 type Status = { kind: "idle" } | { kind: "submitting" } | { kind: "error"; message: string };
 
-/** Last name + last 4 digits of phone → POST /api/auth/login. */
-export function LoginForm({ helpText }: { helpText?: string }) {
+/** Last name + last 4 digits of phone → POST /api/auth/login, then home (or `next`, e.g. a treasure hunt code). */
+export function LoginForm({ helpText, next }: { helpText?: string; next?: string }) {
   const router = useRouter();
   const [lastName, setLastName] = useState("");
   const [phoneLast4, setPhoneLast4] = useState("");
@@ -46,7 +46,7 @@ export function LoginForm({ helpText }: { helpText?: string }) {
     }
     if (res.ok) {
       resetNotifyBanner(); // a fresh login asks about notifications again
-      router.replace("/");
+      router.replace(next ?? "/");
       router.refresh();
       return;
     }
