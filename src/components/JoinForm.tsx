@@ -1,5 +1,6 @@
 "use client";
 
+import { safeHuntPath } from "@/lib/hunt";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { UiCopy } from "@/lib/content";
@@ -41,7 +42,9 @@ export function JoinForm({ copy }: { copy: Copy }) {
       return;
     }
     if (res.ok) {
-      router.replace("/welcome");
+      // Came from a treasure hunt code: the welcome questions, then back to the code.
+      const next = safeHuntPath(new URLSearchParams(window.location.search).get("next"));
+      router.replace(next ? `/welcome?next=${encodeURIComponent(next)}` : "/welcome");
       router.refresh();
       return;
     }

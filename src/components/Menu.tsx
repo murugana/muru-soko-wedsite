@@ -1,5 +1,6 @@
 "use client";
 
+import { HUNT_COOKIE } from "@/lib/hunt";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,8 +38,11 @@ export function Menu({
   isAdmin: isAdminProp,
   coupleNames,
   footer,
+  huntLink,
 }: {
   links: MenuLink[];
+  /** Shown only once this browser has started the treasure hunt (UI-only `ms_hunt` cookie). */
+  huntLink?: MenuLink;
   /** Omit to derive it in the browser from the UI-only `ms_role` cookie (set by the proxy). */
   isAdmin?: boolean;
   coupleNames: string;
@@ -46,10 +50,13 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const [isAdminFromCookie, setIsAdminFromCookie] = useState(false);
+  // "Treasure hunt" only once they've found the starting code (UI-only `ms_hunt` cookie, set by POST /api/hunt/scan).
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
+    setPlaying(new RegExp(`(?:^|;\\s*)${HUNT_COOKIE}=1(?:;|$)`).test(document.cookie));
     if (isAdminProp !== undefined) return;
     setIsAdminFromCookie(/(?:^|;\s*)ms_role=(?:admin|manager|viewer)(?:;|$)/.test(document.cookie));
-  }, [isAdminProp]);
+  }, [isAdminProp, open]);
   const isAdmin = isAdminProp ?? isAdminFromCookie;
   const [loggingOut, setLoggingOut] = useState(false);
   // Who is logged in (and who they are viewing the site as), fetched when the menu opens — the layout stays static.
@@ -139,6 +146,7 @@ export function Menu({
   const allLinks: MenuLink[] = [
     { href: "/", label: "Schedule" },
     ...links,
+    ...(playing && huntLink ? [huntLink] : []),
     { href: "/notifications", label: "Notifications" },
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];

@@ -604,3 +604,34 @@ export const joinSchema = z
   })
   .strict();
 export type JoinInput = z.infer<typeof joinSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Treasure hunt (src/server/hunt.ts)
+
+/** POST /api/hunt/scan: the token from the QR code's link (/hunt/<token>). */
+export const huntScanSchema = z.object({ token: z.string().trim().regex(/^[A-Za-z0-9_-]{8,64}$/, "Not a treasure hunt code") }).strict();
+
+/** PATCH /api/admin/hunt: open / close the hunt; the sign-up code offered to people not on the guest list. */
+export const huntSettingsSchema = z
+  .object({
+    open: z.boolean({ message: "open must be true or false" }),
+    signupCodeId: z.string().uuid("Pick a sign-up code").nullable(),
+  })
+  .partial()
+  .strict();
+
+/** POST /api/admin/hunt/steps: add codes at the end. */
+export const huntAddStepsSchema = z
+  .object({ count: z.number({ message: "How many codes?" }).int("A whole number, please").min(1, "At least 1").max(50, "At most 50 at a time") })
+  .strict();
+
+/** PATCH /api/admin/hunt/steps/:id: the clue shown once this code is found (empty = not written yet). */
+export const huntQuestionSchema = z
+  .object({
+    question: z
+      .string({ message: "The clue must be text" })
+      .max(2000, "The clue is too long")
+      .nullable()
+      .transform((v) => (v && v.trim() ? v.trim() : null)),
+  })
+  .strict();
