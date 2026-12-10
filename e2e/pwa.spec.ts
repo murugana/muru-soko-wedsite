@@ -93,7 +93,9 @@ test.describe("accessibility (axe)", () => {
     expect(summary(r.violations)).toEqual([]);
   });
 
-  test("home page", async ({ page }) => {
+  test("home page", async ({ page, setNow }) => {
+    // Before the wedding: once events are over their cards are dimmed (by design), which axe would flag on contrast.
+    await setNow("2026-12-01T06:00:00.000Z");
     await loginViaApi(page, "Guest");
     await page.goto("/");
     await settle(page);
