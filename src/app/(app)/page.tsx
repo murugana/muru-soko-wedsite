@@ -178,6 +178,15 @@ export default async function HomePage() {
           <StoryPhotos photos={ui.storyPhotos} />
         </section>
       ) : null}
+
+      {/* The shared photo album, last on the page. */}
+      {ui.sharedAlbum?.url ? (
+        <p className="mx-auto mt-16 max-w-xl px-4 text-center text-lg sm:px-6">
+          <a className="link" href={ui.sharedAlbum.url} target="_blank" rel="noopener noreferrer" data-testid="shared-album">
+            {ui.sharedAlbum.text}
+          </a>
+        </p>
+      ) : null}
     </>
   );
 }

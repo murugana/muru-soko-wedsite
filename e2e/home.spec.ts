@@ -18,6 +18,21 @@ test.describe("home", () => {
     await loginViaApi(page, "Guest");
   });
 
+  test("the shared photo album is linked at the bottom of the page, after the photos", async ({ page }) => {
+    await page.goto("/");
+    const album = page.getByTestId("shared-album");
+    await expect(album).toHaveText("Share your photos with us — add them to our shared album");
+    await expect(album).toHaveAttribute("href", "https://photos.app.goo.gl/K8SpGi27TouY3QD77");
+    await expect(album).toHaveAttribute("target", "_blank");
+    // Last thing in the page's content, below the story photos.
+    const below = await page.evaluate(() => {
+      const a = document.querySelector('[data-testid="shared-album"]')!.getBoundingClientRect();
+      const story = document.getElementById("story-title")!.getBoundingClientRect();
+      return a.top > story.top;
+    });
+    expect(below).toBe(true);
+  });
+
   test("Dec 9 13:30 IST: Games & Activities are up next, with a countdown", async ({ page, setNow }) => {
     await setNow("2026-12-09T13:30:00+05:30");
     await page.goto("/");

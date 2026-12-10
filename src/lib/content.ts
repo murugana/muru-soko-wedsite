@@ -67,6 +67,8 @@ export interface UiCopy {
   storyTitle: string;
   /** Photos in public/images; `position` is an optional CSS object-position focus point. */
   storyPhotos: { src: string; alt: string; caption: string; position?: string }[];
+  /** The Google Photos shared album, linked at the bottom of the home page (omit or empty url = no link). */
+  sharedAlbum?: { text: string; url: string };
   login: { title: string; intro: string; help: string };
   transportNote: string;
   /** Event card note for an event AT the resort, shown to guests staying elsewhere. */

@@ -12,6 +12,10 @@
     { "src": "couple-taj-mahal.jpg", "alt": "Amanda and Murugan in front of the Taj Mahal", "caption": "Agra" },
     { "src": "couple-maui-coast.jpg", "alt": "Amanda and Murugan on the Maui coast", "caption": "Maui" }
   ],
+  "sharedAlbum": {
+    "text": "Share your photos with us — add them to our shared album",
+    "url": "https://photos.app.goo.gl/K8SpGi27TouY3QD77"
+  },
   "login": {
     "title": "Welcome",
     "intro": "Please sign in with your last name (either one, if you have two) and the last four digits of your phone number.",
