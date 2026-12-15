@@ -444,36 +444,61 @@ describe("0028_enable_rls on existing data", () => {
     for (const t of Object.values(snap("0028").tables) as { isRLSEnabled: boolean }[]) expect(t.isRLSEnabled).toBe(true);
   });
 
-  it("turns on row-level security for every app table, takes the Data API roles' rights away and keeps the rows", async () => {
-    const db = await dbAt("0027_");
-    // Supabase's Data API roles, with the rights Supabase gives them by default.
-    await db.exec(`create role anon; create role authenticated`);
-    await db.exec(`grant all on all tables in schema public to anon, authenticated`);
-    await db.exec(`insert into hotels (name) values ('Taj')`);
-    await apply(db, migrations.find((f) => f.startsWith("0028_"))!);
-
-    const tables = await rows<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      db,
+  // Older data migrations use temporary tables that only live inside the migrator's transaction, so these tests
+  // build their databases with the drizzle migrator rather than statement by statement.
+  async function migrated(upToTag?: string) {
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const os = await import("node:os");
+    const client = new PGlite();
+    const db = drizzle(client);
+    const upgrade = async (tag?: string) => {
+      if (!tag) return migrate(db, { migrationsFolder: dir });
+      const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+      const entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith(tag)) + 1);
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+      fs.mkdirSync(path.join(folder, "meta"));
+      for (const e of entries) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+      fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+      await migrate(db, { migrationsFolder: folder });
+      fs.rmSync(folder, { recursive: true, force: true });
+    };
+    await upgrade(upToTag);
+    return { client, upgrade };
+  }
+  const tableSecurity = (client: PGlite) =>
+    rows<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      client,
       `select c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind = 'r' order by c.relname`,
     );
+
+  it("turns on row-level security for every app table, takes the Data API roles' rights away and keeps the rows", async () => {
+    const { client, upgrade } = await migrated("0027_");
+    // Supabase's Data API roles, with the rights Supabase gives them by default.
+    await client.exec(`create role anon; create role authenticated`);
+    await client.exec(`grant all on all tables in schema public to anon, authenticated`);
+    await client.exec(`insert into hotels (name) values ('Taj')`);
+    await upgrade();
+
+    const tables = await tableSecurity(client);
     expect(tables.length).toBe(17);
     for (const t of tables) expect(t).toMatchObject({ relrowsecurity: true, relforcerowsecurity: false });
     for (const role of ["anon", "authenticated"]) {
-      const granted = await rows(db, `select table_name from information_schema.role_table_grants where grantee = '${role}' and table_schema = 'public'`);
+      const granted = await rows(client, `select table_name from information_schema.role_table_grants where grantee = '${role}' and table_schema = 'public'`);
       expect(granted).toEqual([]);
     }
     // The table owner (the app) still reads and writes as before.
-    expect(await rows(db, "select name from hotels")).toEqual([{ name: "Taj" }]);
-    await db.exec(`insert into hotels (name) values ('Leela')`);
-    expect(Number((await rows<{ n: number }>(db, "select count(*)::int as n from hotels"))[0].n)).toBe(2);
+    expect(await rows(client, "select name from hotels")).toEqual([{ name: "Taj" }]);
+    await client.exec(`insert into hotels (name) values ('Leela')`);
+    expect(Number((await rows<{ n: number }>(client, "select count(*)::int as n from hotels"))[0].n)).toBe(2);
   });
 
   it("runs on a database without the Data API roles (local and test databases)", async () => {
-    const db = await dbAt("0028_");
-    const off = await rows(db, `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`);
-    expect(off).toEqual([]);
+    const { client } = await migrated();
+    const tables = await tableSecurity(client);
+    expect(tables.length).toBe(17);
+    for (const t of tables) expect(t.relrowsecurity).toBe(true);
   });
 });
 
