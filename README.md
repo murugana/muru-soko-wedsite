@@ -112,6 +112,9 @@ Everything runs offline (PGlite, mocked push). See [`docs/TESTING.md`](docs/TEST
 - **Database:** Supabase through the transaction pooler (`DATABASE_POSTGRES_URL`, pool of 10). Queries go through a
   limiter (`src/server/db/limit.ts`) so postgres.js never pipelines through the pooler (that caused mixed-up results
   and hangs). Migrations use the direct URL (`DATABASE_POSTGRES_URL_NON_POOLING`).
+  Every table has row-level security on and no policies (`0028_enable_rls`), so Supabase's public Data API
+  (the `anon` and `authenticated` roles) can read nothing; the app connects as the table owner and is not limited.
+  New tables: add `.enableRLS()` in `schema.ts`.
 - **Schema changes:** edit `src/server/db/schema.ts` → `npm run db:generate`, or hand-write a data migration in
   `drizzle/` with a journal entry whose `when` is greater than the previous one and a snapshot chained to the previous
   one (see `0014_retire_all_invitation`). Add an upgrade-path test in `tests/integration/api/migrations-upgrade.test.ts`.

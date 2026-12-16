@@ -47,7 +47,7 @@ export const hotels = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("hotels_name_key").on(t.name), uniqueIndex("hotels_name_lower_key").on(sql`lower(${t.name})`)],
-);
+).enableRLS();
 
 export const guests = pgTable(
   "guests",
@@ -125,7 +125,7 @@ export const guests = pgTable(
     check("guests_party_adults_check", sql`${t.partyAdults} >= 0`),
     check("guests_party_kids_check", sql`${t.partyKids} >= 0`),
   ],
-);
+).enableRLS();
 
 /**
  * The room list: every room the couple has booked (e.g. rooms 1–40 at the wedding resort), with what the hotel tells
@@ -157,7 +157,7 @@ export const rooms = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("rooms_label_key").on(t.label)],
-);
+).enableRLS();
 export type RoomRow = typeof rooms.$inferSelect;
 
 export const events = pgTable(
@@ -185,7 +185,7 @@ export const events = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("events_slug_key").on(t.slug), index("events_starts_at_idx").on(t.startsAt)],
-);
+).enableRLS();
 
 export const pushSubscriptions = pgTable(
   "push_subscriptions",
@@ -204,7 +204,7 @@ export const pushSubscriptions = pgTable(
     uniqueIndex("push_subscriptions_endpoint_key").on(t.endpoint),
     index("push_subscriptions_guest_idx").on(t.guestId),
   ],
-);
+).enableRLS();
 
 export const notifications = pgTable(
   "notifications",
@@ -225,7 +225,7 @@ export const notifications = pgTable(
     recipients: integer("recipients").notNull().default(0),
   },
   (t) => [index("notifications_sent_at_idx").on(t.sentAt)],
-);
+).enableRLS();
 
 export const loginAttempts = pgTable(
   "login_attempts",
@@ -237,7 +237,7 @@ export const loginAttempts = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("login_attempts_ip_created_idx").on(t.ip, t.createdAt)],
-);
+).enableRLS();
 
 /**
  * Admin API tokens for programmatic callers (scripts, Claude via HTTP): `Authorization: Bearer <token>` on admin API
@@ -260,7 +260,7 @@ export const apiTokens = pgTable(
     revokedAt: ts("revoked_at"),
   },
   (t) => [uniqueIndex("api_tokens_token_hash_key").on(t.tokenHash), index("api_tokens_guest_idx").on(t.guestId)],
-);
+).enableRLS();
 export type ApiTokenRow = typeof apiTokens.$inferSelect;
 
 /**
@@ -288,7 +288,7 @@ export const supportRequests = pgTable(
     assigneeId: uuid("assignee_id").references(() => guests.id, { onDelete: "set null" }),
   },
   (t) => [index("support_requests_status_updated_idx").on(t.status, t.updatedAt), index("support_requests_guest_idx").on(t.guestId)],
-);
+).enableRLS();
 
 export const supportMessages = pgTable(
   "support_messages",
@@ -310,7 +310,7 @@ export const supportMessages = pgTable(
     editedAt: ts("edited_at"),
   },
   (t) => [index("support_messages_request_idx").on(t.requestId, t.createdAt)],
-);
+).enableRLS();
 /**
  * What happened to a request, for its History (admins / managers only): opened, assigned, replied, edited, resolved,
  * reopened. Names are copied at write time so they survive the people's removal. `fromText` / `toText`: the old and
@@ -333,7 +333,7 @@ export const supportHistory = pgTable(
     seq: bigserial("seq", { mode: "number" }).notNull(),
   },
   (t) => [index("support_history_request_idx").on(t.requestId, t.createdAt)],
-);
+).enableRLS();
 export type SupportRequestRow = typeof supportRequests.$inferSelect;
 export type SupportHistoryRow = typeof supportHistory.$inferSelect;
 export type SupportMessageRow = typeof supportMessages.$inferSelect;
@@ -343,7 +343,7 @@ export const appMeta = pgTable("app_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type GuestRow = typeof guests.$inferSelect;
 export type HotelRow = typeof hotels.$inferSelect;
@@ -362,7 +362,7 @@ export const dataVersions = pgTable("data_versions", {
   version: bigint("version", { mode: "number" }).notNull().default(1),
   /** Wall-clock time of the last change (for humans / debugging). */
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 export type DataVersionRow = typeof dataVersions.$inferSelect;
 
 /**
@@ -379,7 +379,7 @@ export const signupCodes = pgTable("signup_codes", {
   active: boolean("active").notNull().default(true),
   createdAt: ts("created_at").notNull().defaultNow(),
   createdBy: uuid("created_by").references((): AnyPgColumn => guests.id, { onDelete: "set null" }),
-});
+}).enableRLS();
 
 export type SignupCodeRow = typeof signupCodes.$inferSelect;
 
@@ -395,7 +395,7 @@ export const huntSteps = pgTable("hunt_steps", {
   question: text("question"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 export type HuntStepRow = typeof huntSteps.$inferSelect;
 
 /**
@@ -411,7 +411,7 @@ export const huntProgress = pgTable("hunt_progress", {
   /** When they found the last code (reset if codes are added after that). */
   finishedAt: ts("finished_at"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 export type HuntProgressRow = typeof huntProgress.$inferSelect;
 
 /** Hunt settings: a single row (id = 1). Closed until an admin opens it; admins can always play (to test). */
@@ -421,5 +421,5 @@ export const huntSettings = pgTable("hunt_settings", {
   /** Sign-up code offered to people who scan a code but aren't on the guest list. */
   signupCodeId: uuid("signup_code_id").references(() => signupCodes.id, { onDelete: "set null" }),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 export type HuntSettingsRow = typeof huntSettings.$inferSelect;

@@ -432,6 +432,76 @@ describe("0026_support_assignee_history on existing data", () => {
   });
 });
 
+describe("0028_enable_rls on existing data", () => {
+  it("is registered in the drizzle journal after 0027, with a snapshot chained to 0027's", () => {
+    const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { idx: number; when: number; tag: string }[] };
+    const e27 = journal.entries.find((e) => e.tag === "0027_treasure_hunt")!;
+    const e28 = journal.entries.find((e) => e.tag === "0028_enable_rls")!;
+    expect(e28.idx).toBe(28);
+    expect(e28.when).toBeGreaterThan(e27.when);
+    const snap = (n: string) => JSON.parse(fs.readFileSync(path.join(dir, `meta/${n}_snapshot.json`), "utf8"));
+    expect(snap("0028").prevId).toBe(snap("0027").id);
+    for (const t of Object.values(snap("0028").tables) as { isRLSEnabled: boolean }[]) expect(t.isRLSEnabled).toBe(true);
+  });
+
+  // Older data migrations use temporary tables that only live inside the migrator's transaction, so these tests
+  // build their databases with the drizzle migrator rather than statement by statement.
+  async function migrated(upToTag?: string) {
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    const os = await import("node:os");
+    const client = new PGlite();
+    const db = drizzle(client);
+    const upgrade = async (tag?: string) => {
+      if (!tag) return migrate(db, { migrationsFolder: dir });
+      const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+      const entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith(tag)) + 1);
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+      fs.mkdirSync(path.join(folder, "meta"));
+      for (const e of entries) fs.copyFileSync(path.join(dir, `${e.tag}.sql`), path.join(folder, `${e.tag}.sql`));
+      fs.writeFileSync(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+      await migrate(db, { migrationsFolder: folder });
+      fs.rmSync(folder, { recursive: true, force: true });
+    };
+    await upgrade(upToTag);
+    return { client, upgrade };
+  }
+  const tableSecurity = (client: PGlite) =>
+    rows<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      client,
+      `select c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' order by c.relname`,
+    );
+
+  it("turns on row-level security for every app table, takes the Data API roles' rights away and keeps the rows", async () => {
+    const { client, upgrade } = await migrated("0027_");
+    // Supabase's Data API roles, with the rights Supabase gives them by default.
+    await client.exec(`create role anon; create role authenticated`);
+    await client.exec(`grant all on all tables in schema public to anon, authenticated`);
+    await client.exec(`insert into hotels (name) values ('Taj')`);
+    await upgrade();
+
+    const tables = await tableSecurity(client);
+    expect(tables.length).toBe(17);
+    for (const t of tables) expect(t).toMatchObject({ relrowsecurity: true, relforcerowsecurity: false });
+    for (const role of ["anon", "authenticated"]) {
+      const granted = await rows(client, `select table_name from information_schema.role_table_grants where grantee = '${role}' and table_schema = 'public'`);
+      expect(granted).toEqual([]);
+    }
+    // The table owner (the app) still reads and writes as before.
+    expect(await rows(client, "select name from hotels")).toEqual([{ name: "Taj" }]);
+    await client.exec(`insert into hotels (name) values ('Leela')`);
+    expect(Number((await rows<{ n: number }>(client, "select count(*)::int as n from hotels"))[0].n)).toBe(2);
+  });
+
+  it("runs on a database without the Data API roles (local and test databases)", async () => {
+    const { client } = await migrated();
+    const tables = await tableSecurity(client);
+    expect(tables.length).toBe(17);
+    for (const t of tables) expect(t.relrowsecurity).toBe(true);
+  });
+});
+
 describe("drizzle migrator on an existing database", () => {
   it("applies the newest migrations to a database migrated up to older ones (as production is upgraded)", async () => {
     const { drizzle } = await import("drizzle-orm/pglite");
